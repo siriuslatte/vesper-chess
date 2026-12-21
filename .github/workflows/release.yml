@@ -1,0 +1,51 @@
+# A merge into main publishes the installer as a release, tagged with the
+# version in package.json. A merge that leaves the version as it is publishes
+# nothing.
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Version $version is already released. Nothing to publish."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      # The pull request has already driven the app through its desktop tests.
+      - name: Test and build
+        if: steps.version.outputs.new == 'true'
+        uses: ./.github/actions/build
+        with:
+          desktop-tests: "false"
+      - name: Publish the release
+        if: steps.version.outputs.new == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd release/share
+          sha256sum Vesper-Chess-Setup-x64.msi > Vesper-Chess-Setup-x64.msi.sha256
+          gh release create "v$VERSION" \
+            Vesper-Chess-Setup-x64.msi Vesper-Chess-Setup-x64.msi.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Vesper Chess $VERSION" --generate-notes

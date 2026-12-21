@@ -1,0 +1,62 @@
+name: Build Vesper
+description: Tests the app and builds its Windows installer.
+inputs:
+  desktop-tests:
+    description: Also drive the built app through its desktop tests.
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+    - name: Install
+      shell: bash
+      run: npm ci
+    # Electron fetches its runtime the first time it is asked for.
+    - name: Fetch the Electron runtime
+      shell: bash
+      run: node -e "require('electron')"
+    - name: Keep the engine download
+      uses: actions/cache@v4
+      with:
+        path: downloads
+        key: engines-${{ hashFiles('scripts/setup.mjs') }}
+    # Stockfish comes from its official release and is checked against a hash.
+    - name: Fetch Stockfish
+      shell: bash
+      run: node scripts/setup.mjs
+    - name: Check types
+      shell: bash
+      run: npx tsc --noEmit
+    - name: Unit tests
+      shell: bash
+      run: npm test
+    - name: Build
+      shell: bash
+      run: node scripts/build.mjs
+    # The fifth desktop test, smoke.mjs, needs a graphics card and runs on the
+    # developer's PC only.
+    - name: Desktop tests
+      if: inputs.desktop-tests == 'true'
+      shell: bash
+      run: |
+        node scripts/bot-smoke.mjs
+        node scripts/trainer-smoke.mjs
+        node scripts/train-smoke.mjs
+        node scripts/account-smoke.mjs
+    - name: Keep the screenshots of a failed test
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: screenshots
+        path: .tmp/*.png
+        retention-days: 5
+        if-no-files-found: ignore
+    - name: Build the installer
+      shell: bash
+      run: |
+        node scripts/package.mjs --share --folder
+        node scripts/windows-installer.mjs --share
+        ls -l release/share
