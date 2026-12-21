@@ -1,0 +1,302 @@
+.library {
+  height: calc(100dvh - 62px);
+  padding: clamp(12px, 2vh, 22px) clamp(14px, 2.4vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1500px;
+  margin: auto;
+}
+.library .sides button {
+  padding: 8px 13px;
+}
+.games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(370px, 1fr));
+  align-content: start;
+  gap: 12px;
+  overflow: auto;
+  padding: 3px 5px 20px 2px;
+}
+.game {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  justify-content: stretch;
+  align-items: stretch;
+  gap: 15px;
+  padding: 11px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.game:hover {
+  transform: translateY(-2px);
+  border-color: var(--green);
+}
+.game .diagram {
+  border-radius: 6px;
+  overflow: hidden;
+  align-self: start;
+}
+.game-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.game .player {
+  padding: 0;
+  margin: 0;
+  height: auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.game .player b {
+  color: #eef1eb;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player.won b {
+  font-weight: 750;
+}
+.player strong {
+  margin-left: auto;
+  font-size: 14px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.game-more {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.game-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  font-size: 12.5px;
+}
+.game-foot em {
+  font-style: normal;
+  color: var(--muted);
+}
+.game-foot em.done {
+  color: var(--green);
+}
+.game-foot em.part {
+  color: #edc06b;
+}
+.library .empty {
+  margin: auto;
+  text-align: center;
+}
+.game .disc {
+  width: 11px;
+  height: 11px;
+  border: 1px solid #8a9086;
+  border-radius: 3px;
+  background: #f5f4ed;
+  flex: none;
+}
+.game .disc.black {
+  background: #141610;
+}
+/* Tabs, filters and what can be done with several games at once. */
+.shelf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.shelf-bar .sides button {
+  gap: 8px;
+  padding: 8px 13px;
+}
+.shelf-bar .sides small {
+  padding: 1px 7px;
+  border-radius: 20px;
+  background: var(--surface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.shelf-bar .sides .hot,
+.count {
+  background: #e6a25e;
+  color: #2b210e;
+}
+.count {
+  min-width: 19px;
+  padding: 1px 6px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.shelf-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.shelf-filters select {
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.shelf-filters .set {
+  border-color: var(--green);
+  color: var(--green);
+}
+.shelf-filters .clear {
+  padding: 7px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.library .due {
+  flex: none;
+}
+.game {
+  position: relative;
+  cursor: pointer;
+}
+.game.picked {
+  border-color: var(--green);
+  background: #262e22;
+}
+.game.fresh::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e6a25e;
+}
+.game .pick {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid #ffffffd9;
+  border-radius: 50%;
+  background: #101614a6;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.game:hover .pick,
+.game:focus-within .pick,
+.games:has(.picked) .pick {
+  opacity: 1;
+}
+.game .pick[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--green)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2324301f' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E")
+    center / 15px no-repeat;
+}
+.game .put {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 6px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.game:hover .put,
+.game:focus-within .put {
+  opacity: 1;
+}
+.game .put:hover {
+  color: #edf1ea;
+}
+.game-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.game-tags i {
+  padding: 1px 8px;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+.game-tags .won,
+.game-tags .lost,
+.game-tags .drawn {
+  text-transform: capitalize;
+}
+.game-tags .won {
+  background: #2e422f;
+  color: #b1d98c;
+}
+.game-tags .lost {
+  background: #472e2b;
+  color: #eda093;
+}
+.game-tags .drawn {
+  background: #3b3e39;
+  color: #d6d9d0;
+}
+.games .rest {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+.library .empty .guide {
+  width: 84px;
+}
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  padding: 9px 10px 9px 17px;
+  border: 1px solid #4e5f3d;
+  border-radius: 13px;
+  background: #2a3326;
+}
+.chosen > button:not(.outline) {
+  color: var(--muted);
+}
+.danger {
+  color: #eda093;
+}
+.outline.danger:hover {
+  background: #472e2b;
+}
+.shell > header nav .count {
+  margin-left: -2px;
+  font-size: 11.5px;
+}
+.more-news {
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+}

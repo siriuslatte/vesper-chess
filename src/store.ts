@@ -1,0 +1,128 @@
+import type { Config, Mood, Paths, Query, Search } from "./shared";
+import type { Fetched, Node, Note, Puzzle, Range, Site, Table } from "./online";
+import type { Report, Row } from "./review";
+import { demo, makePgn, parseGames } from "./game";
+export type Env = {
+  version: string;
+  /** Whether this copy fetches newer versions by itself. */
+  updates: boolean;
+  paths: Paths;
+  home: string;
+  book: string;
+  threads: number;
+  gpu: string;
+  cpu: string;
+  networkOK: boolean;
+};
+declare global {
+  interface Window {
+    desk: {
+      env(): Promise<Env>;
+      exportPgn: (text: string) => Promise<boolean>;
+      choose(k: keyof Paths, reset: boolean): Promise<Paths>;
+      progress(
+        fn: (id: number, r: Row, stage: string, done: number) => void,
+      ): () => void;
+      review(raw: string, c: Config, id: number): Promise<Row[]>;
+      botMove(
+        id: string,
+        moves: string[],
+        time?: number,
+      ): Promise<{ move: string; mood?: Mood }>;
+      ready(): Promise<string | undefined>;
+      checkUpdate(): Promise<string | undefined>;
+      restart(): Promise<void>;
+      updated(fn: (version: string) => void): () => void;
+      openingMoves(moves: string[]): Promise<Node>;
+      openingNotes(sans: string[]): Promise<(Note | null)[]>;
+      openPage(page: string): Promise<void>;
+      puzzles(level: number, theme: string): Promise<Puzzle[]>;
+      tablebase(fen: string): Promise<Table>;
+      player(site: Site, name: string): Promise<string>;
+      games(site: Site, name: string, range: Range): Promise<Fetched[]>;
+      botStop(): Promise<void>;
+      cancel(): Promise<void>;
+      /** A review in the background, at low priority and without progress. */
+      reviewQuiet(raw: string, c: Config): Promise<Row[]>;
+      cancelQuiet(): Promise<void>;
+      search(q: Query, c: Config): Promise<Search>;
+    };
+  }
+}
+export type Study = {
+  id: string;
+  pgn: string;
+  original: string;
+  report?: Report;
+  /** Finished reviews with other engines or efforts. */
+  others?: Report[];
+  saved: number[];
+  attempts: { i: number; move: string; ok: boolean }[];
+  date: number;
+  example?: boolean;
+  match?: { bot: string; side: "White" | "Black"; result: string };
+  /** Where a game of a connected account came from. */
+  source?: {
+    site: Site;
+    id: string;
+    /** Accuracy of White and Black as that site published it. */
+    accuracy?: [number, number];
+  };
+  /** The side the owner of that account had. */
+  own?: "White" | "Black";
+  /** Reviewed in the background and not looked at yet. */
+  fresh?: boolean;
+  /** Put away: out of the lists, but kept. */
+  archived?: boolean;
+};
+const db = new Promise<IDBDatabase>((resolve, reject) => {
+  const r = indexedDB.open("vesper", 1);
+  r.onupgradeneeded = () =>
+    r.result.createObjectStore("studies", { keyPath: "id" });
+  r.onsuccess = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+});
+export function create(pgn: string, example = false): Study {
+  return {
+    id: crypto.randomUUID(),
+    original: pgn,
+    pgn,
+    saved: [],
+    attempts: [],
+    date: Date.now(),
+    example,
+  };
+}
+export async function save(s: Study) {
+  const d = await db;
+  return new Promise<void>((ok, fail) => {
+    const tx = d.transaction("studies", "readwrite");
+    tx.objectStore("studies").put(s);
+    tx.oncomplete = () => ok();
+    tx.onabort = () => fail(tx.error);
+  });
+}
+/** Removes games for good. */
+export async function remove(ids: string[]) {
+  const d = await db;
+  return new Promise<void>((ok, fail) => {
+    const tx = d.transaction("studies", "readwrite");
+    for (const id of ids) tx.objectStore("studies").delete(id);
+    tx.oncomplete = () => ok();
+    tx.onabort = () => fail(tx.error);
+  });
+}
+export async function library() {
+  const d = await db;
+  const list = await new Promise<Study[]>((ok, fail) => {
+    const req = d.transaction("studies").objectStore("studies").getAll();
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => fail(req.error);
+  });
+  if (!list.length) {
+    const first = create(makePgn(parseGames(demo)[0]), true);
+    await save(first);
+    list.push(first);
+  }
+  return list.sort((a, b) => b.date - a.date);
+}

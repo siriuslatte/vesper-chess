@@ -1,0 +1,244 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtempSync, existsSync } from "node:fs";
+import { Pool, pathsAt } from "../src/engine";
+import { parseGames, INITIAL_FEN, mainTrace } from "../src/game";
+import { review } from "../src/review";
+import { defaults, type Config, type Query } from "../src/shared";
+const paths = pathsAt(resolve("engines"));
+const c: Config = { ...defaults, threads: 1, preset: "Balanced" };
+const q: Query = {
+  root: { fen: INITIAL_FEN, moves: [] },
+  engine: "sf",
+  budget: 18000,
+  pv: 2,
+};
+const tactic = '[FEN "2kr3r/pp1n1ppp/2p5/5q2/2B2B2/5Q2/8/6K1 w - - 0 1"]\n\n';
+test("real NNUE review, sound and unsound queen offers, only defense, missed mate and blunder", async () => {
+  const pool = new Pool(paths, "");
+  const run = (raw: string) =>
+    review(
+      parseGames(raw)[0],
+      0,
+      c,
+      (x) => pool.search(x, c),
+      () => {},
+    );
+  try {
+    const rows = await run(tactic + "1. Qxc6+ bxc6 2. Ba6# 1-0");
+    assert.equal(rows[0].label, "Brilliant");
+    assert.equal(rows[0].best.mate, 2);
+    assert.equal(rows[1].forced, true);
+    assert.equal(rows[2].actual.mate, 1);
+    // Morphy's finish, reviewed from the move before the queen offer.
+    const opera = await run(
+      '[FEN "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16"]\n\n16. Qb8+ Nxb8 17. Rd8# 1-0',
+    );
+    assert.equal(opera[0].label, "Brilliant");
+    assert.equal(opera[2].label, "Best");
+    const [bad] = await run(tactic + "1. Qd5 *");
+    assert.equal(bad.label, "Blunder");
+    assert.ok(bad.tags.some((t) => t.startsWith("Missed mate")));
+    const fools = await run("1. f3 e5 2. g4 Qh4# 0-1");
+    assert.equal(fools[2].label, "Blunder");
+    assert.equal(fools[3].white, false);
+    assert.equal(fools[3].actual.mate, 1);
+    assert.equal(fools[2].actual.mate, -1);
+    for (const raw of [
+      '[FEN "8/8/8/8/8/k7/4p3/6K1 b - - 0 20"]\n\n20...e1=Q *',
+      "1. e4 a6 2. e5 d5 3. exd6 *",
+      "1. e4 e5 2. Nf3 Nf6 3. Bc4 Bc5 4. O-O *",
+    ]) {
+      const r = await run(raw);
+      assert.equal(
+        r.at(-1)?.actual.pv[0],
+        mainTrace(parseGames(raw)[0]).root.moves.at(-1),
+      );
+    }
+  } finally {
+    pool.close();
+  }
+});
+test("abort, restart after death, disk cache, history keys and constrained search", async () => {
+  const dir = mkdtempSync(tmpdir() + "\\vesper-test-");
+  let pool = new Pool(paths, dir);
+  try {
+    assert.equal((await pool.search(q, c)).cached, false);
+    const control = new AbortController();
+    const running = pool.search(
+      { ...q, budget: 5000000 },
+      c,
+      false,
+      control.signal,
+    );
+    setTimeout(() => control.abort(), 25);
+    await assert.rejects(running, /Canceled/);
+    assert.equal((await pool.search(q, c)).cached, true);
+    pool.close();
+    pool = new Pool(paths, dir);
+    assert.ok((await pool.search(q, c)).cached);
+    const alt = await pool.search({ ...q, only: "a2a3" }, c);
+    assert.equal(alt.cached, false);
+    assert.equal(alt.lines[0].pv[0], "a2a3");
+    const cycle = ["g1f3", "g8f6", "f3g1", "f6g8"];
+    assert.equal(
+      (await pool.search({ ...q, root: { ...q.root, moves: cycle } }, c))
+        .cached,
+      false,
+    );
+    await assert.rejects(
+      pool.search(
+        { ...q, root: { ...q.root, moves: [...cycle, ...cycle] } },
+        c,
+      ),
+      /Threefold/,
+    );
+  } finally {
+    pool.close();
+  }
+});
+test("reviews repeat exactly with any number of parallel searches", async () => {
+  const raw =
+    "1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 *";
+  const runs = [];
+  for (const threads of [1, 4, 4]) {
+    const cfg: Config = { ...defaults, preset: "Balanced", threads };
+    const pool = new Pool(paths, "");
+    try {
+      // Unrelated earlier work must not influence the scores either.
+      if (threads === 1) await pool.search({ ...q, budget: 60000 }, cfg);
+      runs.push(
+        (
+          await review(
+            parseGames(raw)[0],
+            0,
+            cfg,
+            (x) => pool.search(x, cfg),
+            () => {},
+          )
+        ).map((r) => [r.label, r.loss, r.best, r.actual]),
+      );
+    } finally {
+      pool.close();
+    }
+  }
+  assert.deepEqual(runs[1], runs[0]);
+  assert.deepEqual(runs[2], runs[0]);
+});
+test("a canceled parallel review stops and the next one still works", async () => {
+  const pool = new Pool(paths, "");
+  const game = parseGames("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *")[0];
+  const cfg: Config = { ...defaults, threads: 4 };
+  const control = new AbortController();
+  try {
+    const run = review(
+      game,
+      0,
+      cfg,
+      (x) => pool.search(x, cfg, false, control.signal),
+      () => {},
+    );
+    setTimeout(() => control.abort(), 400);
+    await assert.rejects(run, /Canceled/);
+    const quick: Config = { ...cfg, preset: "Quick" };
+    const rows = await review(
+      game,
+      0,
+      quick,
+      (x) => pool.search(x, quick),
+      () => {},
+    );
+    assert.equal(rows.length, 6);
+  } finally {
+    pool.close();
+  }
+});
+test("missing GPU executable or network leaves CPU available", async () => {
+  const bad = { ...paths, net: "missing.pb", lc: "missing.exe" };
+  const pool = new Pool(bad, "");
+  try {
+    await assert.rejects(pool.search({ ...q, engine: "lc" }, c), /Missing Lc0/);
+    bad.lc = paths.sf;
+    await assert.rejects(
+      pool.search({ ...q, engine: "lc" }, c),
+      /Network file missing/,
+    );
+    assert.ok((await pool.search(q, c)).info.name.startsWith("Stockfish"));
+  } finally {
+    pool.close();
+  }
+});
+test(
+  "real Lc0 GPU, constrained root and hybrid verification",
+  { skip: !existsSync(paths.lc) },
+  async () => {
+    const pool = new Pool(paths, "");
+    try {
+      const cfg: Config = { ...defaults, preset: "Quick", mode: "hybrid" };
+      await pool.search({ ...q, engine: "lc", budget: 1536 }, cfg);
+      const constrained = await pool.search(
+        { ...q, engine: "lc", budget: 384, only: "f2f3" },
+        cfg,
+      );
+      assert.equal(constrained.lines[0].pv[0], "f2f3");
+      assert.ok(constrained.lines[0].nodes >= 384);
+      assert.ok(constrained.lines[0].pv.length > 1);
+      const rows = await review(
+        parseGames("1. f3 e5 2. g4 Qh4# 0-1")[0],
+        0,
+        cfg,
+        (x) => pool.search(x, cfg),
+        () => {},
+      );
+      assert.ok(
+        rows.every(
+          (r) =>
+            r.engine === "lc" &&
+            r.info.device &&
+            r.info.backend === "cuda-fp16",
+        ),
+      );
+      assert.equal(rows[2].actual.pv[0], "g2g4");
+      assert.equal(rows[2].verification?.engine, "sf");
+    } finally {
+      pool.close();
+    }
+  },
+);
+test("Brilliant verifies a legal accepted line even when an equal defense declines", async () => {
+  const fen = "2krn2r/pp1n1ppp/2p5/5q2/2B2B2/5Q2/8/6K1 w - - 0 1";
+  const game = parseGames('[FEN "' + fen + '"]\n\n1. Qxc6+ *')[0];
+  const pool = new Pool(paths, "");
+  try {
+    // Either reply leads to mate in one. Select the engine-verified blocking
+    // defense in this tie to exercise the separate acceptance search.
+    const block = (
+      await pool.search(
+        { ...q, root: { fen, moves: ["f3c6"] }, pv: 1, only: "e8c7" },
+        c,
+      )
+    ).lines[0];
+    assert.equal(block.mate, -1);
+    let checked = false;
+    const [row] = await review(
+      game,
+      0,
+      c,
+      async (x) => {
+        const search = await pool.search(x, c);
+        if (x.only === "b7c6") checked = true;
+        if (!x.root.moves.length && search.lines[0].mate === 2)
+          search.lines[0].pv = ["f3c6", ...block.pv];
+        return search;
+      },
+      () => {},
+    );
+    assert.ok(checked);
+    assert.equal(row.label, "Brilliant");
+    assert.deepEqual(row.acceptance, ["f3c6", "b7c6", "c4a6"]);
+  } finally {
+    pool.close();
+  }
+});

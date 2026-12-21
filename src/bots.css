@@ -1,0 +1,938 @@
+.bot-page,
+.bot-game {
+  --area: calc(100vh - 62px);
+  --edge: clamp(16px, 2.3vw, 40px);
+  --gap: clamp(14px, 1.9vw, 30px);
+  --play-panel: var(--panel);
+  --play-raised: var(--surface);
+  --play-deep: var(--deep);
+  min-width: 0;
+  display: grid;
+  gap: var(--gap);
+  justify-content: center;
+  align-items: center;
+  height: var(--area);
+  padding-inline: var(--edge);
+  font-size: 14px;
+}
+.shell.club :is(.bot-page, .bot-game) {
+  --area: 100vh;
+  --play-panel: #262522;
+  --play-raised: #383734;
+  --play-deep: #1d1c1b;
+  --edge: clamp(12px, 1.5vw, 38px);
+}
+.bot-page {
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 30vw, 410px);
+  padding-block: clamp(12px, 2vh, 24px);
+  max-width: 1680px;
+  margin-inline: auto;
+}
+.roster,
+.bot-profile {
+  height: min(740px, 100%);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bot-heading,
+.profile-controls label,
+.bot-player,
+.bot-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bot-heading {
+  flex: none;
+  margin-bottom: 22px;
+}
+.bot-heading h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.15vw, 33px);
+  letter-spacing: -0.9px;
+  line-height: 1.18;
+}
+.bot-heading p {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.roster-progress {
+  display: grid;
+  gap: 7px;
+  min-width: 112px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.roster-progress b {
+  color: #e7efe1;
+  font-weight: 700;
+}
+.roster-progress progress {
+  width: 100%;
+  height: 5px;
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+  appearance: none;
+}
+.roster-progress progress::-webkit-progress-bar {
+  background: #363f38;
+}
+.roster-progress progress::-webkit-progress-value {
+  background: var(--green);
+}
+.rival-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(7px, 0.9vw, 15px);
+  min-height: 0;
+  flex: 1;
+}
+.rival-tier {
+  display: grid;
+  grid-template-rows: 23px repeat(2, minmax(0, 1fr));
+  gap: clamp(7px, 1.1vh, 11px);
+  min-width: 0;
+  min-height: 0;
+}
+.rival-tier h2 {
+  align-self: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  line-height: 1;
+  letter-spacing: 0.15px;
+}
+.rival-grid button {
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: stretch;
+  align-items: stretch;
+  gap: 0;
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  padding: 0;
+  background: #202523;
+  border: 1px solid #3c4540;
+  border-radius: 12px;
+}
+.rival-grid button:hover {
+  border-color: color-mix(in srgb, var(--tone) 58%, #3c4540);
+  background: #2a302c;
+}
+.rival-grid button[aria-pressed="true"] {
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
+  background: color-mix(in srgb, var(--green) 10%, #202523);
+}
+.rival-art {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  background: linear-gradient(
+    152deg,
+    color-mix(in srgb, var(--tone) 15%, #202827) 0 60%,
+    color-mix(in srgb, var(--tone) 7%, #202827) 60%
+  );
+  position: relative;
+  isolation: isolate;
+}
+.rival-portrait {
+  display: block;
+  width: 60px;
+  height: auto;
+  aspect-ratio: 1;
+  flex: none;
+}
+.rival-art .rival-portrait {
+  align-self: center;
+  width: min(100%, 200px);
+  height: min(100%, 200px);
+  padding: 8px;
+  max-width: 100%;
+  max-height: 100%;
+  filter: drop-shadow(0 9px 8px #111b1960);
+}
+.rival-label {
+  width: 100%;
+  padding: clamp(8px, 1.1vw, 12px);
+  flex: none;
+  overflow: hidden;
+  border-top: 1px solid #ffffff09;
+}
+.rival-name {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.rival-name b {
+  font-size: clamp(15px, 1.35vw, 19px);
+  font-weight: 700;
+  letter-spacing: -0.35px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rival-name strong,
+.profile-name strong {
+  color: var(--tone);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rival-label small {
+  display: block;
+  color: var(--muted);
+  font-size: clamp(10px, 0.9vw, 12px);
+  line-height: 1.25;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rival-grid em {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--green);
+  background: #17211ddc;
+  font-variant-numeric: tabular-nums;
+}
+.rival-grid .beaten svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+}
+.bot-profile,
+.bot-desk {
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--play-panel);
+  box-shadow: 0 6px 19px #0002;
+  display: flex;
+  flex-direction: column;
+}
+.profile-art {
+  display: grid;
+  grid-template-columns: minmax(105px, 42%) 1fr;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 152px;
+  overflow: hidden;
+  padding: 12px 15px;
+  background: color-mix(in srgb, var(--tone) 11%, #202827);
+  border-bottom: 1px solid var(--line);
+}
+.profile-art .rival-portrait {
+  width: 100%;
+  height: min(128px, 100%);
+  filter: drop-shadow(0 7px 6px #141e1c65);
+}
+.profile-name {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+.profile-name > small {
+  font-size: 12px;
+  color: var(--tone);
+  font-weight: 650;
+}
+.profile-name h2 {
+  margin: 0;
+  font-size: clamp(26px, 2.6vw, 35px);
+  letter-spacing: -1.1px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.profile-name span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.profile-name strong {
+  margin-top: 5px;
+  font-size: 20px;
+  color: #f0f1e9;
+}
+.profile-name strong small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.profile-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 16px;
+  gap: 12px;
+  overflow: hidden;
+}
+.profile-details {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.profile-details blockquote {
+  padding: 8px 10px;
+  border-left: 2px solid var(--tone);
+  margin: 0;
+  border-radius: 0 6px 6px 0;
+  background: #ffffff05;
+  color: #e5ebe4;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.profile-details p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.profile-facts {
+  display: grid;
+  gap: 8px;
+}
+.profile-facts > div {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.profile-facts > div:first-child {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+.profile-facts h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #e7ece5;
+}
+.profile-facts > div:first-child h3 {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+.trait {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+.trait span {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.trait i {
+  height: 4px;
+  border-radius: 3px;
+  background: #414942;
+}
+.trait .on {
+  background: var(--tone);
+}
+.likes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.likes button {
+  display: block;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: normal;
+  padding: 5px 8px;
+  max-width: 100%;
+  border-radius: 5px;
+  background: var(--play-raised);
+  color: #e3e8e3;
+}
+.likes button:hover {
+  color: var(--tone);
+}
+.tallies {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  grid-auto-columns: 1fr;
+  gap: 0 8px;
+  text-align: center;
+}
+.tallies b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.tallies small {
+  color: var(--muted);
+}
+.profile-facts .last-game {
+  font-size: 12px;
+  padding: 5px 0 0;
+  color: var(--green);
+}
+.profile-controls {
+  display: grid;
+  gap: 9px;
+  flex: none;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+}
+.profile-control-heading {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.bot-sides,
+.bot-actions > div {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.bot-sides button {
+  flex: 1;
+  gap: 5px;
+  padding: 7px 4px;
+  min-width: 0;
+  background: var(--play-deep);
+  border: 1px solid var(--line);
+  color: inherit;
+  font-size: 12px;
+}
+.bot-sides .piece {
+  width: 21px;
+  height: 21px;
+}
+.bot-sides button:last-child .piece {
+  filter: brightness(1.4);
+}
+.bot-sides button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--green) 10%, var(--play-panel));
+  border-color: var(--green);
+  color: var(--green);
+}
+.bot-sides button:hover,
+.bot-actions .outline:hover {
+  background: var(--play-raised);
+}
+.profile-controls label {
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.profile-controls label span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.profile-controls select {
+  max-width: 57%;
+  min-width: 100px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  background: var(--play-deep);
+  color: #edf1ea;
+}
+.profile-controls .primary {
+  width: 100%;
+  height: 42px;
+  font-weight: 700;
+  font-size: 15px;
+}
+.bot-actions {
+  display: flex;
+  flex-direction: column;
+}
+.bot-actions .primary {
+  height: clamp(43px, 6.4vh, 59px);
+  font-weight: 700;
+  font-size: 18px;
+  gap: 11px;
+}
+.bot-game {
+  --desk: clamp(340px, 30vw, 490px);
+  --player-height: clamp(48px, 6.4vh, 75px);
+  --chessboard: min(
+    calc(var(--area) - 2 * var(--player-height) - 26px),
+    calc(100vw - var(--rail, 0px) - 2 * var(--edge) - var(--gap) - var(--desk)),
+    1050px
+  );
+  grid-template-columns: var(--chessboard) var(--desk);
+}
+.bot-board {
+  width: var(--chessboard);
+}
+.bot-player {
+  height: var(--player-height);
+  font-size: 17px;
+}
+.bot-player span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.bot-who {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.bot-who > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.bot-who .taken {
+  display: flex;
+  align-items: center;
+  height: 18px;
+  padding-left: 5px;
+}
+.bot-who .taken .piece {
+  width: 18px;
+  height: 18px;
+  margin-left: -5px;
+}
+.bot-who .taken small {
+  margin-left: 4px;
+  font-weight: 700;
+}
+.bot-opening {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: -6px;
+  font-size: 13px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bot-opening svg {
+  flex: none;
+  color: var(--tone);
+}
+.bot-desk .bot-tip {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.bot-tip b {
+  margin-right: 8px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--play-raised);
+  color: #dfe5da;
+  font-size: 11.5px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+.bot-player i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.bot-player strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  padding: 6px 14px;
+  background: var(--play-raised);
+  border-radius: 7px;
+}
+.bot-player[data-active="true"] strong {
+  background: #f0eee1;
+  color: #27312e;
+}
+.bot-player .rival-portrait,
+.you-icon {
+  width: calc(var(--player-height) - 12px);
+  aspect-ratio: 1;
+}
+.bot-player .rival-portrait {
+  background: color-mix(in srgb, var(--tone) 12%, var(--play-deep));
+  border-radius: 8px;
+  padding: 2px;
+}
+.you-icon {
+  background: #969b8b;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.you-icon .piece,
+.you-icon img {
+  height: 90%;
+  width: 90%;
+  object-fit: contain;
+}
+.bot-desk {
+  min-height: 0;
+  height: calc(var(--chessboard) + var(--player-height) * 2 - 12px);
+  padding: var(--p);
+  gap: clamp(10px, 2vh, 18px);
+}
+/* The opponent, on top of the side panel. */
+.bot-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  flex: none;
+  min-height: clamp(74px, 11vh, 104px);
+  margin: calc(-1 * var(--p)) calc(-1 * var(--p)) 0;
+  padding: 10px var(--p);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tone) 9%, var(--play-panel));
+  border-bottom: 1px solid var(--line);
+  color: var(--tone);
+}
+.bot-banner .rival-portrait {
+  width: clamp(54px, 8.4vh, 78px);
+  background: color-mix(in srgb, var(--tone) 12%, var(--play-deep));
+  border-radius: 10px;
+  padding: 3px;
+}
+.bot-banner b {
+  display: block;
+  color: #fff;
+  font-size: 21px;
+  letter-spacing: -0.4px;
+}
+.bot-banner > div:not(.spacer) {
+  min-width: 0;
+}
+.bot-banner small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #f1f4eed9;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bot-banner button {
+  padding: 6px 9px;
+  background: #10181a80;
+  color: #f1f4ee;
+  font-size: 13px;
+}
+.bot-banner button:hover {
+  background: #10181ab8;
+}
+.bot-speech {
+  display: block;
+  position: relative;
+}
+.bot-speech blockquote {
+  font-size: 15px;
+  color: #edf1ea;
+  background: var(--play-raised);
+  border: 1px solid var(--line);
+  padding: 11px 15px;
+  border-radius: 12px;
+}
+.bot-status {
+  flex-wrap: wrap;
+}
+.bot-status small {
+  letter-spacing: 1.5px;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.bot-status h2 {
+  font-size: 22px;
+}
+.bot-status span {
+  font-weight: 600;
+  color: var(--tone);
+}
+.bot-log {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 9px;
+  background: var(--play-deep);
+  border-radius: 10px;
+}
+.bot-log p {
+  padding: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.bot-log > div {
+  display: grid;
+  grid-template-columns: 17% 1fr 1fr;
+  padding: 9px 10px;
+  align-items: center;
+  border-radius: 6px;
+  font-size: 16px;
+}
+.bot-log > div:nth-child(even) {
+  background: #ffffff06;
+}
+.bot-log > div:last-child {
+  color: var(--green);
+  background: var(--play-raised);
+}
+.bot-actions {
+  gap: 9px;
+}
+.bot-actions > div button {
+  flex: 1;
+  padding: 11px 8px;
+}
+.bot-actions > button:not(.primary) {
+  color: var(--muted);
+}
+
+@media (max-width: 1200px) {
+  .bot-page {
+    grid-template-columns: minmax(0, 1fr) 310px;
+    --edge: 14px;
+    --gap: 14px;
+  }
+  .bot-heading h1 {
+    font-size: 24px;
+  }
+  .bot-heading p {
+    font-size: 12px;
+  }
+  .rival-tier h2 {
+    font-size: 11px;
+  }
+  .rival-name {
+    flex-wrap: wrap;
+    gap: 1px 5px;
+  }
+  .rival-label {
+    padding: 8px 7px;
+  }
+  .rival-name b {
+    font-size: 15px;
+  }
+  .rival-name strong {
+    font-size: 12px;
+  }
+  .rival-art .rival-portrait {
+    padding: 4px;
+  }
+  .profile-body {
+    padding-inline: 12px;
+  }
+}
+@media (max-height: 800px) {
+  .bot-page {
+    padding-block: 10px;
+  }
+  .bot-heading {
+    margin-bottom: 12px;
+  }
+  .bot-heading p {
+    margin-top: 4px;
+  }
+  .profile-art {
+    flex-basis: 115px;
+    padding-block: 8px;
+  }
+  .profile-art .rival-portrait {
+    height: min(100%, 98px);
+  }
+  .profile-name h2 {
+    font-size: 25px;
+  }
+  .profile-name strong {
+    font-size: 17px;
+    margin-top: 2px;
+  }
+  .profile-body {
+    padding-block: 9px;
+    gap: 8px;
+  }
+  .profile-details {
+    gap: 9px;
+  }
+  .profile-controls {
+    gap: 6px;
+    padding-top: 7px;
+  }
+  .profile-controls .primary {
+    height: 38px;
+  }
+  .bot-sides button {
+    padding-block: 5px;
+  }
+}
+/* A new line from the opponent slides in. An old one steps back. */
+.bot-speech blockquote {
+  animation: speak 0.22s ease-out;
+  transition: opacity 0.4s;
+}
+.bot-speech blockquote[data-old] {
+  opacity: 0.6;
+}
+@keyframes speak {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-speech blockquote {
+    animation: none;
+  }
+}
+/* The time selector: one button, and a sheet with every clock by speed. */
+.clock-pick {
+  position: relative;
+}
+.clock-now {
+  width: 100%;
+  gap: 8px;
+  padding: 8px 11px;
+  background: var(--play-deep);
+  border: 1px solid var(--line);
+  color: #edf1ea;
+  font-size: 13px;
+}
+.clock-now small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.clock-now .spacer {
+  flex: 1;
+}
+.clock-now:hover,
+.clock-now[aria-expanded="true"] {
+  background: var(--play-raised);
+}
+.clock-menu {
+  position: absolute;
+  inset: auto 0 calc(100% + 7px);
+  z-index: 5;
+  display: grid;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--play-panel);
+  box-shadow: 0 18px 44px #0009;
+  animation: speak 0.16s ease-out;
+}
+.clock-menu section > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.clock-menu h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.clock-menu h3 svg {
+  width: 15px;
+  height: 15px;
+  fill: var(--speed);
+}
+.clock-menu [data-speed="Bullet"] {
+  --speed: #d8b25a;
+}
+.clock-menu [data-speed="Blitz"] {
+  --speed: #ecd066;
+}
+.clock-menu [data-speed="Rapid"] {
+  --speed: var(--green);
+}
+.clock-menu [data-speed="Rapid"] h3 svg {
+  fill: none;
+  stroke: var(--speed);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.clock-menu button {
+  padding: 8px 4px;
+  background: var(--play-deep);
+  border: 1px solid var(--line);
+  color: #edf1ea;
+  font-size: 13px;
+  font-weight: 650;
+}
+.clock-menu button:hover {
+  background: var(--play-raised);
+}
+.clock-menu button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--green) 10%, var(--play-panel));
+  border-color: var(--green);
+  color: var(--green);
+}
+/* With less text in the profile, the portrait takes the room: in a tall
+   window it stands above the name, as large as the panel allows. */
+@media (min-height: 801px) {
+  .profile-art {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    justify-items: center;
+    text-align: center;
+    gap: 8px;
+    flex: 1 1 250px;
+    min-height: 190px;
+    padding: 16px 15px 14px;
+  }
+  .profile-art .rival-portrait {
+    width: auto;
+    height: 100%;
+    max-height: 250px;
+    aspect-ratio: 1;
+  }
+  .profile-name {
+    justify-items: center;
+  }
+  .profile-body {
+    flex: 0 1 auto;
+  }
+  .profile-details {
+    flex: 0 1 auto;
+  }
+}

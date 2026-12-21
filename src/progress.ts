@@ -1,0 +1,384 @@
+// What the student did each day, how the games are going, and what to train
+// next. All of it is worked out from what is already saved on this computer.
+import { accuracy, rated } from "./accuracy";
+import { lessons } from "./endings";
+import { sideOf, statedRating, usualRating } from "./mistakes";
+import { dayOf, themeOf, type Kept } from "./tactics";
+import type { Book } from "./training";
+import type { Row } from "./review";
+import type { Study } from "./store";
+export type Day = {
+  puzzles: number;
+  fixes: number;
+  endgames: number;
+  openings: number;
+  /** Reviews of own games that were looked at. */
+  reviews: number;
+};
+export type Log = Record<string, Day>;
+const kinds = ["puzzles", "fixes", "endgames", "openings", "reviews"] as const;
+export const empty = (): Day => ({
+  puzzles: 0,
+  fixes: 0,
+  endgames: 0,
+  openings: 0,
+  reviews: 0,
+});
+export function readLog(text: string | null): Log {
+  const out: Log = {};
+  try {
+    for (const [day, v] of Object.entries(JSON.parse(text || "{}")))
+      if (/^\d{4}-\d\d-\d\d$/.test(day) && v && typeof v === "object") {
+        const d = empty();
+        for (const k of kinds) {
+          const n = (v as Record<string, unknown>)[k];
+          if (typeof n === "number" && n > 0) d[k] = Math.round(n);
+        }
+        out[day] = d;
+      }
+  } catch {}
+  return out;
+}
+/** The log with one more piece of work on today's line. */
+export function noted(log: Log, kind: keyof Day, n = 1, now = Date.now()): Log {
+  const day = dayOf(now),
+    next = { ...log, [day]: { ...(log[day] || empty()) } };
+  next[day][kind] += n;
+  for (const old of Object.keys(next).sort().slice(0, -400)) delete next[old];
+  return next;
+}
+/** Review dates of a set of exercises, as saved. */
+export function loadBook(key: string): Book {
+  try {
+    const b = JSON.parse(localStorage.getItem(key) || "{}");
+    return b && typeof b === "object" ? b : {};
+  } catch {
+    return {};
+  }
+}
+/** Counts a finished exercise for today. */
+export function note(kind: keyof Day, n = 1) {
+  try {
+    localStorage.setItem(
+      "activity",
+      JSON.stringify(noted(readLog(localStorage.getItem("activity")), kind, n)),
+    );
+  } catch {}
+}
+/** Days in a row with some training, counting back from today. */
+export function streak(active: Iterable<string>, now = Date.now()) {
+  const days = new Set(active),
+    d = new Date(now);
+  // Today can still happen, so a day without work does not break the run yet.
+  if (!days.has(dayOf(d.getTime()))) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(dayOf(d.getTime()))) {
+    n++;
+    d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+/** Every day on which something was trained, played or imported. */
+export function activeDays(log: Log, items: Study[]) {
+  const out = new Set(
+    Object.entries(log)
+      .filter(([, d]) => kinds.some((k) => d[k] > 0))
+      .map(([day]) => day),
+  );
+  for (const s of items) if (!s.example) out.add(dayOf(s.date));
+  return out;
+}
+export type Played = {
+  id: string;
+  date: number;
+  white: boolean;
+  accuracy: number;
+  /** The level shown in this one game, when it has enough moves to say. */
+  rating?: number;
+  /** 1 for a win, 0 for a loss, 0.5 for a draw. */
+  score?: number;
+  rows: Row[];
+};
+/** The student's own reviewed games, oldest first. */
+export function played(items: Study[], me: string): Played[] {
+  const out: Played[] = [],
+    usual = usualRating(items, me);
+  for (const s of items) {
+    if (s.example || !s.report?.complete) continue;
+    const side = sideOf(s, me);
+    if (!side) continue;
+    const white = side === "white",
+      rows = s.report.rows,
+      mine = (r: Row) => r.white === white;
+    if (rows.filter((r) => mine(r) && !r.forced).length < 5) continue;
+    const result =
+      s.match?.result || s.pgn.match(/\[Result "([^"]+)"\]/)?.[1] || "";
+    out.push({
+      id: s.id,
+      date: s.date,
+      white,
+      accuracy: accuracy(rows, mine),
+      rating:
+        Number(rated(rows, mine, statedRating(s, side) ?? usual)) || undefined,
+      score:
+        result === "1/2-1/2"
+          ? 0.5
+          : result === "1-0"
+            ? +white
+            : result === "0-1"
+              ? +!white
+              : undefined,
+      rows,
+    });
+  }
+  return out.sort((a, b) => a.date - b.date);
+}
+const mean = (list: number[]) =>
+  list.length ? list.reduce((s, x) => s + x, 0) / list.length : undefined;
+/** Averages over the latest games. */
+export function form(games: Played[], last = 10) {
+  const recent = games.slice(-last);
+  return {
+    games: recent.length,
+    accuracy: mean(recent.map((g) => g.accuracy)),
+    rating: mean(recent.flatMap((g) => (g.rating ? [g.rating] : []))),
+  };
+}
+export const phases = ["Opening", "Middlegame", "Endgame"] as const;
+/** Accuracy in each part of the game, where enough games reached it. */
+export function byPhase(games: Played[], last = 20) {
+  return phases.map((phase) => {
+    const list = games.slice(-last).flatMap((g) => {
+      const mine = (r: Row) => r.white === g.white && r.phase === phase;
+      return g.rows.filter((r) => mine(r) && !r.forced).length >= 4
+        ? [accuracy(g.rows, mine)]
+        : [];
+    });
+    return { phase, games: list.length, accuracy: mean(list) };
+  });
+}
+export type Target =
+  | { room: "puzzles"; mode: "rated" | "mistakes" | "again" }
+  | { room: "puzzles"; theme: string }
+  | { room: "endgames"; lesson?: string }
+  | { room: "openings" }
+  | { room: "bots" }
+  | { room: "review"; id: string }
+  | { room: "library"; tab: "new" | "all" };
+export type Advice = { title: string; text: string; cta: string; go: Target };
+/** The one thing that would help most right now. */
+export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
+  const recent = games.slice(-20),
+    own = recent.flatMap((g) => g.rows.filter((r) => r.white === g.white));
+  if (recent.length >= 3) {
+    const mates = own.filter(
+      (r) => r.loss > 0.05 && r.tags.some((t) => t.startsWith("Missed mate")),
+    ).length;
+    if (mates >= 3)
+      return {
+        title: "Finish the game",
+        text:
+          "You let " +
+          mates +
+          " forced mates go in your last " +
+          recent.length +
+          " games. Mating patterns are quick to learn.",
+        cta: "Mate puzzles",
+        go: { room: "puzzles", theme: "mateIn2" },
+      };
+    const parts = byPhase(games).filter(
+        (p) => p.games >= 3 && p.accuracy !== undefined,
+      ),
+      weak = [...parts].sort((a, b) => a.accuracy! - b.accuracy!)[0],
+      rest = parts.filter((p) => p !== weak);
+    if (
+      weak &&
+      rest.length &&
+      rest.every((p) => p.accuracy! - weak.accuracy! >= 6)
+    ) {
+      const text =
+        "Your " +
+        weak.phase.toLowerCase() +
+        " accuracy is " +
+        Math.round(weak.accuracy!) +
+        ", against " +
+        rest
+          .map(
+            (p) => Math.round(p.accuracy!) + " in the " + p.phase.toLowerCase(),
+          )
+          .join(" and ") +
+        ".";
+      if (weak.phase === "Endgame")
+        return {
+          title: "Your endgames cost the most",
+          text,
+          cta: "Train endgames",
+          go: { room: "endgames" },
+        };
+      if (weak.phase === "Opening")
+        return {
+          title: "Your openings cost the most",
+          text,
+          cta: "Train openings",
+          go: { room: "openings" },
+        };
+      return {
+        title: "Your middlegames cost the most",
+        text,
+        cta: "Solve puzzles",
+        go: { room: "puzzles", mode: "rated" },
+      };
+    }
+    const blunders =
+      own.filter((r) => r.label === "Blunder").length / recent.length;
+    if (blunders >= 1.5)
+      return {
+        title: "Fewer blunders, more points",
+        text:
+          "About " +
+          blunders.toFixed(1) +
+          " blunders a game. Most of them leave a piece hanging, so look at what your move stops defending.",
+        cta: slips ? "Fix my mistakes" : "Hanging pieces",
+        go: slips
+          ? { room: "puzzles", mode: "mistakes" }
+          : { room: "puzzles", theme: "hangingPiece" },
+      };
+  }
+  const worst = Object.entries(puzzles.themes)
+    .map(([id, [won, lost]]) => ({ id, won, all: won + lost }))
+    .filter((t) => t.all >= 6 && t.won / t.all < 0.5 && themeOf(t.id))
+    .sort((a, b) => a.won / a.all - b.won / b.all)[0];
+  if (worst)
+    return {
+      title: themeOf(worst.id)!.name + " needs work",
+      text:
+        "You solved " +
+        worst.won +
+        " of " +
+        worst.all +
+        " puzzles with this idea. " +
+        themeOf(worst.id)!.about,
+      cta: "Train it",
+      go: { room: "puzzles", theme: worst.id },
+    };
+  if (slips)
+    return {
+      title: "Learn from your own games",
+      text:
+        slips +
+        (slips === 1 ? " position" : " positions") +
+        " from your games where a better move was there. These teach more than any puzzle.",
+      cta: "Fix my mistakes",
+      go: { room: "puzzles", mode: "mistakes" },
+    };
+  if (!games.length)
+    return {
+      title: "Show me a game",
+      text: "Play a bot or import one of your games and review it. Then I can see where your points go.",
+      cta: "Play a bot",
+      go: { room: "bots" },
+    };
+  return {
+    title: "No weak spot stands out",
+    text: "Your games are even across the board. Keep the routine going and raise the level of your puzzles.",
+    cta: "Solve puzzles",
+    go: { room: "puzzles", mode: "rated" },
+  };
+}
+export type Step = {
+  id: string;
+  title: string;
+  done: number;
+  goal: number;
+  cta: string;
+  go: Target;
+};
+/** Today's training, in the order that pays off most. */
+export function plan(x: {
+  today: Day;
+  slips: number;
+  lines: number;
+  dueLines: number;
+  endgame?: { id: string; title: string };
+  /** Reviews that are ready and unseen: how many, and the newest of them. */
+  news?: { count: number; id: string };
+  /** The newest game of the student that has no review yet. */
+  pending?: string;
+}): Step[] {
+  const { today } = x,
+    out: Step[] = [
+      {
+        id: "puzzles",
+        title: "Solve 10 puzzles",
+        done: Math.min(10, today.puzzles),
+        goal: 10,
+        cta: "Solve",
+        go: { room: "puzzles", mode: "rated" },
+      },
+    ];
+  const fixes = Math.min(5, x.slips + today.fixes);
+  if (fixes)
+    out.push({
+      id: "fixes",
+      title:
+        "Fix " +
+        fixes +
+        (fixes === 1 ? " mistake" : " mistakes") +
+        " from your games",
+      done: Math.min(fixes, today.fixes),
+      goal: fixes,
+      cta: "Practice",
+      go: { room: "puzzles", mode: "mistakes" },
+    });
+  const reviews = Math.min(3, x.dueLines + today.openings);
+  if (reviews || !x.lines)
+    out.push({
+      id: "openings",
+      title: reviews
+        ? "Review " +
+          reviews +
+          (reviews === 1 ? " opening line" : " opening lines")
+        : "Learn your first opening line",
+      done: Math.min(reviews || 1, today.openings),
+      goal: reviews || 1,
+      cta: reviews ? "Review" : "Choose one",
+      go: { room: "openings" },
+    });
+  out.push({
+    id: "endgames",
+    title: x.endgame ? "Endgame: " + x.endgame.title : "Play an endgame",
+    done: Math.min(1, today.endgames),
+    goal: 1,
+    cta: "Play",
+    go: { room: "endgames", lesson: x.endgame?.id },
+  });
+  // Reviews that are ready come first, then a game that still needs one.
+  const { news } = x,
+    waiting = !today.reviews && x.pending;
+  out.push({
+    id: "game",
+    title: news
+      ? news.count === 1
+        ? "Look at your new review"
+        : "Look at your " + news.count + " new reviews"
+      : waiting
+        ? "Review your latest game"
+        : "Play a game and review it",
+    done: Math.min(1, today.reviews),
+    goal: 1,
+    cta: news ? "Open" : waiting ? "Review" : "Play",
+    go: news
+      ? { room: "review", id: news.id }
+      : waiting
+        ? { room: "review", id: waiting }
+        : { room: "bots" },
+  });
+  return out;
+}
+/** Rough marks of candidate master strength, to measure progress against. */
+export const master = {
+  tactics: 2600,
+  games: 2200,
+  endgames: lessons.length,
+  openings: 24,
+};

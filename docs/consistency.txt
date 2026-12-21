@@ -1,0 +1,53 @@
+Reference saved 589915
+== max
+{
+  source: 'src',
+  mode: 'sf',
+  preset: 'Max',
+  threads: 8,
+  hash: 64,
+  moves: 127,
+  labelsChanged: 0,
+  bestChanged: 0,
+  scoresChanged: 0,
+  accuracy: [ '98.5 / 83.1', '100.0 / 96.0', '87.4 / 100.0', '85.8 / 74.7' ],
+  labelsMatchReference: [ 112, 112, 112 ],
+  bestMatchesReference: [ 98, 98, 98 ],
+  largeErrors: [ 6, 6, 6 ],
+  ms: [ 62560, 61546, 62336 ]
+}
+== deep
+{
+  source: 'src',
+  mode: 'sf',
+  preset: 'Deep',
+  threads: 8,
+  hash: 64,
+  moves: 127,
+  labelsChanged: 0,
+  bestChanged: 0,
+  scoresChanged: 0,
+  accuracy: [ '98.7 / 89.5', '100.0 / 94.7', '83.6 / 100.0', '86.5 / 80.6' ],
+  labelsMatchReference: [ 103, 103 ],
+  bestMatchesReference: [ 90, 90 ],
+  largeErrors: [ 8, 8 ],
+  ms: [ 14800, 14153 ]
+}
+== balanced
+{
+  source: 'src',
+  mode: 'sf',
+  preset: 'Balanced',
+  threads: 8,
+  hash: 64,
+  moves: 127,
+  labelsChanged: 0,
+  bestChanged: 0,
+  scoresChanged: 0,
+  accuracy: [ '98.1 / 85.6', '98.4 / 92.9', '82.2 / 99.7', '87.1 / 77.0' ],
+  labelsMatchReference: [ 95, 95 ],
+  bestMatchesReference: [ 91, 91 ],
+  largeErrors: [ 12, 12 ],
+  ms: [ 5346, 4690 ]
+}
+ALLDONE

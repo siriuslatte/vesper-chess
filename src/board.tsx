@@ -1,0 +1,295 @@
+import { useLayoutEffect, useState, useRef } from "react";
+import type { Chess } from "chessops/chess";
+import type { Board as Grid } from "chessops/board";
+import { makeBoardFen, makePiece } from "chessops/fen";
+import { parseSquare } from "chessops/util";
+import { Piece, type Theme } from "./art";
+import { legal, sq } from "./game";
+import { slides } from "./slides";
+import { arrow } from "./arrow";
+import { Badge } from "./badge";
+type Props = {
+  grid: Grid;
+  pos?: Chess;
+  theme: Theme;
+  flip: boolean;
+  last?: string;
+  badge?: string;
+  marks?: string[];
+  arrows?: string[];
+  move?: (m: string) => void;
+  edit?: (s: number) => void;
+};
+export function Board({
+  grid,
+  pos,
+  theme,
+  flip,
+  last,
+  badge,
+  marks = [],
+  arrows = [],
+  move,
+  edit,
+}: Props) {
+  const [selected, select] = useState(""),
+    [draw, setDraw] = useState<string[]>([]),
+    [promotion, promote] = useState<string[]>([]);
+  const start = useRef({ s: "", x: 0, y: 0, button: 0 });
+  const [drag, setDrag] = useState<{
+    s: string;
+    x: number;
+    y: number;
+    over: string;
+  }>();
+  const root = useRef<HTMLDivElement>(null),
+    shown = useRef<Map<number, string>>(undefined),
+    dropped = useRef("");
+  const placement = makeBoardFen(grid);
+  useLayoutEffect(() => {
+    const before = shown.current,
+      skip = dropped.current;
+    shown.current = new Map(
+      [...grid].map(([n, piece]) => [n, makePiece(piece)]),
+    );
+    dropped.current = "";
+    if (!before || edit || !root.current) return;
+    select("");
+    setDraw([]);
+    promote([]);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const cell = root.current.clientWidth / 8,
+      side = flip ? -1 : 1;
+    for (const { from, to } of slides(before, shown.current)) {
+      // A dragged piece is already under the pointer.
+      if (sq(to) === skip) continue;
+      const art = root.current.querySelector<HTMLElement>(
+        "[data-square=" + sq(to) + "] > .piece",
+      );
+      const x = side * ((from % 8) - (to % 8)) * cell,
+        y = side * ((to >> 3) - (from >> 3)) * cell;
+      art?.animate(
+        [
+          { transform: "translate(" + x + "px," + y + "px)", zIndex: 3 },
+          { transform: "none", zIndex: 3 },
+        ],
+        { duration: 170, easing: "cubic-bezier(.25,.7,.3,1)" },
+      );
+    }
+  }, [placement]);
+  /** The square under the pointer, or -1 outside the board. */
+  function under(e: { clientX: number; clientY: number }) {
+    const r = root.current!.getBoundingClientRect(),
+      f = Math.floor(((e.clientX - r.left) * 8) / r.width),
+      y = Math.floor(((e.clientY - r.top) * 8) / r.height);
+    if (f < 0 || y < 0 || f > 7 || y > 7) return -1;
+    return flip ? 7 - f + 8 * y : f + 8 * (7 - y);
+  }
+  const all = pos && move ? legal(pos) : [];
+  const hints = all.filter((m) => m.startsWith(selected) && selected);
+  const xy = (s: string): [number, number] => {
+    const n = parseSquare(s)!;
+    return [
+      (flip ? 7 - (n % 8) : n % 8) + 0.5,
+      (flip ? n >> 3 : 7 - (n >> 3)) + 0.5,
+    ];
+  };
+  function send(from: string, to: string) {
+    const match = all.filter((m) => m.startsWith(from + to));
+    if (match.length > 1) promote(match);
+    else if (match.length) move?.(match[0]);
+    select("");
+  }
+  return (
+    <div
+      className="board"
+      ref={root}
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerMove={(e) => {
+        const a = start.current;
+        if (
+          a.s &&
+          a.button === 0 &&
+          all.some((m) => m.startsWith(a.s)) &&
+          Math.hypot(e.clientX - a.x, e.clientY - a.y) > 5
+        )
+          setDrag({
+            s: a.s,
+            x: e.clientX,
+            y: e.clientY,
+            over: under(e) < 0 ? "" : sq(under(e)),
+          });
+      }}
+      onPointerCancel={() => {
+        setDrag(undefined);
+        start.current.s = "";
+      }}
+      onPointerUp={(e) => {
+        const a = start.current,
+          from = a.s;
+        start.current.s = "";
+        setDrag(undefined);
+        const n = under(e);
+        if (!from || n < 0) return;
+        const s = sq(n);
+        if (edit) {
+          edit(n);
+          return;
+        }
+        if (a.button === 2) {
+          const item = from === s ? s : from + s;
+          setDraw(
+            draw.includes(item)
+              ? draw.filter((x) => x !== item)
+              : [...draw, item],
+          );
+          return;
+        }
+        setDraw([]);
+        if (from !== s) {
+          dropped.current = s;
+          send(from, s);
+        } else if (selected && hints.some((m) => m.slice(2, 4) === s))
+          send(selected, s);
+        else
+          select(selected !== s && all.some((m) => m.startsWith(s)) ? s : "");
+      }}
+    >
+      {Array.from({ length: 64 }, (_, i) => {
+        const n = flip ? i ^ 7 : i ^ 56,
+          s = sq(n),
+          dark = (n + (n >> 3)) % 2 === 0,
+          t = dark ? "dark" : "light",
+          piece = grid.get(n),
+          hint = (drag ? all.filter((m) => m.startsWith(drag.s)) : hints).some(
+            (m) => m.slice(2, 4) === s,
+          );
+        const isLast = last?.slice(2, 4) === s;
+        const flat = (c: string) => "linear-gradient(" + c + "," + c + ")";
+        const wash =
+          s === (drag?.s ?? selected)
+            ? flat("#4ba8a394")
+            : marks.includes(s) || draw.includes(s)
+              ? flat("#e174578c")
+              : pos?.isCheck() && pos.board.kingOf(pos.turn) === n
+                ? "radial-gradient(circle, #e3534c 22%, #e3534c80 58%, #e3534c26 80%)"
+                : last?.startsWith(s) || isLast
+                  ? flat("#edb84d80")
+                  : "";
+        const own = piece && all.some((m) => m.startsWith(s));
+        return (
+          <div
+            className={
+              "square" +
+              (own ? " own" : "") +
+              (drag?.over === s && hint ? " over" : "") +
+              (drag?.s === s ? " lifted" : "")
+            }
+            data-square={s}
+            key={s}
+            style={{
+              backgroundColor: theme[t],
+              backgroundImage: [
+                wash,
+                theme.images[t] && "url(" + theme.images[t] + ")",
+              ]
+                .filter(Boolean)
+                .join(","),
+              color: dark ? theme.light : theme.dark,
+            }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              dropped.current = "";
+              start.current = {
+                s,
+                x: e.clientX,
+                y: e.clientY,
+                button: e.button,
+              };
+            }}
+          >
+            {i % 8 === 0 && <small>{s[1]}</small>}
+            {i >= 56 && <small className="file">{s[0]}</small>}
+            {piece && <Piece k={makePiece(piece)} theme={theme} />}
+            {hint && <span className={piece ? "capture" : "dot"} />}
+            {badge && isLast && <Badge name={badge} />}
+          </div>
+        );
+      })}
+      <svg className="arrows" viewBox="0 0 8 8">
+        {[...arrows, ...draw.filter((m) => m.length === 4)].map((m, i) => {
+          return (
+            <path
+              key={i}
+              fill={i >= arrows.length ? "#e58e3b" : i ? "#ba5a39" : "#2c8fc2"}
+              stroke="#ffffff73"
+              strokeWidth=".022"
+              strokeLinejoin="round"
+              opacity=".88"
+              d={arrow(xy(m.slice(0, 2)), xy(m.slice(2, 4)))}
+            />
+          );
+        })}
+      </svg>
+      {drag && grid.get(parseSquare(drag.s)!) && (
+        <div className="drag" style={{ left: drag.x, top: drag.y }}>
+          <Piece k={makePiece(grid.get(parseSquare(drag.s)!)!)} theme={theme} />
+        </div>
+      )}
+      {!!promotion.length && <div className="dim" />}
+      {!!promotion.length && (
+        <div className="promotion">
+          {promotion.map((m) => (
+            <button
+              key={m}
+              onClick={() => {
+                promote([]);
+                move?.(m);
+              }}
+            >
+              <Piece
+                theme={theme}
+                k={pos?.turn === "white" ? m[4].toUpperCase() : m[4]}
+              />
+            </button>
+          ))}
+          <button onClick={() => promote([])}>×</button>
+        </div>
+      )}
+    </div>
+  );
+}
+export function Diagram({
+  p,
+  theme,
+  flip,
+  last,
+}: {
+  p: Chess;
+  theme: Theme;
+  flip: boolean;
+  last?: string;
+}) {
+  return (
+    <div className="diagram" aria-hidden>
+      {Array.from({ length: 64 }, (_, i) => {
+        const n = flip ? i ^ 7 : i ^ 56,
+          piece = p.board.get(n);
+        return (
+          <span
+            key={n}
+            style={{
+              backgroundColor: (n + (n >> 3)) % 2 ? theme.light : theme.dark,
+              backgroundImage:
+                last?.startsWith(sq(n)) || last?.slice(2, 4) === sq(n)
+                  ? "linear-gradient(#edb84d80,#edb84d80)"
+                  : undefined,
+            }}
+          >
+            {piece && <Piece k={makePiece(piece)} theme={theme} />}
+          </span>
+        );
+      })}
+    </div>
+  );
+}

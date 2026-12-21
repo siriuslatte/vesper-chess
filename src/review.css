@@ -1,0 +1,317 @@
+/* Labels, coach and game report. */
+.badge {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+}
+.square .badge {
+  width: 4.9cqw;
+  height: 4.9cqw;
+  top: -10%;
+  right: -10%;
+  overflow: visible;
+  box-shadow: 0 2px 6px #0007;
+}
+.room-icon {
+  width: 25px;
+  height: 25px;
+  flex: none;
+}
+.shell > header nav button {
+  gap: 8px;
+}
+
+/* The coach speaks from a bubble. */
+.talk {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: end;
+  gap: 17px;
+  margin: 2px 0 13px;
+}
+.talk .guide {
+  width: 86px;
+  height: 86px;
+}
+.bubble {
+  position: relative;
+  align-self: stretch;
+  padding: 13px 15px 14px;
+  border-radius: 14px;
+  background: #fbfaf5;
+  color: #2c2f29;
+}
+.bubble:before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  bottom: 30px;
+  border: 9px solid transparent;
+  border-right: 14px solid #fbfaf5;
+  border-left: 0;
+}
+.bubble-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 7px;
+}
+.talk.brief {
+  grid-template-columns: 64px minmax(0, 1fr);
+  margin-bottom: 9px;
+}
+.talk.brief .guide {
+  width: 64px;
+  height: 64px;
+}
+.brief .bubble {
+  padding: 9px 13px 10px;
+}
+.brief .bubble:before {
+  bottom: 20px;
+}
+.brief .bubble-head {
+  margin-bottom: 3px;
+}
+.brief .bubble h2 {
+  font-size: 15.5px;
+}
+.review-workspace .brief .bubble p {
+  font-size: 14px;
+  line-height: 1.38;
+}
+.bubble .badge {
+  width: 27px;
+  height: 27px;
+}
+.bubble h2 {
+  flex: 1;
+  font-size: 17px;
+  line-height: 1.2;
+  color: #22251f;
+}
+.bubble .eval {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #e5e4dc;
+  color: #22251f;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.bubble .eval.dark {
+  background: #35372f;
+  color: #fff;
+}
+.bubble p,
+.review-workspace .bubble p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #3a3e36;
+}
+.bubble .listen {
+  padding: 3px;
+  color: #777c70;
+}
+.bubble .listen:hover {
+  background: #e9e8e0;
+}
+
+/* Game report. */
+.sheet {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 2px 14px;
+  margin-bottom: 8px;
+}
+.sheet > * {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 34px 84px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+}
+.sheet > *:not(button) {
+  padding: 5px 0;
+}
+.sheet > .heads {
+  padding-top: 6px;
+}
+.sheet .heads b {
+  text-align: center;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet .heads b + b {
+  grid-column: 4;
+}
+.sheet .heads b:first-of-type {
+  grid-column: 2;
+}
+.sheet .tile {
+  justify-self: center;
+  min-width: 66px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  background: #f7f6ef;
+  color: #23261f;
+}
+.sheet .tile.black {
+  grid-column: 4;
+  background: #34372f;
+  color: #fff;
+}
+.sheet > button {
+  padding: 0;
+  height: clamp(19px, 2.55vh, 30px);
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #dfe3da;
+}
+.sheet > button:disabled {
+  opacity: 1;
+}
+.sheet > button:not(:disabled):hover {
+  background: #ffffff0d;
+}
+.sheet > button strong {
+  text-align: center;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.sheet > button strong.none {
+  opacity: 0.45;
+}
+.sheet .badge {
+  justify-self: center;
+  width: 20px;
+  height: 20px;
+}
+.sheet > .row-line {
+  border-top: 1px solid var(--line);
+}
+.sheet > .heads + .row-line {
+  border: 0;
+  padding-top: 2px;
+}
+
+/* Versions and settings of a review. */
+.versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 11px;
+}
+.versions button {
+  padding: 6px 11px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+}
+.versions button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: #2e3829;
+}
+.again {
+  border-top: 1px solid var(--line);
+  padding: 13px var(--p);
+  background: var(--deep);
+}
+.again > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+.again > div > b {
+  width: 62px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.again > div button {
+  flex: 1;
+  padding: 8px 4px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+}
+.again > div button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: #2e3829;
+}
+
+/* Only moves worth a look carry an icon in the move list. */
+.move-card .move .badge {
+  width: 18px;
+  height: 18px;
+  margin: 0 2px 0 0;
+}
+.move-card .move {
+  font-weight: 600;
+}
+.coach-actions .primary {
+  flex: 1.3;
+}
+
+@media (max-height: 860px) {
+  .sheet .badge {
+    width: 17px;
+    height: 17px;
+  }
+  .sheet > button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 1180px) {
+  .talk {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .talk .guide {
+    width: 60px;
+    height: 60px;
+  }
+  .sheet > * {
+    grid-template-columns: minmax(0, 1fr) 66px 30px 66px;
+  }
+}
+
+/* The coach's face. */
+.guide .face {
+  stroke-width: 0;
+}
+.guide .stroke {
+  fill: none;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.guide .blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5.5s infinite;
+}
+@keyframes blink {
+  0%,
+  95%,
+  100% {
+    transform: none;
+  }
+  97.5% {
+    transform: scaleY(0.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide .blink {
+    animation: none;
+  }
+}
+.move-card .moves .move.on {
+  color: #f2f6ec !important;
+}

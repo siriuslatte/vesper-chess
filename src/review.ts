@@ -1,0 +1,588 @@
+import {
+  INITIAL_FEN,
+  legal,
+  mainTrace,
+  play,
+  replay,
+  terminal,
+  sans,
+  type Root,
+  type RecordGame,
+} from "./game";
+import {
+  presets,
+  type Line,
+  type Engine,
+  type Config,
+  type Ask,
+  type Info,
+} from "./shared";
+import type { Chess } from "chessops/chess";
+import { makeFen } from "chessops/fen";
+import { attacks, between } from "chessops/attacks";
+import { CURVE } from "./accuracy";
+import { parseSquare, makeSquare } from "chessops/util";
+export const labels = [
+  "Brilliant",
+  "Great",
+  "Tricky",
+  "Book",
+  "Best",
+  "Excellent",
+  "Good",
+  "Inaccuracy",
+  "Mistake",
+  "Miss",
+  "Blunder",
+];
+/** Labels that make a move worth a second look. */
+export const notable = [
+  "Brilliant",
+  "Great",
+  "Tricky",
+  "Inaccuracy",
+  "Mistake",
+  "Miss",
+  "Blunder",
+];
+export const model = "vesper-4";
+export const colors = [
+  "#26b2a4",
+  "#5a8fcf",
+  "#8a6fdd",
+  "#c29c7a",
+  "#7ab047",
+  "#90b952",
+  "#8aa881",
+  "#eab840",
+  "#e6914e",
+  "#e37875",
+  "#d64a46",
+];
+export function ep(l: Line, _engine?: Engine) {
+  if (l.mate !== undefined) return l.mate > 0 ? 1 : 0;
+  if (l.tb > 0 && Math.abs(l.cp || 0) >= 19000) return l.cp! > 0 ? 1 : 0;
+  // Engine win odds assume perfect play from both sides, where a single pawn
+  // is nearly decisive. People turn advantages into points far less often. This
+  // slope fits the accuracies of thousands of reviewed games best.
+  return 1 / (1 + Math.exp(-CURVE * (l.cp || 0)));
+}
+export function quality(x: number, cuts: number[]) {
+  const loss = Math.round(x * 1e6) / 1e6;
+  return loss <= 0
+    ? "Best"
+    : loss <= cuts[0]
+      ? "Excellent"
+      : loss <= cuts[1]
+        ? "Good"
+        : loss <= cuts[2]
+          ? "Inaccuracy"
+          : loss <= cuts[3]
+            ? "Mistake"
+            : "Blunder";
+}
+export { accuracy, average, rated } from "./accuracy";
+export type Row = {
+  i: number;
+  white: boolean;
+  engine: Engine;
+  budget: number;
+  label: string;
+  best: Line;
+  actual: Line;
+  second?: Line;
+  loss: number;
+  b: number;
+  a: number;
+  gap: number;
+  forced: boolean;
+  uncertain: boolean;
+  refined: boolean;
+  /** A plain recapture. Necessary, but not a find. */
+  routine?: boolean;
+  phase: string;
+  skill?: string;
+  tags: string[];
+  marks: string[];
+  threat?: Line;
+  acceptance?: string[];
+  verification?: Row;
+  info: Info;
+};
+export type Report = {
+  rows: Row[];
+  complete: boolean;
+  model: string;
+  config: Config;
+};
+/** Moves that follow well-known paths, named or simply popular. */
+export function theory(
+  g: RecordGame,
+  book: string,
+  replies: Record<string, [string, number, number][]>,
+) {
+  const { history, nodes, root } = mainTrace(g);
+  let n = opening(g, book).count;
+  if (root.fen === INITIAL_FEN)
+    for (; n < nodes.length && n < 14; n++) {
+      const known = replies[makeFen(history[n].toSetup(), { epd: true })];
+      if (!known) break;
+      const total = known.reduce((s, r) => s + r[1], 0),
+        san = nodes[n].data.san.replace(/[+#]/g, ""),
+        played = known.find((r) => r[0] === san)?.[1] || 0;
+      if (played < 100 || played / total < 0.1) break;
+    }
+  return n;
+}
+export function opening(g: RecordGame, book: string) {
+  let name = "",
+    count = 0;
+  if ((g.headers.get("FEN") || INITIAL_FEN) === INITIAL_FEN) {
+    const moves = [...g.moves.mainline()].map((x) => x.san);
+    for (const row of book.trim().split("\n").slice(1)) {
+      const [eco, title, line] = row.split("\t");
+      if (!line) continue;
+      const arr = line
+        .replace(/\d+\. /g, "")
+        .trim()
+        .split(" ");
+      let i = 0;
+      while (i < arr.length && arr[i] === moves[i]) i++;
+      count = Math.max(count, i);
+      if (i === arr.length && i >= Number(name.split("|")[0] || 0))
+        name = i + "|" + eco + " · " + title;
+    }
+  }
+  return {
+    name:
+      name.split("|")[1] ||
+      [g.headers.get("ECO"), g.headers.get("Opening")]
+        .filter(Boolean)
+        .join(" · "),
+    count,
+  };
+}
+const values = { pawn: 1, bishop: 3, knight: 3, rook: 5, queen: 9, king: 100 };
+const value = (p: Chess, s: number) => values[p.board.getRole(s)!] || 0;
+function balance(p: Chess, white: boolean) {
+  return [...p.board].reduce(
+    (sum, [s, piece]) =>
+      sum + value(p, s) * ((piece.color === "white") === white ? 1 : -1),
+    0,
+  );
+}
+const dest = (u: string) => parseSquare(u.slice(2, 4))!;
+// Candidate captures must be legal even for a pinned or checked defender.
+// First look at the least expensive attacker, including king captures.
+function acceptance(before: Chess, m: string) {
+  const p = before.clone();
+  const s = dest(m);
+  const san = play(p, m);
+  if (
+    san.startsWith("O") ||
+    m.length !== 4 ||
+    value(p, s) < 3 ||
+    value(p, s) === 100 ||
+    value(p, s) - value(before, s) < 2
+  )
+    return;
+  return legal(p)
+    .filter((reply) => dest(reply) === s)
+    .sort(
+      (a, b) =>
+        value(p, parseSquare(a.slice(0, 2))!) -
+        value(p, parseSquare(b.slice(0, 2))!),
+    )[0];
+}
+export function facts(before: Chess, pv: string[]) {
+  const p = before.clone(),
+    white = p.turn === "white",
+    s = dest(pv[0]),
+    initial = balance(p, white);
+  const tags: string[] = [],
+    marks: string[] = [];
+  const san = play(p, pv[0]),
+    piece = p.board.get(s)!;
+  const targets = attacks(piece, s, p.board.occupied).intersect(
+    p.board[p.turn],
+  );
+  const strong = [...targets].filter((t) => value(p, t) >= 3);
+  if (strong.length >= 2 && piece.role !== "king" && !p.isCheckmate()) {
+    tags.push("Fork on " + strong.map(makeSquare).join(" and "));
+    marks.push(...strong.map(makeSquare));
+  }
+  if (["queen", "bishop", "rook"].includes(piece.role)) {
+    for (const t of targets) {
+      const behind = attacks(piece, s, p.board.occupied.without(t)).intersect(
+        p.board[p.turn],
+      );
+      for (const u of behind)
+        if (between(s, u).has(t) && value(p, u) >= 3) {
+          if (value(p, u) === 100)
+            tags.push("Pin on " + makeSquare(t) + " against the king");
+          else if (
+            value(p, t) > value(p, u) &&
+            pv[2] &&
+            dest(pv[2]) === u &&
+            pv[1].startsWith(makeSquare(t)) &&
+            pv[2].startsWith(makeSquare(s))
+          )
+            tags.push("Skewer through " + makeSquare(t));
+          else continue;
+          marks.push(makeSquare(t), makeSquare(u));
+        }
+    }
+  }
+  let sac = false;
+  if (pv[1]) {
+    const t = dest(pv[1]);
+    if (
+      !san.includes("x") &&
+      value(p, t) >= 3 &&
+      p.board.getColor(t) !== p.turn &&
+      !p.kingAttackers(t, piece.color, p.board.occupied).nonEmpty()
+    )
+      tags.push(
+        "Undefended " + p.board.getRole(t) + " falls on " + makeSquare(t),
+      );
+    const offer =
+      t === s &&
+      value(p, t) >= 3 &&
+      piece.role !== "king" &&
+      !san.startsWith("O");
+    play(p, pv[1]);
+    const deficit = () => initial - balance(p, white) >= 2;
+    if (offer && deficit() && pv[2]) {
+      play(p, pv[2]);
+      sac = deficit();
+      for (const m of pv.slice(3, 5)) {
+        play(p, m);
+        if (!deficit()) sac = false;
+      }
+      if (pv.length < 5 && !p.isCheckmate()) sac = false;
+    }
+  }
+  return { tags, marks, sac, san };
+}
+function exact(p: Chess, history: Chess[], l: Line): Line {
+  const after = p.clone();
+  play(after, l.pv[0]);
+  const end = terminal(after, [...history, after]);
+  if (!end) return l;
+  return {
+    ...l,
+    pv: l.pv.slice(0, 1),
+    mate: end === "Checkmate" ? 1 : undefined,
+    cp: 0,
+    wdl: end === "Checkmate" ? [1000, 0, 0] : [0, 1000, 0],
+  };
+}
+export async function compare(
+  root: Root,
+  move: string,
+  engine: Engine,
+  budget: number,
+  ask: Ask,
+  { p, history } = replay(root),
+) {
+  const result = await ask({ root, engine, budget, pv: 2, continuation: true });
+  const [best, second] = result.lines.map((l) => exact(p, history, l));
+  let actual = [best, second].find((l) => l?.pv[0] === move);
+  if (!actual)
+    actual = exact(
+      p,
+      history,
+      (
+        await ask({
+          root,
+          engine,
+          budget,
+          pv: 1,
+          only: move,
+          continuation: true,
+        })
+      ).lines[0],
+    );
+  const b = ep(best, engine),
+    a = ep(actual, engine),
+    gap = second ? b - ep(second, engine) : 0;
+  const forced = legal(p).length === 1;
+  const uncertain =
+    !!best.unstable ||
+    !!actual.unstable ||
+    a > b + 0.005 ||
+    gap < -0.005 ||
+    (!forced && !second) ||
+    (Math.min(best.depth, actual.depth) < (engine === "sf" ? 4 : 2) &&
+      !actual.mate);
+  return {
+    p,
+    best,
+    actual,
+    second,
+    b,
+    a,
+    loss: Math.max(0, b - a),
+    gap,
+    uncertain,
+    forced,
+    info: result.info,
+  };
+}
+export function classify(
+  r: Row,
+  prev: Row | undefined,
+  book: boolean,
+  rating: number,
+  c: Config,
+  sac: boolean,
+) {
+  const scale =
+    1 + Math.max(-0.25, Math.min(0.25, (rating - 1500) / 4000)) * c.sensitivity;
+  if (book && r.loss <= 0.1 && !r.best.mate) return "Book";
+  if (r.forced) return "Best";
+  if (!r.uncertain && r.refined) {
+    if (r.actual.pv[0] === r.best.pv[0] && r.second) {
+      if (sac && r.a >= 0.475 && r.gap >= 0.02 * scale && r.b - r.gap < 0.88)
+        return "Brilliant";
+      // Great means finding the one move that changes the outcome. With another
+      // good move available, or an obvious one to make, it is simply Best.
+      if (
+        !r.routine &&
+        r.actual.mate !== 1 &&
+        r.gap >= 0.11 * scale &&
+        r.a >= 0.45 &&
+        r.b - r.gap < 0.625
+      )
+        return "Great";
+    }
+    if (
+      prev &&
+      !prev.uncertain &&
+      prev.loss >= 0.1 &&
+      r.b >= 0.625 &&
+      r.loss >= 0.1 &&
+      r.a < 0.59 &&
+      1 - prev.b < 0.59
+    )
+      return "Miss";
+    // Letting a forced mate go, or walking into one, weighs more than the score
+    // alone shows when the game already leaned that way.
+    const mating = (l: Line) => (l.mate && l.mate > 0 ? l.mate : 99);
+    if (mating(r.best) <= 6 && !r.actual.mate && r.loss > 0.02 && r.loss <= 0.2)
+      return "Miss";
+    if (
+      r.actual.mate &&
+      r.actual.mate < 0 &&
+      r.actual.mate >= -6 &&
+      !(r.best.mate && r.best.mate < 0) &&
+      r.loss > 0.02 &&
+      r.loss <= 0.1
+    )
+      return "Mistake";
+    if (r.threat && r.loss > 0.02 && r.loss <= 0.1) return "Tricky";
+  }
+  return r.loss === 0 && r.best.pv[0] !== r.actual.pv[0]
+    ? "Excellent"
+    : quality(r.loss, c.cuts);
+}
+export const isKey = (x: Row) =>
+  x.loss > 0.05 ||
+  ["Brilliant", "Great", "Tricky"].includes(x.label) ||
+  x.tags.some((t) => t.includes("mate"));
+export async function review(
+  game: RecordGame,
+  book: number,
+  c: Config,
+  ask: Ask,
+  emit: (row: Row, stage: string, done: number) => void,
+  first = () => {},
+) {
+  const { root, history } = mainTrace(game),
+    rows: Row[] = [],
+    critical = new Set<number>();
+  const primary = c.mode === "hybrid" ? "lc" : c.mode;
+  const rate = (p: Chess) =>
+    Number(game.headers.get(p.turn === "white" ? "WhiteElo" : "BlackElo")) ||
+    1500;
+  const pre = (i: number) => ({ fen: root.fen, moves: root.moves.slice(0, i) });
+  // Every engine request for a move is independent of the other moves, so
+  // gathering can overlap. Labels need the previous move and come later.
+  async function gather(i: number, engine: Engine, deep: boolean) {
+    const budget = presets[c.preset][engine][+deep],
+      m = root.moves[i];
+    const { p, ...v } = await compare(pre(i), m, engine, budget, ask, {
+      p: history[i],
+      history: history.slice(0, i + 1),
+    });
+    const f = facts(p, v.actual.pv);
+    const offer =
+      !v.forced && v.loss <= 0.01 && v.a >= 0.475 && !f.sac
+        ? acceptance(p, m)
+        : undefined;
+    const white = p.turn === "white";
+    const phase =
+      p.board.occupied.size() <= 12
+        ? "Endgame"
+        : p.fullmoves <= 10
+          ? "Opening"
+          : "Middlegame";
+    const row: Row = {
+      ...v,
+      i,
+      white,
+      engine,
+      budget,
+      refined: deep,
+      label: "",
+      phase,
+      tags: f.tags,
+      marks: f.marks,
+      routine:
+        i > 0 &&
+        f.san.includes("x") &&
+        dest(root.moves[i - 1]) === dest(m) &&
+        history[i - 1].board.occupied.has(dest(m)),
+    };
+    if (v.best.mate && v.best.mate > 0 && !(v.actual.mate && v.actual.mate > 0))
+      row.tags.push("Missed mate in " + v.best.mate);
+    if (v.forced) row.tags.push("Only legal move");
+    if (
+      deep &&
+      v.loss > 0.02 &&
+      v.loss <= 0.1 &&
+      !terminal(history[i + 1], history.slice(0, i + 2))
+    ) {
+      const [reply, alt] = (
+        await ask({ root: pre(i + 1), engine, budget, pv: 2 })
+      ).lines;
+      const after = history[i + 1];
+      // A quiet trap: one good answer, and a natural looking one that fails.
+      // Taking back or leaving check is too obvious to count.
+      const steep =
+        alt &&
+        ep(reply, engine) - ep(alt, engine) > 0.15 &&
+        ep(alt, engine) <= 0.42 &&
+        !after.isCheck() &&
+        dest(reply.pv[0]) !== dest(m);
+      if (
+        steep ||
+        (alt &&
+          ep(reply, engine) - ep(alt, engine) > 0.19 &&
+          alt.mate &&
+          alt.mate < 0 &&
+          alt.pv.length >= 2 &&
+          sans(after, alt.pv).at(-1)?.endsWith("#"))
+      ) {
+        row.threat = alt;
+        row.tags.push("Only one defense avoids a sharp drop");
+      }
+    }
+    // If the best defense declines an offer, verify what happens on taking.
+    // This separate opponent-root line never supplies the move's score.
+    if (
+      deep &&
+      offer &&
+      v.actual.pv[1] &&
+      dest(offer) !== dest(v.actual.pv[1]) &&
+      !v.uncertain &&
+      v.gap >= 0.02 &&
+      v.b - v.gap < 0.88 &&
+      !terminal(history[i + 1], history.slice(0, i + 2))
+    ) {
+      const [taken] = (
+        await ask({ root: pre(i + 1), engine, budget, pv: 1, only: offer })
+      ).lines;
+      const line = [m, ...taken.pv];
+      if (
+        taken.pv[0] === offer &&
+        ep(taken, engine) <= 0.525 &&
+        (taken.depth >= (engine === "sf" ? 5 : 3) || !!taken.mate) &&
+        facts(p, line).sac
+      ) {
+        row.acceptance = line;
+      }
+    }
+    return { row, p, m, f, offer };
+  }
+  function finish(
+    { row, p, m, f, offer }: Awaited<ReturnType<typeof gather>>,
+    prev: Row | undefined,
+  ) {
+    const { i, white, refined: deep } = row,
+      v = row;
+    row.label = classify(
+      row,
+      prev,
+      i < book,
+      rate(p),
+      c,
+      f.sac || !!row.acceptance,
+    );
+    if (row.label === "Brilliant") {
+      row.tags = row.tags.filter((t) => !t.startsWith("Undefended "));
+      row.tags.push("Sound sacrifice on " + m.slice(2, 4));
+    } else delete row.acceptance;
+    if (!row.uncertain && v.loss <= 0.02) {
+      if (f.san.startsWith("O-")) row.skill = "Castling";
+      else if (
+        p.fullmoves <= 10 &&
+        /^[NB]/.test(f.san) &&
+        m[1] === (white ? "1" : "8")
+      )
+        row.skill = "Development";
+      else if (f.tags.some((t) => /Fork|Pin|Skewer/.test(t)))
+        row.skill = "Tactics";
+    }
+    if (
+      !deep &&
+      (v.uncertain ||
+        v.loss > 0.01 ||
+        v.gap > 0.04 ||
+        f.sac ||
+        offer ||
+        v.actual.mate ||
+        v.best.mate ||
+        f.tags.length ||
+        rows[i - 1]?.loss >= 0.09)
+    ) {
+      critical.add(i);
+      if (v.loss > 0.09 && i + 1 < root.moves.length) critical.add(i + 1);
+    }
+    return row;
+  }
+  // Stockfish has several workers, so queue all of its moves at once. Lc0 has
+  // one, and its network cache makes the request order part of the result.
+  function schedule(moves: number[], engine: Engine, deep: boolean) {
+    if (engine === "lc") return (i: number) => gather(i, engine, deep);
+    const jobs = new Map(moves.map((i) => [i, gather(i, engine, deep)]));
+    // A canceled review stops at the first failure. Ignore the others.
+    for (const job of jobs.values()) job.catch(() => {});
+    return (i: number) => jobs.get(i)!;
+  }
+  const all = root.moves.map((_, i) => i),
+    quick = schedule(all, primary, false);
+  for (const i of all) {
+    rows[i] = finish(await quick(i), rows[i - 1]);
+    // The first pass is quick next to the second, so it moves the bar less.
+    emit(rows[i], "First look", (0.15 * (i + 1)) / all.length);
+  }
+  first();
+  const revisit = all.filter(
+      (i) =>
+        critical.has(i) || (c.preset === "Max" && i >= book && !rows[i].forced),
+    ),
+    deep = schedule(revisit, primary, true),
+    verify =
+      c.mode === "hybrid" ? schedule(revisit, "sf", true) : () => undefined;
+  for (const [n, i] of revisit.entries()) {
+    // Independent CPU and GPU searches can overlap. Join before proceeding
+    // to preserve previous-move context separately for each engine.
+    const [main, check] = await Promise.all([deep(i), verify(i)]);
+    const row = finish(main, rows[i - 1]);
+    if (check) row.verification = finish(check, rows[i - 1]?.verification);
+    rows[i] = row;
+    emit(row, "Looking deeper", 0.15 + (0.85 * (n + 1)) / revisit.length);
+  }
+  return rows;
+}

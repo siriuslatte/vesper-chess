@@ -1,0 +1,910 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Board, Diagram } from "./board";
+import { Icon, Piece, type Theme } from "./art";
+import { Guide } from "./coach";
+import replyData from "../assets/replies.json";
+import { courses, type Course } from "./courses";
+import { compare, quality, type Row } from "./review";
+import { explain } from "./explain";
+import { defaults, type Query } from "./shared";
+import { INITIAL_FEN, sans as write } from "./game";
+import {
+  catalog,
+  courseFor,
+  covers,
+  drillOf,
+  familyOf,
+  fresh,
+  grade,
+  isDue,
+  named,
+  popularity,
+  prepare,
+  reach,
+  reason,
+  upgradeSaved,
+  walk,
+  when,
+  type Drill,
+  type Lesson,
+  type Named,
+  type Progress,
+  type Replies,
+  type Saved,
+  type Side,
+} from "./training";
+import type { Node } from "./online";
+import "./openings.css";
+const replies = replyData as unknown as Replies;
+export type Entry = { sans: string[]; side: Side };
+const source = {
+  moves: (ucis: string[]) => window.desk.openingMoves(ucis),
+  notes: (sans: string[]) => window.desk.openingNotes(sans),
+  search: (q: Query) => window.desk.search(q, { ...defaults, threads: 4 }),
+};
+function load(all: Named[]): Saved {
+  try {
+    const s = JSON.parse(localStorage.getItem("openings") || "{}");
+    return upgradeSaved(
+      { progress: s.progress || {}, extra: s.extra || {} },
+      all,
+    );
+  } catch {
+    return { progress: {}, extra: {} };
+  }
+}
+/**
+ * Fetches one lesson. It lives in this component's memory, so it is gone as
+ * soon as the student picks another line or leaves.
+ */
+function useLesson(drill: Drill, wait = 0) {
+  const [state, set] = useState<{
+    drill: Drill;
+    lesson?: Lesson;
+    node?: Node;
+    failed?: boolean;
+  }>({ drill });
+  const [turn, again] = useState(0);
+  useEffect(() => {
+    let live = true;
+    set({ drill });
+    const t = setTimeout(
+      () =>
+        prepare(
+          drill,
+          source,
+          () => live,
+          (node) => live && set({ drill, node }),
+        )
+          .then((lesson) => {
+            if (live && lesson)
+              set({ drill, lesson, node: lesson.nodes[drill.sans.length] });
+          })
+          .catch(() => live && set({ drill, failed: true })),
+      wait,
+    );
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [drill.id, turn]);
+  const now = state.drill.id === drill.id ? state : { drill };
+  return {
+    lesson: undefined,
+    node: undefined,
+    failed: false,
+    ...now,
+    retry: () => again(turn + 1),
+  } as typeof state & { retry: () => void };
+}
+type Props = {
+  theme: Theme;
+  book: string;
+  entry?: Entry;
+  analyze: (sans: string[]) => void;
+  spar: (ucis: string[], side: "White" | "Black") => void;
+};
+/** An opening with every named variation in it. */
+type Shelf = { title: string; course?: Course; list: Named[] };
+export function Openings({ theme, book, entry, analyze, spar }: Props) {
+  const all = useMemo(() => catalog(book), [book]);
+  const families = useMemo(() => {
+    const out = new Map<string, Named[]>();
+    for (const o of all) {
+      const k = familyOf(o.name);
+      out.set(k, [...(out.get(k) || []), o]);
+    }
+    return [...out].sort((a, b) => b[1].length - a[1].length);
+  }, [all]);
+  const [saved, store] = useState(() => load(all));
+  const [side, setSide] = useState<Side>(entry?.side || "white");
+  const shelfOf = (name: string): Shelf => ({
+    title: familyOf(name),
+    list: families.find((f) => f[0] === familyOf(name))?.[1] || [],
+  });
+  const found = entry && named(all, entry.sans);
+  const [shelf, open] = useState<Shelf | undefined>(
+    found && shelfOf(found.name),
+  );
+  const [chosen, choose] = useState<Drill | undefined>(
+    found && drillOf(found, side),
+  );
+  const [session, setSession] = useState<{
+    drill: Drill;
+    lesson?: Lesson;
+    learn: boolean;
+    run: number;
+  }>();
+  // Each start is a new run. Saving progress must not restart the lesson.
+  const runs = useRef(0);
+  const start = (next?: { drill: Drill; lesson?: Lesson; learn: boolean }) =>
+    setSession(next && { ...next, run: ++runs.current });
+  const [query, search] = useState("");
+  const due = Object.values(saved.extra).filter((d) =>
+    isDue(saved.progress[d.id]),
+  );
+  function finish(lesson: Lesson, learn: boolean, mistakes: number) {
+    const { drill } = lesson,
+      old = saved.progress[drill.id];
+    const progress: Progress = learn
+      ? old || { ...fresh(), due: Date.now() }
+      : grade(old, mistakes);
+    // Only the moves stay behind, so the next review trains the same line.
+    const next = {
+      progress: { ...saved.progress, [drill.id]: progress },
+      extra: { ...saved.extra, [drill.id]: { ...drill, full: lesson.sans } },
+    };
+    store(next);
+    localStorage.setItem("openings", JSON.stringify(next));
+    return progress;
+  }
+  if (session) {
+    const { drill } = session;
+    const waiting = due.find((d) => d.id !== drill.id);
+    const unseen = shelf?.list.find((o) => {
+      const { id } = drillOf(o, drill.side);
+      return id !== drill.id && !saved.progress[id];
+    });
+    const next = waiting || (unseen && drillOf(unseen, drill.side));
+    const props = {
+      theme,
+      analyze,
+      spar,
+      learn: session.learn,
+      leave: () => start(undefined),
+      practice: (lesson: Lesson) => start({ drill, lesson, learn: false }),
+      finish: (lesson: Lesson, mistakes: number) =>
+        finish(lesson, session.learn, mistakes),
+      next: next && {
+        name: next.name,
+        go: () => {
+          if (shelf) {
+            setSide(next.side);
+            open(next === waiting ? shelfOf(next.name) : shelf);
+            choose(next);
+          }
+          start({ drill: next, learn: !saved.progress[next.id] });
+        },
+      },
+    };
+    return session.lesson ? (
+      <Session key={session.run} lesson={session.lesson} {...props} />
+    ) : (
+      <Fetched key={session.run} drill={drill} {...props} />
+    );
+  }
+  if (shelf)
+    return (
+      <Detail
+        key={shelf.title + side}
+        {...{ shelf, theme, choose, spar, side, saved }}
+        first={chosen}
+        start={(lesson, learn) => {
+          choose(lesson.drill);
+          start({ drill: lesson.drill, lesson, learn });
+        }}
+        swap={(d) => {
+          setSide(d.side);
+          open(shelfOf(d.name));
+          choose(d);
+        }}
+        back={() => {
+          open(undefined);
+          choose(undefined);
+        }}
+      />
+    );
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const results = words.length
+    ? all
+        .filter((o) =>
+          words.every((w) => (o.eco + " " + o.name).toLowerCase().includes(w)),
+        )
+        .sort((a, b) => a.sans.length - b.sans.length)
+        .slice(0, 60)
+    : [];
+  const learned = Object.values(saved.extra).filter((d) => d.side === side);
+  return (
+    <section className="openings">
+      <div className="openings-head">
+        <h1>Openings</h1>
+        <label className="find">
+          <Icon name="analyze" size={17} />
+          <input
+            aria-label="Find an opening"
+            placeholder={
+              "Search " + all.length.toLocaleString() + " variations"
+            }
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <div className="sides">
+          {(["white", "black"] as const).map((s) => (
+            <button
+              key={s}
+              aria-pressed={s === side}
+              onClick={() => setSide(s)}
+            >
+              <Piece k={s === "white" ? "K" : "k"} />
+              {s === "white" ? "White" : "Black"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!!due.length && !words.length && (
+        <div className="due">
+          <Guide mood="happy" />
+          <b>
+            {due.length} {due.length === 1 ? "line" : "lines"} to review
+          </b>
+          <button
+            className="primary"
+            onClick={() => start({ drill: due[0], learn: false })}
+          >
+            Review now
+          </button>
+        </div>
+      )}
+      {words.length ? (
+        <div className="found">
+          {results.map((o) => (
+            <button
+              key={o.sans.join()}
+              onClick={() => {
+                open(shelfOf(o.name));
+                choose(drillOf(o, side));
+              }}
+            >
+              <b>{o.name}</b>
+              <span>{o.sans.join(" ")}</span>
+            </button>
+          ))}
+          {!results.length && <p>No opening with that name.</p>}
+        </div>
+      ) : (
+        <div className="shelves">
+          <div className="courses">
+            {courses
+              .filter((c) => c.side === side)
+              .map((c) => {
+                const done = learned.filter((d) => covers(c, d)).length;
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() =>
+                      open({
+                        title: c.name,
+                        course: c,
+                        list: all.filter((o) => covers(c, o)),
+                      })
+                    }
+                  >
+                    <Diagram
+                      p={walk(c.root.split(" ")).history.at(-1)!}
+                      theme={theme}
+                      flip={c.side === "black"}
+                    />
+                    <span>
+                      <b>{c.name}</b>
+                      <small>{done ? done + " learned" : c.level}</small>
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
+          <h2>All openings</h2>
+          <div className="families">
+            {families.map(([name, list]) => (
+              <button key={name} onClick={() => open({ title: name, list })}>
+                <b>{name}</b>
+                <small>{list.length}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+const without = (name: string) =>
+  name
+    .slice(familyOf(name).length)
+    .replace(/^[:,] /, "")
+    .replace(/^with /, "With ") || "Main line";
+function Detail({
+  shelf,
+  side,
+  first,
+  saved,
+  theme,
+  choose,
+  start,
+  spar,
+  swap,
+  back,
+}: {
+  shelf: Shelf;
+  side: Side;
+  first?: Drill;
+  saved: Saved;
+  theme: Theme;
+  choose: (d: Drill) => void;
+  start: (lesson: Lesson, learn: boolean) => void;
+  spar: Props["spar"];
+  swap: (d: Drill) => void;
+  back: () => void;
+}) {
+  // Variations in groups, the ones people reach most often first.
+  const groups = useMemo(() => {
+    const out = new Map<string, { o: Named; weight: number }[]>();
+    for (const o of shelf.list) {
+      const k = without(o.name).split(",")[0];
+      out.set(k, [
+        ...(out.get(k) || []),
+        { o, weight: reach(replies, o.sans) },
+      ]);
+    }
+    return [...out]
+      .map(([name, list]) => ({
+        name,
+        list: list.sort((a, b) => b.weight - a.weight).map((x) => x.o),
+        weight: Math.max(...list.map((x) => x.weight)),
+      }))
+      .sort((a, b) => b.weight - a.weight);
+  }, [shelf]);
+  const [current, pick] = useState(first || drillOf(groups[0].list[0], side)),
+    [filter, setFilter] = useState(""),
+    [wide, expand] = useState(() => without(current.name).split(",")[0]),
+    [wanted, want] = useState<"learn" | "practice">();
+  const { lesson, node, failed, retry } = useLesson(
+    saved.extra[current.id] || current,
+    350,
+  );
+  const line = useMemo(
+    () => lesson || { ...walk(current.sans), notes: [], drill: current },
+    [lesson, current.id],
+  );
+  const base = current.sans.length,
+    [ply, go] = useState(base);
+  useEffect(() => {
+    go(base);
+    want(undefined);
+  }, [current.id]);
+  useEffect(() => {
+    if (lesson && wanted) start(lesson, wanted === "learn");
+  }, [lesson, wanted]);
+  const at = Math.min(ply, line.ucis.length),
+    said = at ? reason(line, at - 1) : undefined,
+    seen = saved.progress[current.id];
+  function select(d: Drill) {
+    pick(d);
+    choose(d);
+  }
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const fits = (o: Named) =>
+    words.every((w) => o.name.toLowerCase().includes(w));
+  const row = (o: Named, label: string, twin: boolean) => {
+    const d = drillOf(o, side),
+      p = saved.progress[d.id];
+    return (
+      <button
+        key={d.id}
+        aria-pressed={d.id === current.id}
+        onClick={() => select(d)}
+      >
+        <span>
+          <b>{label}</b>
+          {twin && <i>{o.sans.slice(-4).join(" ")}</i>}
+        </span>
+        {p && <small className={isDue(p) ? "now" : ""}>{when(p)}</small>}
+      </button>
+    );
+  };
+  const foe = side === "white" ? "Black" : "White",
+    total = node?.total || 0;
+  /** Follows one of the moves masters chose from here. */
+  function follow(san: string) {
+    const sans = [...current.sans, san],
+      known = shelf.list.find((o) => o.sans.join() === sans.join());
+    const move = (base >> 1) + 1 + (base % 2 ? "..." : ".") + san;
+    select(
+      drillOf(
+        known || {
+          eco: "",
+          name: current.name.replace(/ · .*/, "") + " · " + move,
+          sans,
+        },
+        side,
+      ),
+    );
+  }
+  return (
+    <section className="lesson">
+      <div className="lesson-board">
+        <Board
+          grid={line.history[at].board}
+          pos={line.history[at]}
+          theme={theme}
+          flip={side === "black"}
+          last={line.ucis[at - 1]}
+        />
+      </div>
+      <aside className="lesson-panel">
+        <div className="lesson-title">
+          <button title="All openings" onClick={back}>
+            <Icon name="back" />
+          </button>
+          <h2>{shelf.title}</h2>
+          {shelf.list.length > 12 && (
+            <input
+              aria-label="Find a variation"
+              placeholder={"Search " + shelf.list.length}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          )}
+        </div>
+        <div className="lesson-body">
+          {shelf.course && !words.length && <p>{shelf.course.idea}</p>}
+          <div className="variations">
+            {groups.map((g) => {
+              const list = g.list.filter(fits);
+              if (!list.length) return null;
+              if (g.list.length === 1) return row(list[0], g.name, false);
+              const shown = wide === g.name || !!words.length;
+              return (
+                <div key={g.name} className="group">
+                  <button
+                    aria-expanded={shown}
+                    onClick={() => expand(shown ? "" : g.name)}
+                  >
+                    <b>{g.name}</b>
+                    <small>{g.list.length}</small>
+                    <Icon name="down" size={15} />
+                  </button>
+                  {shown && (
+                    <div>
+                      {list.map((o) =>
+                        row(
+                          o,
+                          without(o.name).slice(g.name.length + 2) || g.name,
+                          g.list.filter((x) => x.name === o.name).length > 1,
+                        ),
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <div className="about">
+          <h3>{current.name}</h3>
+          <div className="strip">
+            {line.sans.map((san, i) => (
+              <button
+                key={i}
+                className={
+                  (i + 1 === at ? "on" : "") + (i >= base ? " later" : "")
+                }
+                onClick={() => go(i + 1)}
+              >
+                {i % 2 ? "" : i / 2 + 1 + ". "}
+                {san}
+              </button>
+            ))}
+          </div>
+          {said && (
+            <p>
+              {said.text} <Credit page={said.page} />
+            </p>
+          )}
+          {lesson && lesson.chances < 0.35 && (
+            <div className="warn">
+              <span>This line is good for {foe}.</span>
+              <button
+                onClick={() =>
+                  swap(
+                    drillOf(
+                      { eco: "", name: current.name, sans: current.sans },
+                      side === "white" ? "black" : "white",
+                    ),
+                  )
+                }
+              >
+                Play it as {foe}
+              </button>
+            </div>
+          )}
+          {!!node?.moves.length && (
+            <div className="branches" aria-label="What masters play next">
+              {node.moves
+                .filter((m, i) => i < 6 && (!i || m.games >= total / 100))
+                .map((m) => (
+                  <button
+                    key={m.san}
+                    title={m.games.toLocaleString() + " master games"}
+                    onClick={() => follow(m.san)}
+                  >
+                    {m.san}
+                    <small>{Math.round((100 * m.games) / total)}%</small>
+                  </button>
+                ))}
+            </div>
+          )}
+          {(failed || lesson?.offline) && (
+            <div className="warn">
+              <span>
+                {failed
+                  ? "This lesson could not be loaded."
+                  : saved.extra[current.id]
+                    ? "No connection."
+                    : "No connection. Stockfish picked the next moves."}
+              </span>
+              <button onClick={retry}>Try again</button>
+            </div>
+          )}
+        </div>
+        <div className="lesson-actions">
+          {(["learn", "practice"] as const).map((k) => (
+            <button
+              key={k}
+              className={(k === "learn") === !seen ? "primary" : "outline"}
+              disabled={failed || !!wanted}
+              onClick={() => want(k)}
+            >
+              <Icon name={k === "learn" ? "books" : "target"} />{" "}
+              {wanted === k ? "Loading…" : k === "learn" ? "Learn" : "Practice"}
+            </button>
+          ))}
+          <button
+            className="outline"
+            onClick={() =>
+              spar(
+                line.ucis.slice(0, Math.max(at, base)),
+                side === "white" ? "White" : "Black",
+              )
+            }
+          >
+            <Icon name="play" /> Play a bot
+          </button>
+        </div>
+      </aside>
+    </section>
+  );
+}
+function Credit({ page }: { page?: string }) {
+  return page ? (
+    <button
+      className="credit"
+      title="Text from Wikibooks, CC BY-SA 4.0. Opens the page in your browser."
+      onClick={() => window.desk.openPage(page)}
+    >
+      Wikibooks
+    </button>
+  ) : null;
+}
+type LessonProps = Omit<Parameters<typeof Session>[0], "lesson">;
+/** A lesson that still has to be fetched, such as a review that is due. */
+function Fetched({ drill, ...props }: LessonProps & { drill: Drill }) {
+  const { lesson, failed, retry } = useLesson(drill);
+  if (lesson) return <Session lesson={lesson} {...props} />;
+  return (
+    <section className="lesson loading">
+      <Guide />
+      <h2>{failed ? "This lesson could not be loaded." : drill.name}</h2>
+      {failed ? (
+        <div className="row">
+          <button className="outline" onClick={props.leave}>
+            Back
+          </button>
+          <button className="primary" onClick={retry}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <p>Getting the lesson…</p>
+      )}
+    </section>
+  );
+}
+function Session({
+  lesson,
+  learn,
+  theme,
+  finish,
+  leave,
+  practice,
+  next,
+  analyze,
+  spar,
+}: {
+  lesson: Lesson;
+  learn: boolean;
+  theme: Theme;
+  finish: (lesson: Lesson, mistakes: number) => Progress;
+  leave: () => void;
+  practice: (lesson: Lesson) => void;
+  next?: { name: string; go: () => void };
+  analyze: Props["analyze"];
+  spar: Props["spar"];
+}) {
+  const line = lesson,
+    drill = lesson.drill,
+    course = courseFor(drill);
+  const [ply, go] = useState(0),
+    [misses, miss] = useState(0),
+    [tries, setTries] = useState(0),
+    [note, say] = useState<{ good: boolean; text: string }>(),
+    [checking, check] = useState(false),
+    [result, done] = useState<Progress>();
+  const alive = useRef(true);
+  const total = line.ucis.length,
+    end = ply >= total,
+    mine = !end && (ply % 2 === 0) === (drill.side === "white"),
+    p = line.history[ply],
+    expected = line.ucis[ply],
+    san = line.sans[ply];
+  const foe = drill.side === "white" ? "Black" : "White";
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    setTries(0);
+    if (end) {
+      if (!result) done(finish(lesson, misses));
+      return;
+    }
+    if (mine) return;
+    const t = setTimeout(() => go(ply + 1), ply ? 750 : 500);
+    return () => clearTimeout(t);
+  }, [ply]);
+  async function play(m: string) {
+    if (!mine || checking) return;
+    if (m === expected) {
+      say({
+        good: true,
+        text: learn ? "" : reason(line, ply).text,
+      });
+      go(ply + 1);
+      return;
+    }
+    const played = write(p, [m])[0];
+    check(true);
+    let text = "",
+      good = false;
+    try {
+      const root = { fen: INITIAL_FEN, moves: line.ucis.slice(0, ply) };
+      const judged = await compare(root, m, "sf", 200000, (q) =>
+        window.desk.search(q, { ...defaults, threads: 4 }),
+      );
+      const row: Row = {
+        ...judged,
+        i: ply,
+        white: p.turn === "white",
+        engine: "sf",
+        budget: 200000,
+        label: quality(judged.loss, defaults.cuts),
+        refined: true,
+        phase: "Opening",
+        tags: [],
+        marks: [],
+      };
+      good = judged.loss <= 0.04;
+      const node = line.nodes[ply],
+        share = node?.total
+          ? (node.moves.find((x) => x.uci === m || x.san === played)?.games ||
+              0) / node.total
+          : popularity(replies, p, played)?.share || 0;
+      text = good
+        ? played +
+          (share > 0.1
+            ? " is a good and popular move too."
+            : " is playable too.") +
+          " This line goes another way, so look again."
+        : "Not " +
+          played +
+          ". " +
+          explain(p, row, line.sans[ply - 1], undefined, undefined, p.turn).why;
+    } catch {
+      text = played + " isn’t the move of this line.";
+    }
+    if (!alive.current) return;
+    check(false);
+    say({ good, text });
+    if (!good) {
+      miss(misses + 1);
+      setTries(tries + 1);
+    }
+  }
+  const before = ply > 0 && !end;
+  const foeText = before && mine ? reason(line, ply - 1) : undefined;
+  const told = mine && (learn || tries >= 2) ? reason(line, ply) : undefined;
+  return (
+    <section className="lesson">
+      <div className="lesson-board">
+        <Board
+          grid={p.board}
+          pos={p}
+          theme={theme}
+          flip={drill.side === "black"}
+          last={line.ucis[ply - 1]}
+          move={mine && !checking ? play : undefined}
+          arrows={told ? [expected] : []}
+          marks={mine && tries === 1 ? [expected.slice(0, 2)] : []}
+        />
+      </div>
+      <aside className="lesson-panel">
+        <div className="lesson-title">
+          <button title="Back to the opening" onClick={leave}>
+            <Icon name="back" />
+          </button>
+          <h2>{drill.name}</h2>
+        </div>
+        <div
+          className="lesson-progress"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={ply}
+        >
+          <i style={{ width: (100 * ply) / total + "%" }} />
+        </div>
+        <div className="lesson-body" aria-live="polite">
+          {end ? (
+            <div className="finished">
+              <Guide />
+              <h2>
+                {learn
+                  ? "That’s the whole line"
+                  : misses
+                    ? misses + (misses === 1 ? " mistake" : " mistakes")
+                    : "Perfect"}
+              </h2>
+              <p>
+                {learn
+                  ? "Now play it from memory."
+                  : "Next review: " +
+                    (result ? when(result).toLowerCase() : "")}
+              </p>
+              {course && (
+                <>
+                  <h3>What now?</h3>
+                  <ul>
+                    {course.plans.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              {note?.text && (
+                <p className={"verdict " + (note.good ? "right" : "wrong")}>
+                  {note.text}
+                </p>
+              )}
+              {foeText && (
+                <div className="said">
+                  <h3>
+                    {foe} played {line.sans[ply - 1]}
+                  </h3>
+                  <p>
+                    {foeText.text} <Credit page={foeText.page} />
+                  </p>
+                </div>
+              )}
+              {mine && (
+                <div className="say">
+                  <Guide />
+                  <div>
+                    <h3>
+                      {checking
+                        ? "Let me look at that…"
+                        : told
+                          ? "Play " + san
+                          : "Your move"}
+                    </h3>
+                    {told && (
+                      <p>
+                        {told.text} <Credit page={told.page} />
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+              <div className="strip">
+                {line.sans.slice(0, ply).map((x, i) => (
+                  <span key={i}>
+                    {i % 2 ? "" : i / 2 + 1 + ". "}
+                    {x}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+        <div className="lesson-actions">
+          {end ? (
+            <>
+              {learn ? (
+                <button className="primary" onClick={() => practice(lesson)}>
+                  Practice it
+                </button>
+              ) : next ? (
+                <button className="primary" title={next.name} onClick={next.go}>
+                  Next line <Icon name="arrow" />
+                </button>
+              ) : (
+                <button className="primary" onClick={leave}>
+                  Done
+                </button>
+              )}
+              <button
+                className="outline"
+                onClick={() =>
+                  spar(line.ucis, drill.side === "white" ? "White" : "Black")
+                }
+              >
+                Play a bot
+              </button>
+              <button className="outline" onClick={() => analyze(line.sans)}>
+                Analyze
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="outline"
+                onClick={() => {
+                  go(0);
+                  miss(0);
+                  say(undefined);
+                }}
+              >
+                Restart
+              </button>
+              {!learn && (
+                <button
+                  className="outline"
+                  disabled={!mine || tries >= 2}
+                  onClick={() => {
+                    setTries(tries + 1);
+                    if (!tries) miss(misses + 1);
+                  }}
+                >
+                  {tries ? "Show move" : "Hint"}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+    </section>
+  );
+}

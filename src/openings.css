@@ -1,0 +1,468 @@
+.openings,
+.lesson {
+  height: calc(100dvh - 62px);
+  padding: clamp(12px, 2vh, 22px) clamp(14px, 2.4vw, 40px);
+}
+.openings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1500px;
+  margin: auto;
+}
+.openings-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.openings-head h1 {
+  font-size: 27px;
+}
+.find {
+  flex: 1;
+  max-width: 460px;
+  margin-left: auto;
+  position: relative;
+  color: var(--muted);
+}
+.find svg {
+  position: absolute;
+  left: 12px;
+  top: 11px;
+}
+.find input:not([type="checkbox"]) {
+  padding: 10px 12px 10px 38px;
+  color: #edf1ea;
+  border-color: var(--line);
+}
+.sides {
+  display: flex;
+  gap: 5px;
+}
+.sides button {
+  border: 1px solid var(--line);
+  padding: 6px 13px 6px 8px;
+}
+.sides button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: #2e3829;
+}
+.sides .piece {
+  width: 26px;
+  height: 26px;
+  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+    drop-shadow(0 0 0.5px #f4f3ea);
+}
+.due {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  background: #2e3829;
+  border: 1px solid #4e5f3d;
+}
+.due b {
+  flex: 1;
+  font-size: 16px;
+}
+.due .guide {
+  width: 42px;
+}
+.courses {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 13px;
+  overflow: auto;
+  padding: 2px 4px 16px 2px;
+}
+.courses > button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  white-space: normal;
+  text-align: left;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.courses > button:hover {
+  transform: translateY(-3px);
+  border-color: var(--green);
+}
+.diagram {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  aspect-ratio: 1;
+}
+.diagram {
+  grid-template-rows: repeat(8, 1fr);
+  flex: none;
+}
+.diagram span {
+  min-width: 0;
+  min-height: 0;
+}
+.diagram .piece {
+  display: block;
+  filter: saturate(0.7);
+}
+.courses > button > span {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 3px 8px;
+  padding: 10px 12px 12px;
+}
+.courses b {
+  font-size: 14px;
+}
+.courses > button > span > i {
+  grid-column: 1 / -1;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 4px;
+  background: #3a3e38;
+  overflow: hidden;
+}
+.courses i i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+.found {
+  display: grid;
+  gap: 5px;
+  overflow: auto;
+  align-content: start;
+}
+.found button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  justify-content: stretch;
+  text-align: left;
+  gap: 16px;
+  padding: 11px 14px;
+  background: var(--panel);
+}
+.found span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.found b,
+.found span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lesson {
+  --side: min(calc(100dvh - 62px - clamp(24px, 4vh, 44px) - 12px), 58vw);
+  display: grid;
+  grid-template-columns: var(--side) minmax(330px, 480px);
+  gap: clamp(16px, 2.6vw, 40px);
+  justify-content: center;
+  align-items: center;
+}
+.lesson-panel {
+  height: var(--side);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  overflow: hidden;
+}
+.lesson-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 16px 12px 8px;
+}
+.lesson-title h2 {
+  font-size: 19px;
+  line-height: 1.25;
+}
+.lesson-progress {
+  height: 4px;
+  background: #3a3e38;
+  flex: none;
+}
+.lesson-progress i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transition: width 0.3s;
+}
+.lesson-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 20px 16px;
+}
+.lesson-body p {
+  color: #d8ddd3;
+  font-size: 15px;
+}
+.lesson-body ul {
+  margin: 0 0 16px;
+  padding-left: 19px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.lesson-body li {
+  margin: 6px 0;
+}
+.variations {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.variations button {
+  justify-content: space-between;
+  white-space: normal;
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--deep);
+  border: 1px solid transparent;
+}
+.variations button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: #2e3829;
+}
+.variations small {
+  white-space: nowrap;
+}
+.variations .now {
+  color: #edc06b;
+}
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  color: var(--muted);
+}
+.strip button {
+  padding: 3px 5px;
+  font-weight: 500;
+}
+.strip .on {
+  background: #495e39;
+  color: #f1f7ea;
+}
+.lesson-actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.lesson-actions button {
+  flex: 1;
+  padding-block: 12px;
+}
+.verdict {
+  padding: 11px 14px;
+  border-radius: 10px;
+  border-left: 4px solid;
+}
+.verdict.right {
+  background: #2e3829;
+  border-color: #94bd64;
+}
+.verdict.wrong {
+  background: #3b2a27;
+  border-color: #dd7869;
+}
+.said {
+  padding: 4px 2px 12px;
+}
+.said p,
+.say p {
+  margin: 4px 0 0;
+}
+.said h3 {
+  font-size: 14px;
+  color: var(--muted);
+}
+.say {
+  display: flex;
+  gap: 13px;
+  padding: 14px;
+  margin: 4px 0 18px;
+  border-radius: 12px;
+  background: #f5f3e8;
+}
+.say .guide {
+  width: 68px;
+  flex: none;
+  align-self: flex-start;
+}
+.say h3 {
+  color: #23271f;
+  font-size: 18px;
+}
+.lesson-body .say p {
+  color: #3a4035;
+}
+.finished {
+  text-align: center;
+  padding-top: 12px;
+}
+.finished .guide {
+  width: 88px;
+}
+.finished h3,
+.finished ul {
+  text-align: left;
+}
+.finished h3 {
+  margin-top: 20px;
+}
+.shelves {
+  overflow: auto;
+  padding-right: 4px;
+}
+.shelves .courses {
+  overflow: visible;
+}
+.shelves h2 {
+  font-size: 18px;
+  margin: 10px 2px 12px;
+}
+.families {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+  padding: 0 2px 20px;
+}
+.families button {
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  padding: 10px 13px;
+  background: var(--panel);
+}
+.families b {
+  font-size: 14px;
+}
+.lesson-title h2 {
+  flex: 1;
+}
+.lesson-title input:not([type="checkbox"]) {
+  width: 128px;
+  padding: 8px 11px;
+  border-color: var(--line);
+}
+.variations span {
+  display: grid;
+  gap: 2px;
+}
+.variations i {
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 13px;
+}
+.group > button {
+  width: 100%;
+}
+.group > button b {
+  flex: 1;
+}
+.group > button svg {
+  transition: transform 0.15s;
+}
+.group > button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.group > div {
+  display: grid;
+  gap: 3px;
+  margin: 3px 0 6px 12px;
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+}
+.group > div button {
+  padding: 8px 11px;
+}
+.about {
+  flex: none;
+  max-height: 56%;
+  overflow: auto;
+  padding: 13px 20px;
+  border-top: 1px solid var(--line);
+}
+.about h3 {
+  font-size: 15px;
+  margin-bottom: 7px;
+}
+.about p {
+  margin: 9px 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #e3e7de;
+}
+.strip .later:not(.on) {
+  opacity: 0.6;
+}
+.credit {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-decoration: underline;
+}
+.say .credit {
+  color: #6c7266;
+}
+.branches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.branches button {
+  gap: 7px;
+  padding: 6px 11px;
+  background: var(--deep);
+  border: 1px solid var(--line);
+}
+.branches button:hover {
+  border-color: var(--green);
+}
+.warn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 8px 8px 8px 13px;
+  border-radius: 10px;
+  background: #3a3325;
+  font-size: 14px;
+}
+.warn span {
+  flex: 1;
+}
+.warn button {
+  background: #584a2c;
+  padding: 7px 11px;
+}
+.lesson.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+.lesson.loading .guide {
+  width: 110px;
+}

@@ -1,0 +1,1953 @@
+import { createRoot } from "react-dom/client";
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
+import { makeOutcome } from "chessops/pgn";
+import { Board } from "./board";
+import { makePiece } from "chessops/fen";
+import { Badge, colorOf } from "./badge";
+import { RoomIcon } from "./rooms";
+import { Library } from "./library";
+import { Today } from "./today";
+import { Accounts, useAccounts } from "./accounts";
+import { Puzzles } from "./puzzles";
+import { Endgames } from "./endgames";
+import { owner, usualRating } from "./mistakes";
+import type { Target } from "./progress";
+import { Icon, Logo, Piece, Skin, upgradeTheme, type Theme } from "./art";
+import { create, library, remove, save, type Study, type Env } from "./store";
+import { unseen, useReviews } from "./inbox";
+import type { View } from "./shelf";
+import { demo } from "./game";
+import { note } from "./progress";
+import {
+  branch,
+  makePgn,
+  parseGames,
+  mainTrace,
+  pathAt,
+  trace,
+  sans,
+  terminal,
+  makeFen,
+  INITIAL_FEN,
+  position,
+  play,
+  type RecordGame,
+} from "./game";
+import {
+  average,
+  isKey,
+  labels,
+  notable,
+  model,
+  opening,
+  compare,
+  quality,
+  type Row,
+  type Report,
+} from "./review";
+import {
+  upgradeConfig,
+  presets,
+  display,
+  type Search,
+  type Config,
+} from "./shared";
+import {
+  Graph,
+  Summary,
+  Overview,
+  Phases,
+  Coach,
+  CoachActions,
+  nameOf,
+  num,
+  tag,
+  type Playback,
+} from "./panels";
+import "./style.css";
+import "./workspace.css";
+import { BotRoom, BotIcon, sparring } from "./bots";
+import { Openings, type Entry } from "./openings";
+import { explain } from "./explain";
+import { bookNote, catalog, named } from "./training";
+import { Editor, Settings } from "./tools";
+const appearance = {
+  club: false,
+  graph: true,
+  bar: true,
+  badges: true,
+  best: true,
+  coach: true,
+  delay: 1200,
+  auto: false,
+  side: "Both",
+};
+export type Options = typeof appearance;
+function load<T>(k: string, def: T): T {
+  try {
+    return { ...def, ...JSON.parse(localStorage.getItem(k) || "{}") };
+  } catch {
+    return def;
+  }
+}
+const err = (e: unknown) =>
+  String(e)
+    .replace(/^.*?Error: /, "")
+    .replace(/^Error: /, "");
+
+function App({ initial, env }: { initial: Study[]; env: Env }) {
+  const [items, setItems] = useState(initial);
+  // Every day starts with the plan for it.
+  const [room, enter] = useState<Room>("home");
+  const bots = room === "bots";
+  const [entry, setEntry] = useState<Entry>();
+  const [aim, setAim] = useState<Target>();
+  const [chosen, setChosen] = useState(localStorage.getItem("me") || "");
+  const [watching, watch] = useState(false);
+  const [matchSide, focusSide] = useState<string>();
+  function destination(to: Room) {
+    localStorage.setItem("screen", to);
+    if (to !== "openings") setEntry(undefined);
+    enter(to);
+    show("");
+    tell("");
+  }
+  const showOverview = useRef<() => void>(null);
+  const [id, setId] = useState(localStorage.getItem("recent") || initial[0].id),
+    [modal, show] = useState(""),
+    [message, tell] = useState("");
+  const [editorFen, setEditorFen] = useState(INITIAL_FEN);
+  const [start, setStart] = useState<number>(),
+    [raw, paste] = useState(""),
+    [picker, pick] = useState<RecordGame[]>([]);
+  const [theme, setTheme] = useState<Theme>(() =>
+      upgradeTheme(load<Partial<Theme>>("theme", {})),
+    ),
+    [c, setConfig] = useState<Config>(() =>
+      upgradeConfig(load<Partial<Config>>("config", {}), env.threads),
+    ),
+    [opt, setOpt] = useState<Options>(() => load("options", appearance));
+  const [environment, setEnv] = useState(env);
+  const [update, offer] = useState("");
+  const [visit, setVisit] = useState(0);
+  // Games of a connected account arrive on their own.
+  const linked = useAccounts(
+    items,
+    (list) => {
+      setItems((prev) => [...list, ...prev]);
+      for (const s of list) save(s).catch((e) => tell(err(e)));
+    },
+    (text) => tell(text),
+  );
+  const me = useMemo(
+    () => owner(items, chosen || linked.accounts[0]?.name),
+    [items, chosen, linked.accounts],
+  );
+  const usual = useMemo(() => usualRating(items, me), [items, me]);
+  /** Opens a room with something to do in it. */
+  function go(to: Target) {
+    if (to.room === "review") {
+      const item = items.find((x) => x.id === to.id);
+      if (item) open(item);
+      return;
+    }
+    if (to.room === "library") {
+      setShelfTab(to.tab);
+      setVisit((v) => v + 1);
+      destination("library");
+      return;
+    }
+    setAim(to);
+    setVisit((v) => v + 1);
+    destination(to.room);
+  }
+  useEffect(() => {
+    const off = window.desk.updated(offer);
+    void window.desk.ready().then((notes) => {
+      if (notes) tell("Updated to " + env.version + " · " + notes);
+    });
+    return off;
+  }, []);
+  const s = items.find((x) => x.id === id) || items[0];
+  // Games of the student review themselves while nobody is looking.
+  const [auto, setAuto] = useState(
+    localStorage.getItem("autoReview") !== "off",
+  );
+  const front = useRef(false);
+  const [shelfTab, setShelfTab] = useState<View["tab"]>("all");
+  const queue = useReviews({
+    items,
+    config: c,
+    on: auto,
+    busy: () => front.current,
+    open: () => (room === "review" ? s.id : undefined),
+    done: (game, report) => {
+      Object.assign(game, { report, fresh: true });
+      setItems((a) => a.slice());
+      save(game).catch((e) => tell(err(e)));
+    },
+  });
+  const news = unseen(items);
+  /** Changes something about a few games and keeps it. */
+  function change(ids: string[], value: Partial<Study>) {
+    for (const x of items)
+      if (ids.includes(x.id)) {
+        Object.assign(x, value);
+        save(x).catch((e) => tell(err(e)));
+      }
+    setItems((a) => a.slice());
+  }
+  /** Removes games for good. Games of an account do not come back. */
+  function erase(ids: string[]) {
+    const gone = items.filter((x) => ids.includes(x.id)),
+      left = items.filter((x) => !ids.includes(x.id));
+    try {
+      const dropped: string[] = JSON.parse(
+        localStorage.getItem("dropped") || "[]",
+      );
+      for (const x of gone)
+        if (x.source) dropped.push(x.source.site + ":" + x.source.id);
+      localStorage.setItem("dropped", JSON.stringify(dropped.slice(-5000)));
+    } catch {}
+    // The review room always has a game to show.
+    if (!left.length) {
+      const first = create(makePgn(parseGames(demo)[0]), true);
+      left.push(first);
+      save(first).catch((e) => tell(err(e)));
+    }
+    if (ids.includes(id)) {
+      setId(left[0].id);
+      localStorage.setItem("recent", left[0].id);
+    }
+    setItems(left);
+    remove(ids).catch((e) => tell(err(e)));
+  }
+  function patch(value: Partial<Study>) {
+    Object.assign(s, value);
+    setItems((a) => a.slice());
+    save(s).catch((e) => tell(err(e)));
+  }
+  function open(item: Study, retry?: number, look = false) {
+    watch(look);
+    destination("review");
+    focusSide(item.match?.side || item.own);
+    show("");
+    tell("");
+    setStart(retry);
+    setId(item.id);
+    localStorage.setItem("recent", item.id);
+    setItems((a) => [item, ...a.filter((x) => x.id !== item.id)]);
+    save(item).catch((e) => tell(err(e)));
+  }
+  function add(pgn: string) {
+    const existing = items.find((x) => x.original === pgn && x.pgn === pgn);
+    open(existing || create(pgn));
+    paste("");
+    pick([]);
+  }
+  function read(text: string) {
+    try {
+      const list = parseGames(text);
+      if (list.length === 1) add(text.trim());
+      else {
+        pick(list);
+        show("Choose a game");
+      }
+    } catch (e) {
+      tell(err(e));
+    }
+  }
+  async function file(f?: File) {
+    if (f) {
+      if (f.size > 4000000) return tell("Choose a PGN smaller than 4 MB.");
+      try {
+        read(await f.text());
+      } catch (e) {
+        tell(err(e));
+      }
+    }
+  }
+  const importFile = useRef<HTMLInputElement>(null);
+  function launch(fen: string) {
+    try {
+      position(fen);
+      open(
+        create(
+          '[Event "Local study"]\n[White "White"]\n[Black "Black"]\n[SetUp "1"]\n[FEN "' +
+            fen +
+            '"]\n[Result "*"]\n\n*',
+        ),
+      );
+    } catch (e) {
+      tell(err(e));
+    }
+  }
+  async function download(pgn: string) {
+    try {
+      if (await window.desk.exportPgn(pgn)) tell("PGN saved");
+    } catch (e) {
+      tell(err(e));
+    }
+  }
+  function exportGame() {
+    const g = parseGames(s.pgn)[0],
+      nodes = [...g.moves.mainlineNodes()],
+      main = mainTrace(g);
+    for (const r of s.report?.rows || []) {
+      const node = nodes[r.i];
+      if (!node) continue;
+      const best = sans(main.history[r.i], r.best.pv).slice(0, 8).join(" ");
+      node.data.comments = [
+        ...(node.data.comments || []),
+        "Vesper · " +
+          r.label +
+          " · " +
+          display(r.actual, r.white) +
+          " · " +
+          r.info.name +
+          " · Best line " +
+          best,
+      ];
+    }
+    download(makePgn(g));
+  }
+  return (
+    <Skin value={theme}>
+      <div
+        className={opt.club ? "shell wide-board" : "shell"}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          if (e.dataTransfer.files[0]) file(e.dataTransfer.files[0]);
+          else read(e.dataTransfer.getData("text"));
+        }}
+        onPaste={(e) => {
+          if (!modal) {
+            e.preventDefault();
+            read(e.clipboardData.getData("text"));
+          }
+        }}
+      >
+        <header>
+          <div className="brand">
+            <Logo />
+            Vesper
+          </div>
+          <nav>
+            <button
+              className={room === "home" ? "current" : ""}
+              title="Home"
+              onClick={() => {
+                setVisit(visit + 1);
+                destination("home");
+              }}
+            >
+              <RoomIcon name="home" />
+              Home
+            </button>
+            <button
+              className={room === "review" ? "current" : ""}
+              title="Review"
+              onClick={() => {
+                destination("review");
+                showOverview.current?.();
+              }}
+            >
+              <RoomIcon name="review" />
+              Review
+            </button>
+            <button
+              className={bots ? "current" : ""}
+              title="Play bots"
+              onClick={() => destination("bots")}
+            >
+              <RoomIcon name="bots" />
+              Play bots
+            </button>
+            <button
+              className={room === "puzzles" ? "current" : ""}
+              title="Puzzles"
+              onClick={() => {
+                // A second click on the tab goes back to the list.
+                setAim(undefined);
+                setVisit(visit + 1);
+                destination("puzzles");
+              }}
+            >
+              <RoomIcon name="puzzles" />
+              Puzzles
+            </button>
+            <button
+              className={room === "openings" ? "current" : ""}
+              title="Openings"
+              onClick={() => {
+                // A second click on the tab goes back to the list.
+                if (room === "openings") setVisit(visit + 1);
+                destination("openings");
+                setEntry(undefined);
+              }}
+            >
+              <RoomIcon name="openings" />
+              Openings
+            </button>
+            <button
+              className={room === "endgames" ? "current" : ""}
+              title="Endgames"
+              onClick={() => {
+                setAim(undefined);
+                setVisit(visit + 1);
+                destination("endgames");
+              }}
+            >
+              <RoomIcon name="endgames" />
+              Endgames
+            </button>
+            <button
+              className={room === "library" ? "current" : ""}
+              title={
+                news.length
+                  ? news.length +
+                    (news.length === 1 ? " new review" : " new reviews")
+                  : "Library"
+              }
+              onClick={() => {
+                // New reviews first, when there are some.
+                setShelfTab(news.length ? "new" : "all");
+                setVisit(visit + 1);
+                destination("library");
+              }}
+            >
+              <RoomIcon name="library" />
+              Library
+              {!!news.length && (
+                <i className="count" aria-hidden>
+                  {news.length}
+                </i>
+              )}
+            </button>
+          </nav>
+          <div className="spacer" />
+          {update && (
+            <button
+              className="update"
+              title={"Version " + update + " is ready. Your games are saved."}
+              onClick={() => window.desk.restart()}
+            >
+              <Icon name="download" />
+              Restart to update
+            </button>
+          )}
+          <button
+            aria-label="Settings"
+            title="Settings"
+            onClick={() => show("Settings")}
+          >
+            <Icon name="sliders" />
+          </button>
+          <button
+            className="outline"
+            aria-label="New game"
+            title="New game"
+            onClick={() => show("New game")}
+          >
+            <Icon name="add" />
+          </button>
+          <button className="primary" onClick={() => show("Import PGN")}>
+            <Icon name="upload" />
+            Import PGN
+          </button>
+        </header>
+        {bots ? (
+          <BotRoom
+            {...{ theme, items, tell }}
+            book={environment.book}
+            train={(next) => {
+              setEntry(next);
+              destination("openings");
+            }}
+            leave={() => destination("review")}
+            archive={(game) => {
+              setItems((prev) => [
+                game,
+                ...prev.filter((x) => x.id !== game.id),
+              ]);
+              save(game).catch((e) => tell(err(e)));
+            }}
+            review={(game) => open(game)}
+          />
+        ) : room === "openings" ? (
+          <Openings
+            key={visit + (entry?.sans.join() || "")}
+            {...{ theme, entry }}
+            book={environment.book}
+            analyze={(line) =>
+              add('[Event "Opening study"]\n\n' + numbered(line) + " *")
+            }
+            spar={(moves, side) => {
+              if (sparring(moves, side)) destination("bots");
+              else tell("Finish or resign your current bot game first.");
+            }}
+          />
+        ) : room === "home" ? (
+          <Today
+            key={visit}
+            skin={theme}
+            {...{ items, me, go, open, linked }}
+            manage={() => show("Accounts")}
+            add={() => show("Import PGN")}
+            choose={(name) => {
+              localStorage.setItem("me", name);
+              setChosen(name);
+            }}
+          />
+        ) : room === "puzzles" ? (
+          <Puzzles
+            key={visit}
+            skin={theme}
+            {...{ items, me }}
+            start={aim}
+            analyze={launch}
+            watch={(id, ply) => {
+              const item = items.find((x) => x.id === id);
+              if (item) open(item, ply, true);
+            }}
+          />
+        ) : room === "endgames" ? (
+          <Endgames
+            key={visit}
+            skin={theme}
+            start={aim?.room === "endgames" ? aim.lesson : undefined}
+          />
+        ) : room === "library" ? (
+          <Library
+            key={visit}
+            {...{ items, theme, open, me, change, erase }}
+            start={shelfTab}
+            queue={{ ...queue, on: auto }}
+            book={environment.book}
+            add={() => show("Import PGN")}
+            connect={
+              linked.accounts.length ? undefined : () => show("Accounts")
+            }
+          />
+        ) : (
+          <StudyView
+            showOverview={showOverview}
+            library={() => destination("library")}
+            editor={(fen) => {
+              setEditorFen(fen);
+              show("Position editor");
+            }}
+            key={s.id + "-" + start}
+            {...{ s, items, patch, c, theme, tell, show, start, modal, usual }}
+            watch={watching}
+            front={front}
+            more={news.filter((x) => x.id !== s.id)}
+            next={(game) => open(game)}
+            train={(next) => {
+              setEntry(next);
+              destination("openings");
+            }}
+            opt={matchSide ? { ...opt, side: matchSide } : opt}
+            env={environment}
+            change={(o) => {
+              focusSide(undefined);
+              setOpt(o);
+              localStorage.setItem("options", JSON.stringify(o));
+            }}
+          />
+        )}
+        {modal && (
+          <div
+            className="shade"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) show("");
+            }}
+          >
+            <section
+              className={
+                "modal " + (modal === "Position editor" ? "large" : "")
+              }
+            >
+              <div className="row">
+                <h2>{modal}</h2>
+                <button title="Close" onClick={() => show("")}>
+                  <Icon name="close" />
+                </button>
+              </div>
+              {modal === "Import PGN" && (
+                <>
+                  <input
+                    hidden
+                    type="file"
+                    ref={importFile}
+                    accept=".pgn,.txt"
+                    onChange={(e) => {
+                      file(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    className="drop"
+                    onClick={() => importFile.current?.click()}
+                  >
+                    <Icon name="upload" />
+                    Open a PGN file or drop it here
+                  </button>
+                  <textarea
+                    autoFocus
+                    rows={7}
+                    placeholder="Paste PGN here…"
+                    value={raw}
+                    onChange={(e) => paste(e.target.value)}
+                  />
+                  <button className="primary wide" onClick={() => read(raw)}>
+                    Import game
+                  </button>
+                  <button className="item" onClick={() => show("Accounts")}>
+                    <Icon name="flip" />
+                    {linked.accounts.length
+                      ? "Accounts · new games come in by themselves"
+                      : "Connect a Chess.com or Lichess account"}
+                  </button>
+                </>
+              )}
+              {modal === "Choose a game" &&
+                picker.map((g, i) => (
+                  <button
+                    key={i}
+                    className="item"
+                    onClick={() => add(makePgn(g))}
+                  >
+                    {i + 1}. {nameOf(g, true)} — {nameOf(g, false)} ·{" "}
+                    {tag(g, "Event")} {tag(g, "Result")}
+                  </button>
+                ))}
+              {modal === "New game" && (
+                <>
+                  <button className="item" onClick={() => destination("bots")}>
+                    <BotIcon /> Play bots
+                  </button>
+                  <button className="item" onClick={() => launch(INITIAL_FEN)}>
+                    <Icon name="board" />
+                    Standard position · Play both sides
+                  </button>
+                  <button
+                    className="item"
+                    onClick={() => {
+                      setEditorFen(INITIAL_FEN);
+                      show("Position editor");
+                    }}
+                  >
+                    <Icon name="edit" />
+                    Position editor
+                  </button>
+                </>
+              )}
+              {modal === "Accounts" && (
+                <Accounts
+                  x={linked}
+                  auto={auto}
+                  setAuto={(on) => {
+                    localStorage.setItem("autoReview", on ? "on" : "off");
+                    setAuto(on);
+                  }}
+                />
+              )}
+              {modal === "Position editor" && (
+                <Editor initial={editorFen} {...{ theme, launch, tell }} />
+              )}
+              {modal === "Game details" && (
+                <>
+                  <dl>
+                    {[...parseGames(s.pgn)[0].headers].map(([k, v]) => (
+                      <div key={k}>
+                        <dt>{k}</dt>
+                        <dd>{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <button className="item" onClick={() => download(s.original)}>
+                    Export original PGN
+                  </button>
+                  <button className="item" onClick={() => download(s.pgn)}>
+                    Export study & variations
+                  </button>
+                  <button className="item" onClick={exportGame}>
+                    Export annotated PGN
+                  </button>
+                </>
+              )}
+              {modal === "Settings" && (
+                <Settings
+                  {...{ c, opt, theme, tell }}
+                  env={environment}
+                  refresh={() => window.desk.env().then(setEnv)}
+                  apply={(cfg, options, skin) => {
+                    try {
+                      for (const [k, v] of Object.entries({
+                        theme: skin,
+                        config: cfg,
+                        options,
+                      }))
+                        localStorage.setItem(k, JSON.stringify(v));
+                      setTheme(skin);
+                      setOpt(options);
+                      setConfig(cfg);
+                      show("");
+                    } catch {
+                      tell("Theme is too large. Try smaller images.");
+                    }
+                  }}
+                />
+              )}
+            </section>
+          </div>
+        )}
+        {message && (
+          <button className="toast" onClick={() => tell("")}>
+            {message}
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
+    </Skin>
+  );
+}
+// A review counts for the day once, however often the game is opened.
+const seenToday = new Set<string>();
+function looked(id: string) {
+  if (seenToday.has(id)) return;
+  seenToday.add(id);
+  note("reviews");
+}
+type Room =
+  "home" | "review" | "bots" | "puzzles" | "openings" | "endgames" | "library";
+const numbered = (line: string[]) =>
+  line.map((san, i) => (i % 2 ? "" : i / 2 + 1 + ". ") + san).join(" ");
+type Props = {
+  train: (entry: Entry) => void;
+  library: () => void;
+  editor: (fen: string) => void;
+  showOverview: Ref<() => void>;
+  s: Study;
+  items: Study[];
+  patch: (v: Partial<Study>) => void;
+  c: Config;
+  opt: Options;
+  theme: Theme;
+  env: Env;
+  tell: (s: string) => void;
+  show: (s: string) => void;
+  start?: number;
+  /** Shows the move at `start` instead of asking for a better one. */
+  watch?: boolean;
+  /** Set while a review runs here, so the ones in the background wait. */
+  front: { current: boolean };
+  /** Other reviews that are ready and have not been looked at. */
+  more: Study[];
+  next: (s: Study) => void;
+  /** The student's rating where they play, when a game of theirs states it. */
+  usual?: number;
+  modal: string;
+  change: (o: Options) => void;
+};
+const engines = { sf: "Stockfish", lc: "Leela", hybrid: "Both" } as const;
+const versionOf = (x: Report) =>
+  engines[x.config.mode] + " · " + x.config.preset;
+function StudyView({
+  train,
+  library,
+  editor,
+  showOverview,
+  s,
+  items,
+  patch,
+  c,
+  opt,
+  theme,
+  env,
+  tell,
+  show,
+  start,
+  watch,
+  front,
+  more,
+  next,
+  usual,
+  modal,
+  change,
+}: Props) {
+  const g = useMemo(() => parseGames(s.pgn)[0], [s.pgn]);
+  const main = useMemo(() => mainTrace(g), [g]),
+    length = main.nodes.length;
+  const op = useMemo(() => opening(g, env.book), [g, env.book]);
+  const [path, setPath] = useState(
+      pathAt(
+        start !== undefined
+          ? start + 1
+          : s.example
+            ? Math.min(13, length)
+            : length,
+      ),
+    ),
+    [flip, setFlip] = useState((s.match?.side || s.own) === "Black");
+  const [tab, setTab] = useState(
+      start !== undefined ? "Coach" : length ? "Overview" : "Analysis",
+    ),
+    [filter, setFilter] = useState("All moves");
+  const [sidebar, setSidebar] = useState<"Moves" | "Info">("Moves");
+  const [stage, stageTo] = useState(""),
+    [done, progress] = useState(0),
+    [line, setLine] = useState<Playback>(),
+    [retry, setRetry] = useState(start !== undefined && !watch),
+    [feedback, say] = useState(""),
+    [hint, setHint] = useState("");
+  const [analysis, result] = useState<Search>(),
+    [thinking, think] = useState(false),
+    [auto, setAuto] = useState(false);
+  const [undo, setUndo] = useState<
+    { pgn: string; path: number[]; report?: Report }[]
+  >([]);
+  const job = useRef(0),
+    counter = useRef(0),
+    active = useRef<HTMLButtonElement>(null);
+  const ply = path.length,
+    onMain = path.every((i) => !i),
+    rows = s.report?.rows || [],
+    r = onMain ? rows[ply - 1] : undefined;
+  const selected = trace(g, path),
+    base = retry ? path.slice(0, -1) : line?.base || path,
+    view = trace(g, base);
+  const p = view.p.clone(),
+    pre = main.history[ply - 1];
+  if (line) for (const m of line.moves.slice(0, line.step)) play(p, m);
+  const last = line?.step ? line.moves[line.step - 1] : view.root.moves.at(-1);
+  const end = terminal(p, view.history);
+  // Name the opening only on the move that reaches it.
+  const names = useMemo(() => catalog(env.book), [env.book]);
+  // The coach talks to the player whose game this is, when that is known.
+  const mine =
+      s.match?.side || s.own || (opt.side !== "Both" ? opt.side : undefined),
+    you = mine ? (mine === "White" ? "white" : "black") : undefined;
+  const story = useMemo(() => {
+    if (!r) return;
+    const line = main.nodes.map((n) => n.data.san);
+    const title = (n: number) =>
+      r.label === "Book" ? named(names, line.slice(0, n))?.name || "" : "";
+    return explain(
+      pre,
+      r,
+      line[ply - 2],
+      title(ply) !== title(ply - 1) ? title(ply) : undefined,
+      main.root.fen === INITIAL_FEN ? bookNote(line.slice(0, ply)) : undefined,
+      you,
+    );
+  }, [r, names, you]);
+  const reviewMode = tab !== "Analysis";
+  // What the review found for this position, when it is on the main line.
+  const stored = r?.actual || (!ply ? rows[0]?.best : undefined),
+    storedWhite = r?.white ?? main.history[0].turn === "white";
+  const data = tab === "Analysis" ? analysis?.lines[0] : stored;
+  const white = tab === "Analysis" ? p.turn === "white" : storedWhite;
+  // The bar and the number beside it. Until a new analysis has arrived they
+  // show what the review knows of the position, or else stay where they
+  // were, so the bar glides to its new place instead of dropping to the
+  // middle first. A practice position shows nothing.
+  const hidden = retry || !!line,
+    coming = tab === "Analysis" && !analysis && !hidden && !end,
+    known = hidden
+      ? undefined
+      : data
+        ? ([data, white] as const)
+        : tab === "Analysis" && stored
+          ? ([stored, storedWhite] as const)
+          : undefined;
+  const gauge = useRef({ val: "", percent: 50 });
+  if (known)
+    gauge.current = {
+      val: display(known[0], known[1]),
+      percent: Math.max(
+        3,
+        Math.min(
+          97,
+          50 +
+            (known[1] ? 1 : -1) *
+              (known[0].mate
+                ? Math.sign(known[0].mate) * 47
+                : Math.tanh((known[0].cp || 0) / 400) * 47),
+        ),
+      ),
+    };
+  else if (!coming) gauge.current = { val: "", percent: 50 };
+  const { val, percent } = gauge.current;
+  const busy = !!stage;
+  const [again, setAgain] = useState(false),
+    [pickCfg, setPick] = useState<Partial<Config>>({});
+  const choice: Config = { ...c, ...pickCfg };
+  async function run(with_: Config = choice) {
+    if (!length || busy) return;
+    const c = with_;
+    setAgain(false);
+    setTab("Overview");
+    setFilter("All moves");
+    if (!onMain) go(pathAt(Math.min(ply, length)));
+    const id = (job.current = Date.now()),
+      report: Report = { rows: [], config: c, model, complete: false };
+    front.current = true;
+    stageTo("Starting");
+    progress(0);
+    // A finished review stays available next to the new one.
+    const before = [
+      ...(s.report ? [s.report] : []),
+      ...(s.others || []),
+    ].filter((x) => x.complete);
+    s.others = before
+      .filter(
+        (x, i) => i === before.findIndex((y) => versionOf(y) === versionOf(x)),
+      )
+      .slice(0, 5);
+    tell("");
+    let latest = 0;
+    const off = window.desk.progress((key, row, stage, done) => {
+      if (id !== key || job.current !== id) return;
+      report.rows[row.i] = row;
+      if (
+        performance.now() - latest >= 80 ||
+        row.i === 0 ||
+        row.i === length - 1
+      ) {
+        latest = performance.now();
+        stageTo(stage);
+        progress(done);
+        patch({ report: { ...report, rows: report.rows.slice() } });
+      }
+    });
+    try {
+      const finished = await window.desk.review(s.pgn, c, id);
+      if (job.current === id) {
+        patch({
+          report: { ...report, rows: finished, complete: true },
+          others: (s.others || []).filter(
+            (x) => versionOf(x) !== versionOf(report),
+          ),
+        });
+        looked(s.id);
+      }
+    } catch (e) {
+      if (job.current === id && report.rows.length) patch({ report });
+      if (job.current === id && !String(e).includes("Canceled")) tell(err(e));
+    } finally {
+      off();
+      stageTo("");
+      if (job.current === id || !job.current) front.current = false;
+    }
+  }
+  useEffect(() => {
+    const old = s.report;
+    // Opening a game is looking at its review.
+    if (s.fresh) patch({ fresh: false });
+    if (old?.complete && !s.example) looked(s.id);
+    // A game reviews itself when it is opened: one from an account or a bot,
+    // and one that was pasted and has not been changed since. A line the
+    // student is recording on the board is left alone.
+    const pasted = s.pgn === s.original && main.nodes.length > 0;
+    if ((s.example || s.match || s.source || pasted) && !old) run();
+    else if (old?.complete && old.model !== model && start === undefined)
+      // Labels have improved since. The engine results are saved, so this is
+      // quick and gives the same evaluations.
+      run({ ...c, mode: old.config.mode, preset: old.config.preset });
+    return () => {
+      job.current = 0;
+      counter.current++;
+      front.current = false;
+      void window.desk.cancel();
+    };
+  }, []);
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: "nearest" });
+  }, [path, tab, filter]);
+  useEffect(() => {
+    const n = ++counter.current;
+    result(undefined);
+    think(false);
+    if (tab !== "Analysis" || retry || line || end) return;
+    const engine = c.mode === "hybrid" ? "lc" : c.mode;
+    think(true);
+    const timer = setTimeout(
+      () =>
+        // Show a first answer quickly, then replace it with the full search.
+        presets[c.preset][engine]
+          .reduce(
+            (before, budget) =>
+              before.then(async () => {
+                if (n !== counter.current) return;
+                const x = await window.desk.search(
+                  { engine, root: selected.root, pv: c.pv, budget },
+                  c,
+                );
+                if (n === counter.current) result(x);
+              }),
+            Promise.resolve(),
+          )
+          .catch((e) => {
+            if (n === counter.current) tell(err(e));
+          })
+          .finally(() => {
+            if (n === counter.current) think(false);
+          }),
+      160,
+    );
+    return () => clearTimeout(timer);
+  }, [path, tab, c, env.paths, line?.title, retry]);
+  function reset() {
+    counter.current++;
+    setRetry(false);
+    setHint("");
+    say("");
+    setLine(undefined);
+    setAuto(false);
+  }
+  useImperativeHandle(showOverview, () => () => {
+    reset();
+    setTab(length ? "Overview" : "Analysis");
+    if (!onMain) setPath(pathAt(Math.min(ply, length)));
+  });
+  function go(to: number[], keepAuto = false) {
+    reset();
+    setPath(to);
+    if (keepAuto) setAuto(true);
+  }
+  function jump(n: number) {
+    go(pathAt(Math.max(0, Math.min(n, length))));
+    if (reviewMode) setTab("Coach");
+  }
+  function nav(d: number) {
+    if (line) {
+      const step = Math.max(0, Math.min(line.moves.length, line.step + d));
+      setLine({ ...line, step, auto: false });
+      return;
+    }
+    if (d < 0) go(path.slice(0, -1));
+    else if (selected.tree.children[0]) go([...path, 0]);
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        modal ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(
+          (e.target as HTMLElement).tagName,
+        )
+      )
+        return;
+      if (e.key === "ArrowLeft") nav(-1);
+      else if (e.key === "ArrowRight") nav(1);
+      else if (e.key === "Home") jump(0);
+      else if (e.key === "End") jump(length);
+      else if (e.key === "Escape") reset();
+      else if (e.key === "f") setFlip(!flip);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  useEffect(() => {
+    if (!(line?.auto || auto)) return;
+    const t = setTimeout(() => {
+      if (line) {
+        setLine({
+          ...line,
+          step: Math.min(line.moves.length, line.step + 1),
+          auto: line.step + 1 < line.moves.length,
+        });
+      } else if (selected.tree.children[0]) go([...path, 0], true);
+      else setAuto(false);
+    }, opt.delay);
+    return () => clearTimeout(t);
+  }, [line, auto, path, opt.delay]);
+  function browse(title: string, moves: string[], offset = 0) {
+    setAuto(false);
+    setLine({
+      title,
+      moves,
+      base: tab === "Analysis" ? path : path.slice(0, ply - 1 + offset),
+      step: 1,
+      auto: opt.auto,
+    });
+  }
+  function begin() {
+    reset();
+    setRetry(true);
+  }
+  async function move(m: string) {
+    if (retry && r) {
+      const n = ++counter.current;
+      say("Checking…");
+      try {
+        const cfg = s.report!.config;
+        const q = await compare(view.root, m, r.engine, r.budget, (x) =>
+          window.desk.search(x, cfg),
+        );
+        if (n !== counter.current) return;
+        const ok =
+          q.loss <= 0.02 &&
+          !((q.best.mate ?? 0) > 0 && (q.actual.mate ?? 0) < 0);
+        const a = sans(view.p, q.actual.pv);
+        const told = explain(
+          view.p,
+          { ...r, ...q, label: quality(q.loss, cfg.cuts), threat: undefined },
+          main.nodes[ply - 2]?.data.san,
+          undefined,
+          undefined,
+          view.p.turn,
+        );
+        say((ok ? "Strong choice! " : "Try again. " + a[0] + ": ") + told.why);
+        patch({ attempts: [...s.attempts, { i: r.i, move: m, ok }] });
+      } catch (e) {
+        say(err(e));
+      }
+      return;
+    }
+    if (line || end) return;
+    const before = selected.tree.children.length,
+      to = branch(g, path, m);
+    if (to.at(-1)! < before) {
+      go(to);
+      return;
+    }
+    const extend = onMain && ply === length;
+    if (extend && busy) {
+      selected.tree.children.pop();
+      tell("Pause the review before extending the main line.");
+      return;
+    }
+    setUndo([...undo, { pgn: s.pgn, path, report: s.report }]);
+    if (extend) {
+      const t = trace(g, to);
+      g.headers.set(
+        "Result",
+        terminal(t.p, t.history)
+          ? makeOutcome(t.p.outcome() || { winner: undefined })
+          : "*",
+      );
+    }
+    patch({ pgn: makePgn(g), report: extend ? undefined : s.report });
+    setTab("Analysis");
+    go(to);
+  }
+  function matchesSide(row: Row) {
+    return opt.side === "Both" || (row.white ? "White" : "Black") === opt.side;
+  }
+  const filtered = rows.filter(
+    (x) =>
+      matchesSide(x) &&
+      (filter === "All moves" ? isKey(x) : x.label === filter),
+  );
+  function keyMoment(d: number) {
+    const order = d < 0 ? filtered.slice().reverse() : filtered;
+    const x = order.find((x) => d * (x.i + 1 - ply) > 0) || order[0];
+    if (x) jump(x.i + 1);
+  }
+  const clock = (w: boolean) =>
+    view.nodes
+      .map((n, i) =>
+        view.history[i].turn === (w ? "white" : "black")
+          ? n.data.comments?.join(" ").match(/\[%clk\s+([\d.:]+)\]/)?.[1]
+          : null,
+      )
+      .filter(Boolean)
+      .at(-1);
+  /** A clock as a player reads it: "5:08", with tenths only at the very end. */
+  const face = (clk: string) => {
+    const [sec = "0", min = "0", hours = "0"] = clk.split(":").reverse(),
+      whole = Math.floor(+sec),
+      tenths =
+        !+hours && !+min && whole < 20 ? sec.match(/\.\d/)?.[0] || "" : "";
+    return (
+      (+hours ? +hours + ":" + min.padStart(2, "0") : String(+min)) +
+      ":" +
+      String(whole).padStart(2, "0") +
+      tenths
+    );
+  };
+  function player(w: boolean) {
+    const taken: string[] = [];
+    const material = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+    let advantage = 0;
+    for (const [, piece] of p.board)
+      advantage +=
+        material[makePiece(piece).toLowerCase() as keyof typeof material] *
+        ((piece.color === "white") === w ? 1 : -1);
+    for (const key of "ppppppppnnbbrrq") {
+      const k = w ? key : key.toUpperCase();
+      const count = (grid: typeof p.board) =>
+        [...grid].filter(([, piece]) => makePiece(piece) === k).length;
+      if (
+        count(main.history[0].board) - count(p.board) >
+        taken.filter((x) => x === k).length
+      )
+        taken.push(k);
+    }
+    const name = nameOf(g, w),
+      time = clock(w),
+      rating = tag(g, w ? "WhiteElo" : "BlackElo");
+    return (
+      <div
+        className="player"
+        data-turn={((p.turn === "white") === w && !end) || undefined}
+      >
+        <div className={"avatar " + (!w ? "dark" : "")}>
+          <Piece k={w ? "N" : "n"} />
+        </div>
+        <div className="playerMeta">
+          <div>
+            <b>{name}</b>
+            {rating && <span>{rating}</span>}
+          </div>
+          {!!taken.length && (
+            <div className="taken">
+              {taken.map((k, i) => (
+                <Piece key={i} k={k} theme={theme} />
+              ))}
+              {advantage > 0 && <small>+{advantage}</small>}
+            </div>
+          )}
+        </div>
+        <div className="spacer" />
+        {time && <strong className={w ? "" : "dark"}>{face(time)}</strong>}
+      </div>
+    );
+  }
+  const paired =
+    filter === "All moves" &&
+    opt.side === "Both" &&
+    main.history[0].turn === "white";
+  const moves = main.nodes.map((n, i) => {
+    const row = rows[i],
+      p = main.history[i];
+    if (
+      opt.side !== "Both" &&
+      (p.turn === "white" ? "White" : "Black") !== opt.side
+    )
+      return null;
+    if (filter !== "All moves" && row?.label !== filter) return null;
+    // Ordinary good moves stay plain, so the important ones stand out.
+    const marked =
+      row &&
+      (notable.includes(row.label) ||
+        filter !== "All moves" ||
+        (row.label === "Book" && rows[i + 1] && rows[i + 1].label !== "Book"));
+    return (
+      <button
+        className={"move " + (onMain && ply === i + 1 ? "on" : "")}
+        key={i}
+        style={marked ? { color: colorOf(row!.label) } : undefined}
+        aria-current={onMain && ply === i + 1 ? "step" : undefined}
+        ref={onMain && ply === i + 1 ? active : undefined}
+        onClick={() => jump(i + 1)}
+      >
+        <small>{paired && p.turn === "black" && i ? "" : num(p)}</small>
+        {marked && <Badge name={row!.label} />}
+        {n.data.san}
+        {n.data.nags?.map(
+          (n) => ["", "!", "?", "!!", "??", "!?", "?!"][n] || "$" + n,
+        )}
+        {n.data.comments?.length ? " ·" : ""}
+      </button>
+    );
+  });
+  const info = analysis?.info || rows[0]?.info;
+  const stats = useMemo(() => {
+    if (!op.name) return "No matching opening.";
+    const group = items
+      .filter((x) => !x.example)
+      .map((x) => parseGames(x.pgn)[0])
+      .filter((x) => opening(x, env.book).name === op.name);
+    return group.length < 3
+      ? "Statistics appear after three games with the same opening."
+      : group.length +
+          " games · White wins / draws / Black wins " +
+          ["1-0", "1/2-1/2", "0-1"]
+            .map((k) => group.filter((g) => tag(g, "Result") === k).length)
+            .join(" / ");
+  }, [op.name, env.book, items.length]);
+  const choices = (tree: typeof g.moves, base: number[]) =>
+    tree.children.map((n, i) => (
+      <button className="outline" key={i} onClick={() => go([...base, i])}>
+        {n.data.san} {i ? "· Branch " + i : "· Main"}
+      </button>
+    ));
+  const pv = line ? sans(view.p, line.moves) : [];
+  const overview =
+    !line && !retry && tab === "Overview" && !!rows.length && onMain;
+  const featured =
+    reviewMode && !retry && !line && tab === "Coach" ? r : undefined;
+  const resultTag = tag(g, "Result");
+  const gameTitle =
+    op.name ||
+    (main.root.fen === INITIAL_FEN ? "Game review" : "Custom position");
+  const visibleMoves = moves.filter(Boolean);
+  const momentIndex = filtered.findIndex((row) => row.i === ply - 1);
+  const reportAccuracy = [true, false].map((white) =>
+    average(rows, (row) => row.white === white),
+  );
+  return (
+    <main className="review-workspace">
+      <div className="workspace-heading">
+        <button
+          className="workspace-back"
+          title="Open library"
+          onClick={library}
+        >
+          <Icon name="back" />
+        </button>
+        <div>
+          <h1 title={gameTitle}>{gameTitle}</h1>
+        </div>
+        {["1-0", "0-1", "1/2-1/2"].includes(resultTag) && !retry && (
+          <div className="game-result">
+            <strong>
+              {resultTag.replaceAll("1/2", "½").replace("-", "–")}
+            </strong>
+          </div>
+        )}
+        {!!more.length && !retry && (
+          <button
+            className="outline more-news"
+            title="Open the next review you have not looked at"
+            onClick={() => next(more[0])}
+          >
+            Next new review
+            <i className="count" aria-hidden>
+              {more.length}
+            </i>
+            <Icon name="arrow" size={17} />
+          </button>
+        )}
+        <button title="Game details" onClick={() => show("Game details")}>
+          <Icon name="more" />
+        </button>
+      </div>
+      <div className="left">
+        {player(flip)}
+        <div className="surface">
+          {opt.bar && (
+            <div className={"bar " + (flip ? "reverse" : "")}>
+              <div style={{ height: percent + "%" }} />
+              <span
+                title={val && "White-perspective evaluation " + val}
+                className={percent < 50 ? "negative" : ""}
+              >
+                {val.length > 4 && !val.includes("M") ? val.slice(0, -1) : val}
+              </span>
+            </div>
+          )}
+          <Board
+            grid={p.board}
+            pos={p}
+            last={last}
+            theme={theme}
+            flip={flip}
+            move={!line && !end ? move : undefined}
+            marks={
+              retry && hint.length === 2
+                ? [hint]
+                : featured && opt.coach
+                  ? featured.marks
+                  : []
+            }
+            badge={opt.badges && !line && !retry ? r?.label : undefined}
+            arrows={
+              retry
+                ? hint.length > 2
+                  ? [hint]
+                  : []
+                : featured
+                  ? [
+                      ...(opt.best ? [featured.best.pv[0]] : []),
+                      ...(opt.coach && last
+                        ? featured.marks.map((t) => last.slice(2, 4) + t)
+                        : []),
+                    ]
+                  : analysis && opt.best && !line
+                    ? [analysis.lines[0].pv[0]]
+                    : []
+            }
+          />
+        </div>
+        {player(!flip)}
+        {!retry && (
+          <>
+            <div className="transport">
+              <div className="transport-side">
+                <button title="Flip board (F)" onClick={() => setFlip(!flip)}>
+                  <Icon name="flip" />
+                </button>
+                <button
+                  title="Position editor"
+                  onClick={() => editor(makeFen(p.toSetup()))}
+                >
+                  <Icon name="edit" />
+                </button>
+              </div>
+              <button
+                title="Start"
+                onClick={() =>
+                  line ? setLine({ ...line, step: 0, auto: false }) : jump(0)
+                }
+              >
+                <Icon name="first" />
+              </button>
+              <button
+                className="step"
+                title="Previous move"
+                onClick={() => nav(-1)}
+              >
+                <Icon name="back" size={23} />
+              </button>
+              <button
+                className="play"
+                title="Autoplay"
+                disabled={retry}
+                onClick={() =>
+                  line
+                    ? setLine({
+                        ...line,
+                        auto: !line.auto,
+                        step: line.step === line.moves.length ? 0 : line.step,
+                      })
+                    : setAuto(!auto)
+                }
+              >
+                <Icon name={line?.auto || auto ? "pause" : "play"} />
+              </button>
+              <button className="step" title="Next move" onClick={() => nav(1)}>
+                <Icon name="next" size={23} />
+              </button>
+              <button
+                title="End"
+                onClick={() =>
+                  line
+                    ? setLine({ ...line, step: line.moves.length, auto: false })
+                    : jump(length)
+                }
+              >
+                <Icon name="last" />
+              </button>
+              <div className="transport-side end">
+                {!!undo.length && (
+                  <button
+                    title="Undo my move"
+                    disabled={busy || retry}
+                    onClick={() => {
+                      const last = undo.at(-1)!;
+                      patch({ pgn: last.pgn, report: last.report });
+                      setUndo(undo.slice(0, -1));
+                      go(last.path);
+                    }}
+                  >
+                    <Icon name="undo" />
+                  </button>
+                )}
+                <button
+                  title="Review settings"
+                  onClick={() => show("Settings")}
+                >
+                  <Icon name="sliders" />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+      <section
+        className={"report " + (retry || line ? "study" : tab.toLowerCase())}
+      >
+        {(retry || line) && (
+          <div className="title">
+            <h2>{retry ? "Practice position" : line?.title}</h2>
+          </div>
+        )}
+        {!retry && !line && (
+          <div className="tabs">
+            {(["Overview", "Coach", "Analysis"] as const).map((t, i) => (
+              <button
+                className={tab === t ? "current" : ""}
+                aria-pressed={tab === t}
+                key={t}
+                onClick={() => {
+                  setTab(t);
+                  if (i === 1 && !ply && length) go([0]);
+                }}
+              >
+                <Icon name={(["review", "coach", "analyze"] as const)[i]} />
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+        {busy && (
+          <div className="progress">
+            {stage} · {Math.round(done * 100)}%{" "}
+            <progress value={done} max={1} />
+            <button onClick={() => window.desk.cancel()}>Pause</button>
+          </div>
+        )}
+        <div className="content">
+          {line ? (
+            <>
+              <div className="wrap">
+                {pv.map((m, i) => (
+                  <button
+                    key={i}
+                    className={i + 1 === line.step ? "on" : ""}
+                    onClick={() =>
+                      setLine({ ...line, step: i + 1, auto: false })
+                    }
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <button className="primary wide" onClick={reset}>
+                Return to position
+              </button>
+            </>
+          ) : retry && r ? (
+            <>
+              <h2>Find a stronger move</h2>
+              <p>
+                {r.white ? "White" : "Black"} to play · Move {p.fullmoves}
+              </p>
+              <p>{feedback || "Play it on the board."}</p>
+              <div className="row">
+                <button
+                  className="outline"
+                  onClick={() => setHint(r.best.pv[0].slice(0, 2))}
+                >
+                  Hint
+                </button>
+                <button
+                  className="outline"
+                  onClick={() => {
+                    setHint(r.best.pv[0]);
+                    say("Best move · " + sans(p, r.best.pv)[0]);
+                  }}
+                >
+                  Solution
+                </button>
+                <button className="primary" onClick={reset}>
+                  Return to review
+                </button>
+              </div>
+            </>
+          ) : tab === "Analysis" ? (
+            <>
+              <div className="row">
+                <h2>
+                  {end ||
+                    p.turn[0].toUpperCase() +
+                      p.turn.slice(1) +
+                      " to move" +
+                      (p.isCheck() ? " · Check" : "")}
+                </h2>
+                <button title="Settings" onClick={() => show("Settings")}>
+                  <Icon name="sliders" />
+                </button>
+              </div>
+              {thinking && <p>Analyzing position…</p>}
+              {analysis?.lines.map((l, i) => (
+                <button
+                  className="variation"
+                  key={i}
+                  title={"Depth " + l.depth}
+                  onClick={() => browse("Engine line", l.pv)}
+                >
+                  <b>{display(l, white)}</b>{" "}
+                  {sans(p, l.pv).slice(0, 10).join(" ")}
+                </button>
+              ))}
+              <div className="row">
+                <button
+                  className="outline"
+                  onClick={() =>
+                    navigator.clipboard.writeText(makeFen(p.toSetup()))
+                  }
+                >
+                  Copy FEN
+                </button>
+              </div>
+            </>
+          ) : !rows.length ? (
+            <div className="empty">
+              <Icon name="review" size={32} />
+              <h2>{length ? "Review this game" : "Record a line"}</h2>
+              {!length && <p>Play on the board, or import a game.</p>}
+              {!!length && !busy && (
+                <button className="primary wide" onClick={() => run()}>
+                  Run review
+                </button>
+              )}
+            </div>
+          ) : tab === "Overview" ? (
+            <>
+              {!!s.others?.length && !busy && s.report?.complete && (
+                <div className="versions" aria-label="Reviews of this game">
+                  {[s.report, ...s.others]
+                    .sort((a, b) => versionOf(a).localeCompare(versionOf(b)))
+                    .map((x) => (
+                      <button
+                        key={versionOf(x)}
+                        aria-pressed={x === s.report}
+                        onClick={() =>
+                          patch({
+                            report: x,
+                            others: [s.report!, ...s.others!].filter(
+                              (y) => y !== x,
+                            ),
+                          })
+                        }
+                      >
+                        {versionOf(x)}
+                      </button>
+                    ))}
+                </div>
+              )}
+              <Summary g={g} rows={rows} jump={jump} you={you} />
+              <Overview
+                g={g}
+                rows={rows}
+                complete={!!s.report?.complete}
+                theirs={s.source?.accuracy}
+                known={[true, false].map(
+                  (w) =>
+                    Number(tag(g, w ? "WhiteElo" : "BlackElo")) ||
+                    // A bot game states no rating for the student.
+                    (you === (w ? "white" : "black") ? usual : undefined),
+                )}
+                choose={(l) => {
+                  setFilter(l);
+                  const sameSide = rows.find(
+                    (x) => x.label === l && matchesSide(x),
+                  );
+                  if (!sameSide) change({ ...opt, side: "Both" });
+                  jump((sameSide || rows.find((x) => x.label === l)!).i + 1);
+                }}
+              />
+            </>
+          ) : r ? (
+            <Coach
+              {...{ r, p: pre, browse }}
+              story={story!}
+              lastBook={
+                r.label === "Book" && !!rows[ply] && rows[ply].label !== "Book"
+              }
+            />
+          ) : (
+            <p>
+              {onMain
+                ? "Select a reviewed move."
+                : "Explore this branch in Analysis."}
+            </p>
+          )}
+          {!line && !retry && (
+            <>
+              {!onMain && (
+                <div className="wrap">
+                  <button
+                    className="primary"
+                    onClick={() => jump(Math.min(ply, length))}
+                  >
+                    Return to main line
+                  </button>
+                  {selected.nodes.map((n, i) => (
+                    <button key={i} onClick={() => go(path.slice(0, i + 1))}>
+                      {n.data.san}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {selected.tree.children.length > 1 && (
+                <div className="wrap">{choices(selected.tree, path)}</div>
+              )}
+              {ply > 0 &&
+                trace(g, path.slice(0, -1)).tree.children.length > 1 && (
+                  <div className="wrap">
+                    {choices(
+                      trace(g, path.slice(0, -1)).tree,
+                      path.slice(0, -1),
+                    )}
+                  </div>
+                )}
+              {(ply
+                ? [
+                    ...(selected.nodes.at(-1)?.data.startingComments || []),
+                    ...(selected.nodes.at(-1)?.data.comments || []),
+                  ]
+                : g.comments || []
+              )
+                // Clock times and arrows are commands for a viewer, not notes.
+                .map((v) => v.replace(/\[%[^\]]*\]/g, "").trim())
+                .filter(Boolean)
+                .map((v, i) => (
+                  <p className="source" key={i}>
+                    Source · {v}
+                  </p>
+                ))}
+            </>
+          )}
+        </div>
+        {featured && (
+          <CoachActions
+            r={featured}
+            p={pre}
+            browse={browse}
+            retry={begin}
+            next={ply < rows.length ? () => jump(ply + 1) : undefined}
+          />
+        )}
+        {overview && !(again && !busy) && (
+          <div className="guideStart">
+            <button
+              className="primary wide"
+              onClick={() => {
+                setFilter("All moves");
+                const first =
+                  rows.find((x) => matchesSide(x) && isKey(x)) ||
+                  rows.find(matchesSide) ||
+                  rows[0];
+                jump(first.i + 1);
+              }}
+            >
+              Start guided review <Icon name="arrow" size={23} />
+            </button>
+          </div>
+        )}
+        {again && !busy && (
+          <div className="again">
+            {env.networkOK && (
+              <div>
+                <b>Engine</b>
+                {(["sf", "lc", "hybrid"] as const).map((k) => (
+                  <button
+                    key={k}
+                    aria-pressed={choice.mode === k}
+                    onClick={() => setPick({ ...pickCfg, mode: k })}
+                  >
+                    {engines[k]}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div>
+              <b>Effort</b>
+              {(Object.keys(presets) as Config["preset"][]).map((k) => (
+                <button
+                  key={k}
+                  aria-pressed={choice.preset === k}
+                  onClick={() => setPick({ ...pickCfg, preset: k })}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+            <button className="primary wide" onClick={() => run()}>
+              Start review
+            </button>
+          </div>
+        )}
+        <footer>
+          <span
+            title={
+              info
+                ? [info.device, info.backend, info.network].join(" · ")
+                : env.cpu
+            }
+          >
+            <i />
+            {info?.name || "Stockfish"}
+          </span>
+          {!busy &&
+            !!length &&
+            !retry &&
+            !line &&
+            (tab === "Analysis" || !!rows.length) && (
+              <button
+                aria-expanded={again}
+                onClick={() => (s.report?.complete ? setAgain(!again) : run())}
+              >
+                {s.report?.complete
+                  ? "Review again"
+                  : rows.length
+                    ? "Resume"
+                    : "Run review"}
+              </button>
+            )}
+        </footer>
+      </section>
+      <aside className="review-rail">
+        <section className="move-card">
+          <div className="tabs">
+            {(["Moves", "Info"] as const).map((item) => (
+              <button
+                key={item}
+                className={sidebar === item ? "current" : ""}
+                aria-pressed={sidebar === item}
+                onClick={() => setSidebar(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+          {sidebar === "Moves" ? (
+            <>
+              <div className="filters">
+                <select
+                  aria-label="Move classification"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  {["All moves", ...labels].map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Side"
+                  value={opt.side}
+                  onChange={(e) => change({ ...opt, side: e.target.value })}
+                >
+                  <option>Both</option>
+                  <option>White</option>
+                  <option>Black</option>
+                </select>
+              </div>
+              <div className={"moves " + (paired ? "paired" : "")}>
+                {visibleMoves}
+                {!visibleMoves.length && !!length && (
+                  <small>No moves match these filters.</small>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="game-info">
+              <dl>
+                {["White", "Black", "Event", "Date", "Result"].map((field) => (
+                  <div key={field}>
+                    <dt>{field}</dt>
+                    <dd>{tag(g, field) || "—"}</dd>
+                  </div>
+                ))}
+                <Phases rows={rows} />
+              </dl>
+              {main.root.fen === INITIAL_FEN && length > 2 && (
+                <button
+                  className="primary wide"
+                  onClick={() =>
+                    train({
+                      sans: main.nodes.map((n) => n.data.san),
+                      side: opt.side === "Black" ? "black" : "white",
+                    })
+                  }
+                >
+                  Train this opening
+                </button>
+              )}
+              <button
+                className="outline wide"
+                onClick={() => show("Game details")}
+              >
+                Details &amp; export
+              </button>
+            </div>
+          )}
+        </section>
+        <section className="moments-card">
+          <h3>Critical moments</h3>
+          <div className="moment-nav">
+            <button
+              title="Previous key moment"
+              disabled={!filtered.length}
+              onClick={() => keyMoment(-1)}
+            >
+              <Icon name="back" size={15} />
+            </button>
+            <strong>
+              {momentIndex < 0 ? "–" : momentIndex + 1} / {filtered.length}
+            </strong>
+            <button
+              title="Next key moment"
+              disabled={!filtered.length}
+              onClick={() => keyMoment(1)}
+            >
+              <Icon name="next" size={15} />
+            </button>
+          </div>
+
+          <div className="moment-track">
+            {filtered.map((row) => (
+              <button
+                key={row.i}
+                className={row.i === ply - 1 ? "on" : ""}
+                title={
+                  num(main.history[row.i]) +
+                  " " +
+                  main.nodes[row.i].data.san +
+                  " · " +
+                  row.label
+                }
+                onClick={() => jump(row.i + 1)}
+              >
+                <Badge name={row.label} />
+              </button>
+            ))}
+          </div>
+        </section>
+      </aside>
+      <section className="review-strip" aria-label="Game statistics">
+        <div
+          className="strip-accuracy"
+          title={
+            rows.length && !s.report?.complete
+              ? "Provisional accuracy"
+              : "Accuracy"
+          }
+        >
+          <small>Accuracy</small>
+          {reportAccuracy.map((score, i) => (
+            <strong key={i} title={i ? "Black accuracy" : "White accuracy"}>
+              <Piece k={i ? "p" : "P"} />
+              {score === "—" ? score : score + "%"}
+            </strong>
+          ))}
+        </div>
+        <div className="strip-eval">
+          <small>Evaluation</small>
+          <strong>{val || "—"}</strong>
+        </div>
+        {!line && !retry && reviewMode && opt.graph && (
+          <Graph
+            rows={rows}
+            cursor={onMain ? ply : 0}
+            total={length}
+            jump={jump}
+          />
+        )}
+      </section>
+    </main>
+  );
+}
+Promise.all([library(), window.desk.env()])
+  .then(([initial, env]) =>
+    createRoot(document.getElementById("root")!).render(
+      <App {...{ initial, env }} />,
+    ),
+  )
+  .catch((e) => (document.body.textContent = err(e)));

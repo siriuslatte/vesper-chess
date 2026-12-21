@@ -1,0 +1,46 @@
+{
+  "name": "vesper-chess",
+  "version": "1.6.2",
+  "main": "dist/boot.cjs",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "check": "tsc --noEmit",
+    "bench": "tsx scripts/bench.ts",
+    "portable": "npm run build && node scripts/package.mjs",
+    "ship": "node scripts/ship.mjs",
+    "installer": "npm run build && node scripts/package.mjs --bots --folder && node scripts/windows-installer.mjs",
+    "share": "npm run build && node scripts/package.mjs --share --folder && node scripts/windows-installer.mjs --share",
+    "smoke": "node scripts/smoke.mjs --packed"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPL-3.0-or-later",
+  "description": "Chess trainer for Windows: puzzles, endgames, openings, bots and game review",
+  "dependencies": {
+    "@badrap/result": "^0.3.1",
+    "chessops": "^0.15.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^45.8.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.3",
+    "rcedit": "^5.0.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  },
+  "type": "module"
+}

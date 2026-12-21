@@ -1,0 +1,381 @@
+// What the puzzle trainer remembers: a rating, each day's work, how every
+// theme is going, and the puzzles that went wrong, to try them again later.
+// The puzzles themselves come from the internet and are not kept.
+import type { Chess } from "chessops/chess";
+import type { Puzzle } from "./online";
+import { play, position } from "./game";
+import { grade, isDue, type Progress } from "./training";
+export type Theme = { id: string; name: string; about: string };
+export const groups: { title: string; list: Theme[] }[] = [
+  {
+    title: "Tactics",
+    list: [
+      {
+        id: "fork",
+        name: "Fork",
+        about: "One piece attacks two targets at once.",
+      },
+      {
+        id: "pin",
+        name: "Pin",
+        about: "A piece cannot move without exposing what stands behind it.",
+      },
+      {
+        id: "skewer",
+        name: "Skewer",
+        about: "The valuable piece is in front and has to step aside.",
+      },
+      {
+        id: "discoveredAttack",
+        name: "Discovered attack",
+        about: "One piece moves away and the one behind it attacks.",
+      },
+      {
+        id: "doubleCheck",
+        name: "Double check",
+        about: "Two pieces give check at once, so the king has to move.",
+      },
+      {
+        id: "hangingPiece",
+        name: "Hanging piece",
+        about: "Something is undefended. Take it.",
+      },
+      {
+        id: "trappedPiece",
+        name: "Trapped piece",
+        about: "A piece has no safe square left.",
+      },
+      {
+        id: "capturingDefender",
+        name: "Remove the defender",
+        about: "Take the piece that holds everything together.",
+      },
+      {
+        id: "deflection",
+        name: "Deflection",
+        about: "Drag a defender away from its job.",
+      },
+      {
+        id: "attraction",
+        name: "Attraction",
+        about: "Lure a piece onto the square where it gets hit.",
+      },
+      {
+        id: "sacrifice",
+        name: "Sacrifice",
+        about: "Give material now to get more later.",
+      },
+      {
+        id: "intermezzo",
+        name: "In-between move",
+        about: "Before the expected reply, a stronger move comes first.",
+      },
+      {
+        id: "xRayAttack",
+        name: "X-ray",
+        about: "A piece attacks or defends through another one.",
+      },
+      {
+        id: "interference",
+        name: "Interference",
+        about: "Put a piece between two that need each other.",
+      },
+      {
+        id: "clearance",
+        name: "Clearance",
+        about: "Clear a square or a line for another piece.",
+      },
+    ],
+  },
+  {
+    title: "Checkmates",
+    list: [
+      { id: "mateIn1", name: "Mate in 1", about: "One move ends the game." },
+      {
+        id: "mateIn2",
+        name: "Mate in 2",
+        about: "A forcing move, one reply, and mate.",
+      },
+      {
+        id: "mateIn3",
+        name: "Mate in 3",
+        about: "See the whole mating net before the first move.",
+      },
+      {
+        id: "mateIn4",
+        name: "Mate in 4",
+        about: "A long forced line. Calculate it to the end.",
+      },
+      {
+        id: "backRankMate",
+        name: "Back-rank mate",
+        about: "The king is stuck behind its own pawns.",
+      },
+      {
+        id: "smotheredMate",
+        name: "Smothered mate",
+        about: "A knight mates a king boxed in by its own pieces.",
+      },
+      {
+        id: "kingsideAttack",
+        name: "Kingside attack",
+        about: "Break through to a king that castled short.",
+      },
+      {
+        id: "exposedKing",
+        name: "Exposed king",
+        about: "Few defenders around the king. Go after it.",
+      },
+    ],
+  },
+  {
+    title: "Calculation",
+    list: [
+      {
+        id: "quietMove",
+        name: "Quiet move",
+        about: "No check, no capture, and still no good answer.",
+      },
+      {
+        id: "defensiveMove",
+        name: "Defense",
+        about: "Find the one move that holds the position.",
+      },
+      {
+        id: "zugzwang",
+        name: "Zugzwang",
+        about: "Every move the opponent has makes things worse.",
+      },
+      {
+        id: "long",
+        name: "Three moves deep",
+        about: "The point only shows on the third move.",
+      },
+      {
+        id: "veryLong",
+        name: "Four moves and more",
+        about: "Long lines, the kind that decide master games.",
+      },
+    ],
+  },
+  {
+    title: "Endgames",
+    list: [
+      {
+        id: "endgame",
+        name: "Any endgame",
+        about: "Few pieces, where every tempo counts.",
+      },
+      {
+        id: "pawnEndgame",
+        name: "Pawn endgames",
+        about: "Kings and pawns only. Count carefully.",
+      },
+      {
+        id: "rookEndgame",
+        name: "Rook endgames",
+        about: "The most common endgame of all.",
+      },
+      {
+        id: "queenEndgame",
+        name: "Queen endgames",
+        about: "Checks everywhere, and passed pawns that run.",
+      },
+      {
+        id: "bishopEndgame",
+        name: "Bishop endgames",
+        about: "Good and bad bishops, and the right squares.",
+      },
+      {
+        id: "knightEndgame",
+        name: "Knight endgames",
+        about: "Short-legged pieces against far-away pawns.",
+      },
+      {
+        id: "advancedPawn",
+        name: "Passed pawn",
+        about: "A pawn close to promotion decides the game.",
+      },
+    ],
+  },
+  {
+    title: "Game phase",
+    list: [
+      {
+        id: "opening",
+        name: "Opening traps",
+        about: "Tactics in the first moves of the game.",
+      },
+      {
+        id: "middlegame",
+        name: "Middlegame",
+        about: "Most pieces still on the board.",
+      },
+    ],
+  },
+];
+export const themes = groups.flatMap((g) => g.list);
+export const themeOf = (id: string) => themes.find((t) => t.id === id);
+/** A puzzle that went wrong, kept until it has been solved a few times. */
+export type Again = Puzzle & { progress: Progress };
+export type Kept = {
+  rating: number;
+  played: number;
+  /** Day → rating at the end of it, puzzles solved, puzzles failed. */
+  days: Record<string, [number, number, number]>;
+  /** Theme → solved, failed. */
+  themes: Record<string, [number, number]>;
+  seen: string[];
+  again: Record<string, Again>;
+};
+export const fresh = (): Kept => ({
+  rating: 1200,
+  played: 0,
+  days: {},
+  themes: {},
+  seen: [],
+  again: {},
+});
+/** Whatever was saved, as far as it can still be trusted. */
+export function read(text: string | null): Kept {
+  const k = fresh();
+  try {
+    const s = JSON.parse(text || "{}");
+    if (Number.isFinite(s.rating))
+      k.rating = Math.max(400, Math.min(3400, Math.round(s.rating)));
+    if (Number.isInteger(s.played) && s.played > 0) k.played = s.played;
+    for (const [day, v] of Object.entries(s.days || {}))
+      if (
+        /^\d{4}-\d\d-\d\d$/.test(day) &&
+        Array.isArray(v) &&
+        v.length === 3 &&
+        v.every(Number.isFinite)
+      )
+        k.days[day] = v as [number, number, number];
+    for (const [id, v] of Object.entries(s.themes || {}))
+      if (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite))
+        k.themes[id] = v as [number, number];
+    if (Array.isArray(s.seen))
+      k.seen = s.seen.filter((x: unknown) => typeof x === "string");
+    for (const a of Object.values(s.again || {}) as Again[])
+      if (a && typeof a.id === "string" && a.progress && unfold(a))
+        k.again[a.id] = a;
+  } catch {}
+  return k;
+}
+const two = (n: number) => String(n).padStart(2, "0");
+/** The calendar day where the student is. */
+export function dayOf(now = Date.now()) {
+  const d = new Date(now);
+  return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+}
+/** How likely a player of one rating solves a puzzle of another. */
+export const chance = (me: number, puzzle: number) =>
+  1 / (1 + 10 ** ((puzzle - me) / 400));
+/** The first puzzles move the rating quickly to where it belongs. */
+const weight = (played: number) => (played < 12 ? 60 : played < 40 ? 36 : 22);
+// How much a rating with a given deviation can be relied on, as in Glicko.
+const firm = (rd: number) =>
+  1 / Math.sqrt(1 + (3 * (Math.LN10 / 400) ** 2 * rd * rd) / Math.PI ** 2);
+/**
+ * A puzzle that few have played has a rating nobody is sure of yet. It moves
+ * the student's rating less than one that thousands have tried.
+ */
+export const trust = (rd?: number) =>
+  rd === undefined ? 1 : Math.min(1, firm(rd) / firm(80));
+export const change = (k: Kept, puzzle: number, solved: boolean, rd?: number) =>
+  Math.round(
+    weight(k.played) * trust(rd) * (+solved - chance(k.rating, puzzle)),
+  );
+const DAY = 86400000;
+/** Everything after one puzzle at the student's level. */
+export function record(
+  k: Kept,
+  p: Puzzle,
+  solved: boolean,
+  now = Date.now(),
+): Kept {
+  const rating = Math.max(
+      400,
+      Math.min(3400, k.rating + change(k, p.rating, solved, p.rd)),
+    ),
+    day = dayOf(now),
+    [, won = 0, lost = 0] = k.days[day] || [];
+  const days = { ...k.days, [day]: [rating, won + +solved, lost + +!solved] };
+  for (const old of Object.keys(days).sort().slice(0, -400)) delete days[old];
+  const marks = { ...k.themes };
+  for (const t of p.themes)
+    if (themeOf(t)) {
+      const [a = 0, b = 0] = marks[t] || [];
+      marks[t] = [a + +solved, b + +!solved];
+    }
+  const again = { ...k.again };
+  if (!solved)
+    again[p.id] = {
+      ...p,
+      progress: { box: 1, due: now + DAY, runs: 0, clean: 0 },
+    };
+  // The oldest go first when the list of repeats grows too long.
+  for (const a of Object.values(again)
+    .sort((x, y) => y.progress.due - x.progress.due)
+    .slice(150))
+    delete again[a.id];
+  return {
+    rating,
+    played: k.played + 1,
+    days: days as Kept["days"],
+    themes: marks,
+    seen: [...k.seen.filter((id) => id !== p.id), p.id].slice(-20000),
+    again,
+  };
+}
+/** After a second try at a failed puzzle. Three clean ones and it is learned. */
+export function repeated(
+  k: Kept,
+  id: string,
+  clean: boolean,
+  now = Date.now(),
+): Kept {
+  const a = k.again[id];
+  if (!a) return k;
+  const progress = grade(a.progress, clean ? 0 : 3, now),
+    again = { ...k.again };
+  if (clean && progress.box >= 4) delete again[id];
+  else again[id] = { ...a, progress };
+  return { ...k, again };
+}
+/** Failed puzzles whose time has come, the longest waiting first. */
+export const waiting = (k: Kept, now = Date.now()) =>
+  Object.values(k.again)
+    .filter((a) => isDue(a.progress, now))
+    .sort((a, b) => a.progress.due - b.progress.due);
+/** The positions of a puzzle. The student moves in every second one. */
+export function unfold(p: Pick<Puzzle, "fen" | "moves">) {
+  try {
+    const q = position(p.fen),
+      history: Chess[] = [q.clone()],
+      sans: string[] = [];
+    for (const m of p.moves) {
+      sans.push(play(q, m));
+      history.push(q.clone());
+    }
+    if (p.moves.length < 2) return;
+    return { history, sans, white: history[1].turn === "white" };
+  } catch {}
+}
+/** The move of the solution, or another checkmate. */
+export function right(before: Chess, expected: string, move: string) {
+  if (move === expected) return true;
+  try {
+    const q = before.clone();
+    play(q, move);
+    return q.isCheckmate();
+  } catch {
+    return false;
+  }
+}
+/** Share of solved puzzles of a theme, once there are enough to say. */
+export function score(k: Kept, theme: string) {
+  const [won = 0, lost = 0] = k.themes[theme] || [];
+  return won + lost >= 4 ? won / (won + lost) : undefined;
+}

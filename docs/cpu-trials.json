@@ -1,0 +1,122 @@
+[
+  {
+    "threads": 2,
+    "total": 2852,
+    "first": 1175,
+    "labels": 67,
+    "matches": 59,
+    "uncertain": 1
+  },
+  {
+    "threads": 3,
+    "total": 1877,
+    "first": 768,
+    "labels": 67,
+    "matches": 53,
+    "uncertain": 0
+  },
+  {
+    "threads": 4,
+    "total": 1396,
+    "first": 641,
+    "labels": 67,
+    "matches": 58,
+    "uncertain": 1
+  },
+  {
+    "threads": 5,
+    "total": 1194,
+    "first": 613,
+    "labels": 67,
+    "matches": 55,
+    "uncertain": 2
+  },
+  {
+    "threads": 6,
+    "total": 1117,
+    "first": 576,
+    "labels": 65,
+    "matches": 52,
+    "uncertain": 1
+  },
+  {
+    "threads": 2,
+    "total": 2779,
+    "first": 1006,
+    "labels": 71,
+    "matches": 60,
+    "uncertain": 0
+  },
+  {
+    "threads": 3,
+    "total": 2045,
+    "first": 844,
+    "labels": 68,
+    "matches": 55,
+    "uncertain": 1
+  },
+  {
+    "threads": 4,
+    "total": 1438,
+    "first": 647,
+    "labels": 71,
+    "matches": 59,
+    "uncertain": 2
+  },
+  {
+    "threads": 5,
+    "total": 1172,
+    "first": 604,
+    "labels": 68,
+    "matches": 53,
+    "uncertain": 2
+  },
+  {
+    "threads": 6,
+    "total": 1232,
+    "first": 593,
+    "labels": 65,
+    "matches": 56,
+    "uncertain": 1
+  },
+  {
+    "threads": 2,
+    "total": 2677,
+    "first": 996,
+    "labels": 67,
+    "matches": 58,
+    "uncertain": 0
+  },
+  {
+    "threads": 3,
+    "total": 1880,
+    "first": 778,
+    "labels": 71,
+    "matches": 59,
+    "uncertain": 0
+  },
+  {
+    "threads": 4,
+    "total": 1618,
+    "first": 636,
+    "labels": 68,
+    "matches": 56,
+    "uncertain": 0
+  },
+  {
+    "threads": 5,
+    "total": 1177,
+    "first": 586,
+    "labels": 66,
+    "matches": 56,
+    "uncertain": 1
+  },
+  {
+    "threads": 6,
+    "total": 1371,
+    "first": 615,
+    "labels": 68,
+    "matches": 53,
+    "uncertain": 0
+  }
+]

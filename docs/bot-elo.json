@@ -1,0 +1,4704 @@
+{
+ "table": [
+  {
+   "id": "otter",
+   "name": "Pip",
+   "target": 450,
+   "measured": 1059,
+   "low": 860,
+   "high": 1240,
+   "games": 48
+  },
+  {
+   "id": "rabbit",
+   "name": "Clover",
+   "target": 650,
+   "measured": 1119,
+   "low": 902,
+   "high": 1331,
+   "games": 48
+  },
+  {
+   "id": "raccoon",
+   "name": "Ziggy",
+   "target": 850,
+   "measured": 1195,
+   "low": 979,
+   "high": 1323,
+   "games": 72
+  },
+  {
+   "id": "cat",
+   "name": "Saffron",
+   "target": 1177.5,
+   "measured": 1195,
+   "low": 1071,
+   "high": 1273,
+   "games": 96
+  },
+  {
+   "id": "bear",
+   "name": "Bram",
+   "target": 1465.7,
+   "measured": 1494,
+   "low": 1420,
+   "high": 1570,
+   "games": 120
+  },
+  {
+   "id": "fox",
+   "name": "Ember",
+   "target": 1700,
+   "measured": 1662,
+   "low": 1566,
+   "high": 1735,
+   "games": 168
+  },
+  {
+   "id": "panda",
+   "name": "Miso",
+   "target": 1900,
+   "measured": 1909,
+   "low": 1859,
+   "high": 2002,
+   "games": 144
+  },
+  {
+   "id": "lynx",
+   "name": "Vega",
+   "target": 2100,
+   "measured": 2180,
+   "low": 2112,
+   "high": 2282,
+   "games": 168
+  },
+  {
+   "id": "koala",
+   "name": "Indigo",
+   "target": 2350,
+   "measured": 2416,
+   "low": 2328,
+   "high": 2507,
+   "games": 96
+  },
+  {
+   "id": "wolf",
+   "name": "Onyx",
+   "target": 2700,
+   "measured": 2625,
+   "low": 2559,
+   "high": 2693,
+   "games": 72
+  }
+ ],
+ "results": [
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 44
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 86
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 1,
+   "plies": 121
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 236
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 207
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 0,
+   "plies": 100
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 80
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 1,
+   "plies": 61
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 0,
+   "plies": 124
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 1,
+   "plies": 131
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 0,
+   "plies": 218
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 1,
+   "plies": 41
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 0.5,
+   "plies": 178
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 167
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 1,
+   "plies": 85
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 52
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 78
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 147
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 0,
+   "plies": 138
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 42
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 101
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 1,
+   "plies": 111
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 1,
+   "plies": 213
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 120
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 39
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 0.5,
+   "plies": 240
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 0.5,
+   "plies": 186
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 1,
+   "plies": 159
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 0,
+   "plies": 98
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 129
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 30
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 177
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 1,
+   "plies": 43
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 115
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 196
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 0.5,
+   "plies": 95
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 89
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 127
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 0,
+   "plies": 48
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 151
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 1,
+   "plies": 41
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 59
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 59
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0.5,
+   "plies": 240
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 226
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 0,
+   "plies": 198
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 1,
+   "plies": 101
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 181
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 23
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 45
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 144
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 194
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 199
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 0,
+   "plies": 46
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 152
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 32
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 1,
+   "plies": 61
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 0,
+   "plies": 52
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 82
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 71
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 113
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0.5,
+   "plies": 240
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 162
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 113
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 1,
+   "plies": 99
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 0,
+   "plies": 78
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 0,
+   "plies": 184
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 92
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 1,
+   "plies": 35
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 0.5,
+   "plies": 161
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 128
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 59
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 162
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 0.5,
+   "plies": 240
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 1,
+   "plies": 95
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 132
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 0,
+   "plies": 124
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 97
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 30
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 119
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 1,
+   "plies": 37
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 0,
+   "plies": 92
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 83
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 148
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 158
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 46
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 1,
+   "plies": 97
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 65
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 64
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 0,
+   "plies": 98
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 1,
+   "plies": 79
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 0,
+   "plies": 176
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0.5,
+   "plies": 209
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 0,
+   "plies": 40
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 1,
+   "plies": 43
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 1,
+   "plies": 109
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 89
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 1,
+   "plies": 29
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 172
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 203
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 1,
+   "plies": 41
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 24
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 151
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 110
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 196
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 83
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 43
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 44
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 185
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 83
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 94
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 124
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 106
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 233
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 182
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 90
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 208
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 149
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 0,
+   "plies": 86
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 0,
+   "plies": 118
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 97
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 174
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 88
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 135
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 0,
+   "plies": 88
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 80
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 147
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 207
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 0.5,
+   "plies": 149
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 0,
+   "plies": 198
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 0,
+   "plies": 80
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 38
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 99
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 139
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 34
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 1,
+   "plies": 103
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 159
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 99
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 211
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 0,
+   "plies": 162
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 0,
+   "plies": 48
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 1,
+   "plies": 83
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 0.5,
+   "plies": 208
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 142
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 133
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 109
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 102
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 140
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 0,
+   "plies": 154
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 21
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 37
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 64
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 85
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 27
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 161
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 129
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 38
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 0,
+   "plies": 174
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 95
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 31
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 42
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 1,
+   "plies": 165
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 172
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 94
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 0,
+   "plies": 172
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 213
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 103
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 86
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 109
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 41
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0.5,
+   "plies": 96
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 1,
+   "plies": 39
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 213
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 107
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 215
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 204
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 1,
+   "plies": 133
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 111
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 1,
+   "plies": 53
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 52
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 67
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 169
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 167
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 13
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 0,
+   "plies": 48
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0.5,
+   "plies": 209
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 1,
+   "plies": 145
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 53
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 1,
+   "plies": 83
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 188
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 105
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 0,
+   "plies": 116
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 1,
+   "plies": 29
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 150
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 123
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0.5,
+   "plies": 235
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 0,
+   "plies": 144
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 89
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 56
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 20
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 1,
+   "plies": 141
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 67
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 1,
+   "plies": 109
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 1,
+   "plies": 31
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 177
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 88
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 1,
+   "plies": 97
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 0.5,
+   "plies": 144
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 174
+  },
+  {
+   "white": "panda",
+   "black": "fox",
+   "score": 1,
+   "plies": 71
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 0.5,
+   "plies": 133
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 0.5,
+   "plies": 110
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 80
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 1,
+   "plies": 25
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 113
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 82
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 86
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0.5,
+   "plies": 121
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 91
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 1,
+   "plies": 63
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 183
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 0,
+   "plies": 234
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 41
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 0,
+   "plies": 170
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 45
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 0.5,
+   "plies": 230
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 1,
+   "plies": 101
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 0,
+   "plies": 46
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 0,
+   "plies": 224
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 97
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 1,
+   "plies": 9
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 199
+  },
+  {
+   "white": "sf1320",
+   "black": "fox",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 121
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 109
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 0,
+   "plies": 238
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 61
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 195
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 0,
+   "plies": 78
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 158
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0.5,
+   "plies": 136
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 0,
+   "plies": 112
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 126
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 1,
+   "plies": 83
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 1,
+   "plies": 23
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 45
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 1,
+   "plies": 71
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 0,
+   "plies": 48
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 143
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 118
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 71
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 207
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 96
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 186
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 157
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 82
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 56
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 59
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 0.5,
+   "plies": 240
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 167
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "sf1700",
+   "black": "bear",
+   "score": 1,
+   "plies": 53
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 147
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 168
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 0,
+   "plies": 196
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 0.5,
+   "plies": 212
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 135
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 104
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 1,
+   "plies": 169
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 0,
+   "plies": 160
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 1,
+   "plies": 67
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 0.5,
+   "plies": 170
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 61
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 132
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 142
+  },
+  {
+   "white": "fox",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 106
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 0,
+   "plies": 108
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 123
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 0,
+   "plies": 90
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 0,
+   "plies": 80
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 227
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 69
+  },
+  {
+   "white": "fox",
+   "black": "panda",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 23
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 1,
+   "plies": 227
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 1,
+   "plies": 41
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 1,
+   "plies": 107
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 184
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 102
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 118
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 122
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 0,
+   "plies": 98
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 119
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 115
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0.5,
+   "plies": 166
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 1,
+   "plies": 53
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 153
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 0,
+   "plies": 120
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 101
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 1,
+   "plies": 63
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 0,
+   "plies": 160
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 151
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 1,
+   "plies": 67
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 89
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 109
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 138
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 0.5,
+   "plies": 70
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 143
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 83
+  },
+  {
+   "white": "fox",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 103
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 125
+  },
+  {
+   "white": "sf1700",
+   "black": "fox",
+   "score": 1,
+   "plies": 201
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 1,
+   "plies": 153
+  },
+  {
+   "white": "sf1500",
+   "black": "fox",
+   "score": 0,
+   "plies": 102
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 0.5,
+   "plies": 143
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 97
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 1,
+   "plies": 141
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 56
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 53
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 103
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 1,
+   "plies": 157
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 158
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 1,
+   "plies": 81
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 53
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 1,
+   "plies": 133
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 89
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 18
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 0,
+   "plies": 78
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 129
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 1,
+   "plies": 193
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 0.5,
+   "plies": 160
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 66
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 1,
+   "plies": 65
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 94
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 38
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 0,
+   "plies": 92
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 91
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 150
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 195
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 105
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 101
+  },
+  {
+   "white": "bear",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 224
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 33
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 86
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 94
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 161
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "bear",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 65
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 115
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 162
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 0,
+   "plies": 42
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 199
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 32
+  },
+  {
+   "white": "fox",
+   "black": "lynx",
+   "score": 0,
+   "plies": 52
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "sf1500",
+   "black": "bear",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 148
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 169
+  },
+  {
+   "white": "fox",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 40
+  },
+  {
+   "white": "bear",
+   "black": "sf1700",
+   "score": 0,
+   "plies": 46
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 118
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 147
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 1,
+   "plies": 81
+  },
+  {
+   "white": "sf1320",
+   "black": "bear",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 1,
+   "plies": 79
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 144
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 0,
+   "plies": 182
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 0,
+   "plies": 56
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 0,
+   "plies": 108
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 64
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 168
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 1,
+   "plies": 115
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 0,
+   "plies": 92
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 1,
+   "plies": 39
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 103
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 1,
+   "plies": 45
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 64
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 117
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 0,
+   "plies": 30
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 0,
+   "plies": 146
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 209
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 1,
+   "plies": 19
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 37
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 113
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 223
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 74
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 1,
+   "plies": 81
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 64
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 103
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 59
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 99
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 0,
+   "plies": 108
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 0,
+   "plies": 36
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 99
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 0,
+   "plies": 174
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 66
+  },
+  {
+   "white": "raccoon",
+   "black": "cat",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 23
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 71
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 41
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 109
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 72
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 145
+  },
+  {
+   "white": "wolf",
+   "black": "sf2800",
+   "score": 0,
+   "plies": 128
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 85
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 82
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 89
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 68
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 1,
+   "plies": 69
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 0,
+   "plies": 180
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 1,
+   "plies": 125
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 141
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 212
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 1,
+   "plies": 79
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 0,
+   "plies": 82
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 0.5,
+   "plies": 185
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 56
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 43
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 45
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 39
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 107
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 1,
+   "plies": 123
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 100
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 0,
+   "plies": 134
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 59
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 1,
+   "plies": 45
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 0,
+   "plies": 98
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 0,
+   "plies": 120
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 68
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 0.5,
+   "plies": 224
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 1,
+   "plies": 31
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 0.5,
+   "plies": 156
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 1,
+   "plies": 61
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 1,
+   "plies": 131
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 135
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "lynx",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 121
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 47
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 113
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 53
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 66
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 0,
+   "plies": 92
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 1,
+   "plies": 25
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 0,
+   "plies": 40
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 55
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 0,
+   "plies": 68
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 0,
+   "plies": 118
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 0,
+   "plies": 154
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 61
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 48
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 81
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 85
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 79
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 105
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 177
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 0,
+   "plies": 96
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 66
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 92
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 1,
+   "plies": 89
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 65
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 54
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 125
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 0,
+   "plies": 48
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 52
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 0.5,
+   "plies": 196
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 1,
+   "plies": 129
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 0,
+   "plies": 84
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 0,
+   "plies": 98
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 105
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 102
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 89
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 0,
+   "plies": 202
+  },
+  {
+   "white": "fox",
+   "black": "bear",
+   "score": 0,
+   "plies": 236
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 0,
+   "plies": 164
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 0,
+   "plies": 120
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 1,
+   "plies": 63
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 93
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 64
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 0,
+   "plies": 112
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 1,
+   "plies": 77
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 22
+  },
+  {
+   "white": "koala",
+   "black": "wolf",
+   "score": 0,
+   "plies": 86
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 59
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 1,
+   "plies": 171
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 66
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 0,
+   "plies": 28
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 44
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 103
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 82
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 57
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 38
+  },
+  {
+   "white": "sf1700",
+   "black": "panda",
+   "score": 1,
+   "plies": 33
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 81
+  },
+  {
+   "white": "sf2150",
+   "black": "koala",
+   "score": 1,
+   "plies": 43
+  },
+  {
+   "white": "lynx",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 60
+  },
+  {
+   "white": "sf1500",
+   "black": "cat",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "cat",
+   "black": "sf1500",
+   "score": 0,
+   "plies": 44
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 0,
+   "plies": 116
+  },
+  {
+   "white": "sf2500",
+   "black": "lynx",
+   "score": 1,
+   "plies": 123
+  },
+  {
+   "white": "sf1500",
+   "black": "panda",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "bear",
+   "black": "fox",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "sf2500",
+   "black": "koala",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 1,
+   "plies": 105
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 0,
+   "plies": 156
+  },
+  {
+   "white": "raccoon",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 92
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 69
+  },
+  {
+   "white": "sf2500",
+   "black": "wolf",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "panda",
+   "black": "sf1500",
+   "score": 1,
+   "plies": 85
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 1,
+   "plies": 37
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 52
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 0.5,
+   "plies": 156
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 96
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 39
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 0.5,
+   "plies": 240
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 109
+  },
+  {
+   "white": "sf1900",
+   "black": "panda",
+   "score": 1,
+   "plies": 79
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 68
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 51
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 28
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 120
+  },
+  {
+   "white": "raccoon",
+   "black": "otter",
+   "score": 0,
+   "plies": 46
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 157
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 36
+  },
+  {
+   "white": "wolf",
+   "black": "koala",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 84
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 50
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 115
+  },
+  {
+   "white": "panda",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 125
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 126
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 168
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 36
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 29
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 84
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 1,
+   "plies": 125
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 86
+  },
+  {
+   "white": "sf2150",
+   "black": "panda",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "koala",
+   "black": "sf2150",
+   "score": 1,
+   "plies": 193
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 0,
+   "plies": 42
+  },
+  {
+   "white": "lynx",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 137
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 0,
+   "plies": 98
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 83
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 1,
+   "plies": 147
+  },
+  {
+   "white": "cat",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 75
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 80
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 0,
+   "plies": 194
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 0.5,
+   "plies": 240
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 0,
+   "plies": 88
+  },
+  {
+   "white": "wolf",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 123
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 0,
+   "plies": 174
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 1,
+   "plies": 107
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 1,
+   "plies": 71
+  },
+  {
+   "white": "lynx",
+   "black": "sf2500",
+   "score": 0,
+   "plies": 114
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 0,
+   "plies": 58
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 1,
+   "plies": 87
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 0,
+   "plies": 48
+  },
+  {
+   "white": "bear",
+   "black": "cat",
+   "score": 1,
+   "plies": 53
+  },
+  {
+   "white": "lynx",
+   "black": "koala",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 76
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 56
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 0,
+   "plies": 40
+  },
+  {
+   "white": "koala",
+   "black": "lynx",
+   "score": 0,
+   "plies": 118
+  },
+  {
+   "white": "rabbit",
+   "black": "raccoon",
+   "score": 1,
+   "plies": 95
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 190
+  },
+  {
+   "white": "sf2150",
+   "black": "lynx",
+   "score": 0,
+   "plies": 62
+  },
+  {
+   "white": "fox",
+   "black": "sf1900",
+   "score": 0,
+   "plies": 64
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 0,
+   "plies": 110
+  },
+  {
+   "white": "sf1700",
+   "black": "lynx",
+   "score": 0,
+   "plies": 78
+  },
+  {
+   "white": "otter",
+   "black": "raccoon",
+   "score": 0,
+   "plies": 18
+  },
+  {
+   "white": "panda",
+   "black": "lynx",
+   "score": 0,
+   "plies": 46
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 0,
+   "plies": 70
+  },
+  {
+   "white": "koala",
+   "black": "sf2500",
+   "score": 1,
+   "plies": 115
+  },
+  {
+   "white": "sf1900",
+   "black": "fox",
+   "score": 1,
+   "plies": 73
+  },
+  {
+   "white": "cat",
+   "black": "sf1320",
+   "score": 1,
+   "plies": 240
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 33
+  },
+  {
+   "white": "rabbit",
+   "black": "otter",
+   "score": 1,
+   "plies": 49
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 1,
+   "plies": 111
+  },
+  {
+   "white": "sf1320",
+   "black": "cat",
+   "score": 0,
+   "plies": 148
+  },
+  {
+   "white": "otter",
+   "black": "rabbit",
+   "score": 0,
+   "plies": 44
+  },
+  {
+   "white": "cat",
+   "black": "bear",
+   "score": 0,
+   "plies": 74
+  },
+  {
+   "white": "lynx",
+   "black": "fox",
+   "score": 1,
+   "plies": 67
+  },
+  {
+   "white": "sf2800",
+   "black": "wolf",
+   "score": 0,
+   "plies": 240
+  },
+  {
+   "white": "panda",
+   "black": "sf1700",
+   "score": 1,
+   "plies": 85
+  },
+  {
+   "white": "sf1900",
+   "black": "lynx",
+   "score": 0,
+   "plies": 218
+  },
+  {
+   "white": "lynx",
+   "black": "panda",
+   "score": 1,
+   "plies": 177
+  },
+  {
+   "white": "panda",
+   "black": "sf2150",
+   "score": 0,
+   "plies": 194
+  }
+ ]
+}

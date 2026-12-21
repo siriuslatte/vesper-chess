@@ -1,0 +1,9 @@
+node_modules/
+dist/
+downloads/
+engines/
+release/
+.tmp/
+*.log
+# A private note between assistants, with paths of one computer.
+HANDOFF-CLAUDE.md
