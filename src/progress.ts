@@ -119,7 +119,18 @@ export function played(items: Study[], me: string): Played[] {
       white,
       accuracy: accuracy(rows, mine),
       rating:
-        Number(rated(rows, mine, statedRating(s, side) ?? usual)) || undefined,
+        Number(
+          rated(
+            rows,
+            mine,
+            statedRating(s, side) ??
+              usual ??
+              // People are paired with their equals. A bot is no such pairing.
+              (s.match
+                ? undefined
+                : statedRating(s, white ? "black" : "white")),
+          ),
+        ) || undefined,
       score:
         result === "1/2-1/2"
           ? 0.5

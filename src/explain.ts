@@ -630,7 +630,17 @@ export function explain(
       );
   } else if (r.label === "Great") {
     if (offered || does.length) out.push(idea);
-    out.push("It’s the only move that " + keeps(r.a, me));
+    out.push(
+      // The only good move, or the one that makes a mistake cost the most
+      // while others were good too.
+      r.b - r.gap < 0.625
+        ? "It’s the only move that " + keeps(r.a, me)
+        : you === undefined
+          ? foe.low + " had just slipped, and this makes the most of it"
+          : side === you
+            ? "They’d just slipped, and this makes them pay"
+            : "You’d just slipped, and this makes you pay",
+    );
   } else if (mate && mate > 0) {
     out.push("This forces mate in " + mate);
   } else if (

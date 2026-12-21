@@ -1631,7 +1631,14 @@ function StudyView({
                   (w) =>
                     Number(tag(g, w ? "WhiteElo" : "BlackElo")) ||
                     // A bot game states no rating for the student.
-                    (you === (w ? "white" : "black") ? usual : undefined),
+                    (you === (w ? "white" : "black") ? usual : undefined) ||
+                    // People are paired with their equals, so the rating of
+                    // one player says where the other stands. A bot is no
+                    // such pairing.
+                    (s.match
+                      ? undefined
+                      : Number(tag(g, w ? "BlackElo" : "WhiteElo")) ||
+                        undefined),
                 )}
                 choose={(l) => {
                   setFilter(l);

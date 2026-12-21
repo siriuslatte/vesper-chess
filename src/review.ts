@@ -45,7 +45,7 @@ export const notable = [
   "Miss",
   "Blunder",
 ];
-export const model = "vesper-4";
+export const model = "vesper-5";
 export const colors = [
   "#26b2a4",
   "#5a8fcf",
@@ -100,6 +100,8 @@ export type Row = {
   refined: boolean;
   /** A plain recapture. Necessary, but not a find. */
   routine?: boolean;
+  /** A move anyone finds, see obvious(). */
+  easy?: boolean;
   phase: string;
   skill?: string;
   tags: string[];
@@ -107,8 +109,16 @@ export type Row = {
   threat?: Line;
   acceptance?: string[];
   verification?: Row;
+  /**
+   * The scores of the quick first look, kept when a deeper look replaces them.
+   * Two looks at a position steady the accuracy and the game rating.
+   */
+  first?: { best: Score; actual: Score };
   info: Info;
 };
+type Score = { cp?: number; mate?: number };
+const score = (l: Line): Score =>
+  l.mate !== undefined ? { mate: l.mate } : { cp: l.cp };
 export type Report = {
   rows: Row[];
   complete: boolean;
@@ -193,6 +203,23 @@ function acceptance(before: Chess, m: string) {
         value(p, parseSquare(a.slice(0, 2))!) -
         value(p, parseSquare(b.slice(0, 2))!),
     )[0];
+}
+/**
+ * A move anyone finds: it takes a piece that is worth more than the taker or
+ * that nobody can take back, it promotes to a queen, or it is one of very few
+ * ways out of a check. Being the only good move does not make such a move a
+ * find.
+ */
+export function obvious(before: Chess, m: string) {
+  if (m[4] === "q") return true;
+  if (before.isCheck() && legal(before).length <= 3) return true;
+  const to = dest(m),
+    taken = value(before, to);
+  if (!taken) return false;
+  if (taken > value(before, parseSquare(m.slice(0, 2))!)) return true;
+  const after = before.clone();
+  play(after, m);
+  return !legal(after).some((reply) => dest(reply) === to);
 }
 export function facts(before: Chess, pv: string[]) {
   const p = before.clone(),
@@ -342,20 +369,41 @@ export function classify(
   if (book && r.loss <= 0.1 && !r.best.mate) return "Book";
   if (r.forced) return "Best";
   if (!r.uncertain && r.refined) {
-    if (r.actual.pv[0] === r.best.pv[0] && r.second) {
-      if (sac && r.a >= 0.475 && r.gap >= 0.02 * scale && r.b - r.gap < 0.88)
-        return "Brilliant";
-      // Great means finding the one move that changes the outcome. With another
-      // good move available, or an obvious one to make, it is simply Best.
-      if (
-        !r.routine &&
-        r.actual.mate !== 1 &&
-        r.gap >= 0.11 * scale &&
-        r.a >= 0.45 &&
-        r.b - r.gap < 0.625
-      )
-        return "Great";
-    }
+    const top = r.actual.pv[0] === r.best.pv[0],
+      // What the player had without this move: the best of the other moves.
+      other = top ? r.b - r.gap : r.b;
+    // Brilliant is a sound sacrifice that is the best move or nearly so, from
+    // a position that was not won anyway, into one that is not bad. In the
+    // opening and middlegame it may be one of several good moves. In the
+    // endgame it has to be the only one.
+    if (
+      sac &&
+      r.second &&
+      r.loss <= 0.02 &&
+      r.a >= 0.475 &&
+      other < 0.88 &&
+      (r.phase !== "Endgame" || (top && r.gap >= 0.11 * scale))
+    )
+      return "Brilliant";
+    // Great means finding the one move that changes the outcome: the only
+    // good move, or the move that makes the opponent pay for a mistake and
+    // turns a game that was not won into a won one. A move anyone finds is
+    // simply Best.
+    if (
+      top &&
+      r.second &&
+      !r.routine &&
+      !r.easy &&
+      r.actual.mate !== 1 &&
+      r.gap >= 0.11 * scale &&
+      ((r.a >= 0.45 && other < 0.625) ||
+        (prev &&
+          !prev.uncertain &&
+          prev.loss >= 0.1 &&
+          1 - prev.b < 0.625 &&
+          r.a >= 0.625))
+    )
+      return "Great";
     if (
       prev &&
       !prev.uncertain &&
@@ -417,7 +465,7 @@ export async function review(
     });
     const f = facts(p, v.actual.pv);
     const offer =
-      !v.forced && v.loss <= 0.01 && v.a >= 0.475 && !f.sac
+      !v.forced && v.loss <= 0.02 && v.a >= 0.475 && !f.sac
         ? acceptance(p, m)
         : undefined;
     const white = p.turn === "white";
@@ -443,6 +491,7 @@ export async function review(
         f.san.includes("x") &&
         dest(root.moves[i - 1]) === dest(m) &&
         history[i - 1].board.occupied.has(dest(m)),
+      easy: obvious(p, m),
     };
     if (v.best.mate && v.best.mate > 0 && !(v.actual.mate && v.actual.mate > 0))
       row.tags.push("Missed mate in " + v.best.mate);
@@ -486,8 +535,7 @@ export async function review(
       v.actual.pv[1] &&
       dest(offer) !== dest(v.actual.pv[1]) &&
       !v.uncertain &&
-      v.gap >= 0.02 &&
-      v.b - v.gap < 0.88 &&
+      (v.actual.pv[0] === v.best.pv[0] ? v.b - v.gap : v.b) < 0.88 &&
       !terminal(history[i + 1], history.slice(0, i + 2))
     ) {
       const [taken] = (
@@ -581,6 +629,7 @@ export async function review(
     const [main, check] = await Promise.all([deep(i), verify(i)]);
     const row = finish(main, rows[i - 1]);
     if (check) row.verification = finish(check, rows[i - 1]?.verification);
+    row.first = { best: score(rows[i].best), actual: score(rows[i].actual) };
     rows[i] = row;
     emit(row, "Looking deeper", 0.15 + (0.85 * (n + 1)) / revisit.length);
   }

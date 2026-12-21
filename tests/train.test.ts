@@ -633,6 +633,22 @@ test("advice follows the weakest part of the student's own games", () => {
   assert.match(tip.text, /endgame accuracy is \d+, against \d+ in the opening/);
   // Black's games are not the student's here.
   assert.equal(played([game("x", "A", "B", rows)], "").length, 0);
+  // The level of a game is judged by the student's rating. Where the game
+  // states only the opponent's, that one says where both stand, unless the
+  // opponent is a bot.
+  const rated = (pgn: string, over = {}) =>
+    played(
+      [{ ...game("r", "You", "Them", rows, { own: "White", ...over }), pgn }],
+      "",
+    )[0].rating!;
+  const moves = "\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0",
+    own = rated('[WhiteElo "1800"]' + moves),
+    theirs = rated('[BlackElo "1800"]' + moves),
+    none = rated('[White "You"]' + moves),
+    bot = rated('[BlackElo "1800"]' + moves, { match, own: undefined });
+  assert.equal(theirs, own);
+  assert.equal(bot, none);
+  assert.notEqual(own, none);
   // With no games, puzzles say where the trouble is.
   const weak = { ...fresh(), themes: { fork: [1, 7], pin: [6, 1] } };
   assert.deepEqual(advice([], weak as never, 0).go, {

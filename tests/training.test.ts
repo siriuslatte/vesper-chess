@@ -311,6 +311,7 @@ test("the coach is brief, and talks to the player it is coaching", () => {
     b: number,
     a: number,
     you?: "white" | "black",
+    gap = 0,
   ) =>
     explain(
       position(fen),
@@ -322,6 +323,7 @@ test("the coach is brief, and talks to the player it is coaching", () => {
         loss: Math.max(0, b - a),
         a,
         b,
+        gap,
       } as unknown as Row,
       undefined,
       undefined,
@@ -396,8 +398,33 @@ test("the coach is brief, and talks to the player it is coaching", () => {
       0.9,
       0.9,
       "white",
+      0.4,
     ).why,
     "You win the rook and give check. It’s the only move that keeps you winning.",
+  );
+  // A Great move can also be the best of several good ones, after a mistake.
+  const pays = (you?: "white" | "black") =>
+    told(
+      free,
+      "d1a4 e8e7 a4d4 e7e8",
+      "d1a4 e8e7 a4d4 e7e8",
+      "Great",
+      0.9,
+      0.9,
+      you,
+      0.15,
+    ).why;
+  assert.equal(
+    pays("white"),
+    "You win the rook and give check. They’d just slipped, and this makes them pay.",
+  );
+  assert.equal(
+    pays("black"),
+    "They win your rook and give check. You’d just slipped, and this makes you pay.",
+  );
+  assert.equal(
+    pays(),
+    "This wins the rook and gives check. Black had just slipped, and this makes the most of it.",
   );
   assert.equal(
     told(INITIAL_FEN, "e2e4 e7e5", "e2e4 e7e5", "Best", 0.5, 0.5).why,
