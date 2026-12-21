@@ -10,7 +10,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { rcedit } from "rcedit";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { shell } from "./shell.mjs";
 import { logoOf, writeWindowsIcon } from "./generate-icon.mjs";
 const require = createRequire(import.meta.url);
@@ -100,7 +100,8 @@ if (!share && existsSync("engines/lc"))
 console.log("Portable directory ready");
 if (!process.argv.includes("--folder"))
   execFileSync(
-    "tar.exe",
+    // The tar of Windows itself, which writes zip files in any shell.
+    join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"),
     [
       "-a",
       "-cf",

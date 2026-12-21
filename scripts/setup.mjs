@@ -8,6 +8,14 @@ import {
 } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+// The tar that comes with Windows reads zip files. A shell such as Git Bash
+// puts another tar first, which does not, so this one is called by its place.
+const tar = join(
+  process.env.SystemRoot || "C:\\Windows",
+  "System32",
+  "tar.exe",
+);
 mkdirSync("downloads", { recursive: true });
 async function install(name, url, sha, extract = true) {
   const archive = "downloads/" + name + ".zip";
@@ -27,7 +35,7 @@ async function install(name, url, sha, extract = true) {
   if (!local) renameSync(archive + ".part", archive);
   if (extract) {
     mkdirSync("engines/" + name, { recursive: true });
-    execFileSync("tar.exe", ["-xf", archive, "-C", "engines/" + name], {
+    execFileSync(tar, ["-xf", archive, "-C", "engines/" + name], {
       windowsHide: true,
     });
   }
