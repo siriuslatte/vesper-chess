@@ -274,6 +274,12 @@ export class Uci {
     return rows.slice(0, count);
   }
 }
+/**
+ * How many searches run side by side: as many as were asked for, but never
+ * more than the PC has processors. A small PC gets fewer, not a refusal.
+ */
+export const parallel = (asked: number, processors = cpus().length) =>
+  Math.max(1, Math.min(asked, processors));
 type Job = (slot: number) => Promise<void>;
 class SearchQueue {
   private queues = [[] as Job[], [] as Job[]];
@@ -326,7 +332,7 @@ export class Pool {
     gentle = false,
   ) {
     return new Promise<Search>((resolve, reject) => {
-      const width = q.engine === "sf" ? c.threads : 1;
+      const width = q.engine === "sf" ? parallel(c.threads) : 1;
       this.lanes[q.engine].add(interactive, width, async (slot) => {
         try {
           if (this.stopped || signal?.aborted) throw Error("Canceled");

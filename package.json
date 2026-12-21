@@ -1,6 +1,6 @@
 {
   "name": "vesper-chess",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "main": "dist/boot.cjs",
   "directories": {
     "doc": "docs",
