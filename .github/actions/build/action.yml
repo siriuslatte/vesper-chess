@@ -7,7 +7,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 24
         cache: npm
@@ -19,7 +19,7 @@ runs:
       shell: bash
       run: node -e "require('electron')"
     - name: Keep the engine download
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: downloads
         key: engines-${{ hashFiles('scripts/setup.mjs') }}
@@ -36,27 +36,34 @@ runs:
     - name: Build
       shell: bash
       run: node scripts/build.mjs
-    # The fifth desktop test, smoke.mjs, needs a graphics card and runs on the
-    # developer's PC only.
-    - name: Desktop tests
-      if: inputs.desktop-tests == 'true'
-      shell: bash
-      run: |
-        node scripts/bot-smoke.mjs
-        node scripts/trainer-smoke.mjs
-        node scripts/train-smoke.mjs
-        node scripts/account-smoke.mjs
-    - name: Keep the screenshots of a failed test
-      if: failure()
-      uses: actions/upload-artifact@v4
-      with:
-        name: screenshots
-        path: .tmp/*.png
-        retention-days: 5
-        if-no-files-found: ignore
+    # Before the desktop tests because it is the quicker of the two, so a
+    # problem with it shows without waiting for them.
     - name: Build the installer
       shell: bash
       run: |
         node scripts/package.mjs --share --folder
         node scripts/windows-installer.mjs --share
         ls -l release/share
+    # The fifth desktop test, smoke.mjs, needs a graphics card and runs on the
+    # developer's PC only. This machine has few processors, so a full review
+    # takes minutes here and the tests wait for it.
+    - name: Desktop tests
+      if: inputs.desktop-tests == 'true'
+      shell: bash
+      run: |
+        echo "Processors: $NUMBER_OF_PROCESSORS"
+        node scripts/bot-smoke.mjs
+        node scripts/trainer-smoke.mjs
+        node scripts/train-smoke.mjs
+        node scripts/account-smoke.mjs
+    - name: Keep the screenshots of a failed test
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: screenshots
+        # A folder that starts with a dot counts as hidden, and hidden files
+        # are left out unless they are asked for.
+        path: .tmp/*.png
+        include-hidden-files: true
+        retention-days: 5
+        if-no-files-found: ignore
