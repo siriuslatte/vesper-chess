@@ -6,3 +6,7 @@ export const painting = [
   "--disable-backgrounding-occluded-windows",
   "--disable-renderer-backgrounding",
 ];
+// A review is a fixed amount of engine work: seconds on a fast PC, minutes on
+// the small machine that builds the releases. This is how long a test waits
+// for one, in milliseconds.
+export const patience = 600000;

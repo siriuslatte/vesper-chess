@@ -1,4 +1,4 @@
-import { painting } from "./test-window.mjs";
+import { painting, patience } from "./test-window.mjs";
 import { _electron as electron } from "playwright-core";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -31,6 +31,8 @@ try {
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const click = async (name) => button(name).click();
+  // The review on screen is finished.
+  const reviewed = () => button("Review again").waitFor({ timeout: patience });
   const shot = (name) =>
     page.screenshot({
       path: ".tmp/" + (bots ? "vs-bot-" : "") + name + ".png",
@@ -48,7 +50,7 @@ try {
     );
   // A pasted game reviews itself.
   await click("Import game");
-  await button("Review again").waitFor();
+  await reviewed();
   await page.locator(".chart").click({ position: { x: 8, y: 15 } });
   await page.locator(".move").nth(2).click();
   await page.getByText(/is a blunder/).waitFor();
@@ -116,7 +118,7 @@ try {
   await click("Library");
   await page.getByPlaceholder(/Search players/).fill("Arden");
   await page.locator(".game").first().click();
-  await button("Review again").waitFor();
+  await reviewed();
   console.log(
     "GPU, PV, editor, free analysis, promotion, undo, drag, branch and cached library passed",
   );
@@ -128,7 +130,7 @@ try {
     );
   await click("Import game");
   await page.locator(".modal .item").first().click();
-  await button("Review again").waitFor();
+  await reviewed();
   await click("Game details");
   const dest = resolve(bots ? ".tmp/qa-bots-export.pgn" : ".tmp/export.pgn");
   await app.evaluate(({ dialog }, filePath) => {
@@ -167,7 +169,7 @@ try {
   await page.reload();
   await click("Review");
   await page.locator(".board img").first().waitFor();
-  await button("Review again").waitFor();
+  await reviewed();
   await click("Settings");
   await click("Theme");
   await click("Vesper classic");

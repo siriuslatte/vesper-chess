@@ -1,4 +1,4 @@
-import { painting } from "./test-window.mjs";
+import { painting, patience } from "./test-window.mjs";
 import { _electron } from "playwright-core";
 import { resolve } from "node:path";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -31,6 +31,8 @@ page.setDefaultTimeout(60000);
 const button = (name) =>
     page.getByRole("button", { name, exact: true }).first(),
   click = async (name) => button(name).click();
+// The review on screen is finished.
+const reviewed = () => button("Review again").waitFor({ timeout: patience });
 const square = (s) => page.locator("[data-square=" + s + "]");
 // What the opponents can say, read from where it is written.
 const words = readFileSync("src/lines.ts", "utf8"),
@@ -85,7 +87,7 @@ const fits = async () =>
 try {
   // The app opens on Home. The example game is reviewed on its first visit.
   await click("Review");
-  await button("Review again").waitFor();
+  await reviewed();
   await click("Play bots");
   assert.equal(await page.locator(".rival-grid button").count(), 10);
   await page.locator(".rival-grid button").filter({ hasText: "Ember" }).click();
@@ -131,7 +133,7 @@ try {
   await shot("game");
   await fits();
   await click("Save & leave");
-  await button("Review again").waitFor();
+  await reviewed();
   await click("Play bots");
   await page.getByText("Your move", { exact: true }).waitFor();
   await page.reload();
@@ -208,11 +210,11 @@ try {
   await click("Resign");
   await click("Confirm resignation");
   await click("Review game");
-  await button("Review again").waitFor();
+  await reviewed();
   await shot("review");
   await click("Library");
   await page.locator(".game").filter({ hasText: "Ember" }).first().click();
-  await button("Review again").waitFor();
+  await reviewed();
   await click("Coach");
   assert.equal(
     await page.getByLabel("Side", { exact: true }).inputValue(),
@@ -228,7 +230,7 @@ try {
       '[FEN "2kr3r/pp1n1ppp/2p5/5q2/2B2B2/5Q2/8/6K1 w - - 0 1"]\n\n1. Qxc6+ bxc6 2. Ba6# 1-0',
     );
   await click("Import game");
-  await button("Review again").waitFor();
+  await reviewed();
   await page.locator(".sheet button").filter({ hasText: "Brilliant" }).click();
   assert.equal(
     await page.locator(".square .badge").getAttribute("aria-label"),
