@@ -3,46 +3,9 @@
 // Run collect-accuracy.mjs and measure-accuracy.ts first.
 // tsx scripts/fit-accuracy.ts scored.json [more.json] [--write]
 import { readFileSync, writeFileSync } from "node:fs";
-import { drops, shares, stands, total, type Judged } from "../src/accuracy";
-import { legal } from "../src/game";
-import { walk } from "../src/training";
-type Side = {
-  parts: number[];
-  accuracy: number;
-  rating: number;
-  group: string;
-};
-const files = process.argv.slice(2).filter((a) => !a.startsWith("--")),
-  data: Side[] = [];
-for (const file of files)
-  for (const [n, g] of JSON.parse(readFileSync(file, "utf8")).entries()) {
-    if (g.scores.includes(null)) continue;
-    const { history } = walk(g.moves.split(" "));
-    // Scores are from the side to move. [0] is checkmate on the board.
-    const flat = g.scores.map((s: number | [number]) =>
-      Array.isArray(s)
-        ? s[0]
-          ? Math.sign(s[0]) * (30000 - Math.min(99, Math.abs(s[0])))
-          : -30000
-        : Math.max(-9999, Math.min(9999, s)),
-    );
-    for (const side of [0, 1]) {
-      const moves: Judged[] = [];
-      for (let i = side; i + 1 < flat.length; i += 2)
-        moves.push({
-          before: flat[i],
-          after: -flat[i + 1],
-          ply: i,
-          forced: legal(history[i]).length === 1,
-        });
-      data.push({
-        parts: shares(moves),
-        accuracy: g.accuracy[side],
-        rating: g.rating[side],
-        group: file + (g.group ?? n >> 1),
-      });
-    }
-  }
+import { drops, stands, total } from "../src/accuracy";
+import { fold, mean, sides, type Side } from "./calibration";
+const data = sides(process.argv.slice(2).filter((a) => !a.startsWith("--")));
 const SMOOTH = 0.015,
   size = stands.length * drops.length,
   width = data[0].parts.length;
@@ -113,9 +76,6 @@ function learn(set: Side[]) {
   }
   return points;
 }
-const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-const fold = (s: string) =>
-  Array.from(s).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 5;
 const guess = new Map<Side, number>();
 for (let k = 0; k < 5; k++) {
   const points = learn(data.filter((d) => fold(d.group) !== k));
@@ -147,31 +107,13 @@ for (const r of [0, 400, 800, 1200, 1600, 2000])
       data.filter((d) => d.rating >= r && (r === 2000 || d.rating < r + 400)),
     ),
   );
-// Ratings and accuracies matched rank by rank, every rating band counted alike.
-const band = (d: Side) => Math.min(13, Math.floor(d.rating / 200)),
-  crowd = Array(14).fill(0);
-for (const d of data) crowd[band(d)]++;
-const ranks = (value: (d: Side) => number) => {
-  const list = data
-      .map((d) => [value(d), 1 / crowd[band(d)]])
-      .sort((a, b) => a[0] - b[0]),
-    all = list.reduce((s, x) => s + x[1], 0);
-  return (q: number) => {
-    let sum = 0;
-    for (const [v, w] of list) if ((sum += w / all) >= q) return v;
-    return list.at(-1)![0];
-  };
-};
-const byAccuracy = ranks((d) => guess.get(d)!),
-  byRating = ranks((d) => d.rating);
-const levels = [
-  0.003, 0.01, 0.025, 0.05, 0.1, 0.17, 0.25, 0.33, 0.42, 0.5, 0.58, 0.67, 0.75,
-  0.83, 0.9, 0.95, 0.98, 0.995,
-].map((q) => [
-  Number(byAccuracy(q).toFixed(1)),
-  Math.round(byRating(q) / 10) * 10,
-]);
-console.log(levels.map((l) => l.join(" → ")).join(", "));
 const points = learn(data).map((x) => Number(x.toFixed(1)));
+// The game rating part of the file belongs to fit-rating.ts and stays.
 if (process.argv.includes("--write"))
-  writeFileSync("src/accuracy.json", JSON.stringify({ points, levels }));
+  writeFileSync(
+    "src/accuracy.json",
+    JSON.stringify({
+      ...JSON.parse(readFileSync("src/accuracy.json", "utf8")),
+      points,
+    }),
+  );

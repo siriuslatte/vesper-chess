@@ -32,6 +32,9 @@ test("real NNUE review, sound and unsound queen offers, only defense, missed mat
     assert.equal(rows[0].best.mate, 2);
     assert.equal(rows[1].forced, true);
     assert.equal(rows[2].actual.mate, 1);
+    // A move that was looked at twice keeps the scores of its first look.
+    assert.ok(rows[0].refined && rows[0].first?.best.mate === 2);
+    assert.ok(rows.every((r) => r.refined === !!r.first));
     // Morphy's finish, reviewed from the move before the queen offer.
     const opera = await run(
       '[FEN "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16"]\n\n16. Qb8+ Nxb8 17. Rd8# 1-0',
