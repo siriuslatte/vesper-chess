@@ -45,7 +45,7 @@ export const notable = [
   "Miss",
   "Blunder",
 ];
-export const model = "vesper-5";
+export const model = "vesper-6";
 export const colors = [
   "#26b2a4",
   "#5a8fcf",
@@ -182,6 +182,27 @@ function balance(p: Chess, white: boolean) {
   );
 }
 const dest = (u: string) => parseSquare(u.slice(2, 4))!;
+/**
+ * What the side to move wins by taking on a square, when both sides go on
+ * taking there with their cheapest piece for as long as it pays. A piece that
+ * is defended well enough is not on offer, whatever an engine line does with
+ * it for a move or two.
+ */
+function trade(p: Chess, s: number): number {
+  const victim = value(p, s);
+  if (!victim || p.board.getColor(s) === p.turn) return 0;
+  const taker = legal(p)
+    .filter((m) => dest(m) === s && !/[rbn]$/.test(m))
+    .sort(
+      (a, b) =>
+        value(p, parseSquare(a.slice(0, 2))!) -
+        value(p, parseSquare(b.slice(0, 2))!),
+    )[0];
+  if (!taker) return 0;
+  const next = p.clone();
+  play(next, taker);
+  return victim - Math.max(0, trade(next, s));
+}
 // Candidate captures must be legal even for a pinned or checked defender.
 // First look at the least expensive attacker, including king captures.
 function acceptance(before: Chess, m: string) {
@@ -193,7 +214,7 @@ function acceptance(before: Chess, m: string) {
     m.length !== 4 ||
     value(p, s) < 3 ||
     value(p, s) === 100 ||
-    value(p, s) - value(before, s) < 2
+    trade(p, s) - value(before, s) < 2
   )
     return;
   return legal(p)
@@ -272,20 +293,23 @@ export function facts(before: Chess, pv: string[]) {
       tags.push(
         "Undefended " + p.board.getRole(t) + " falls on " + makeSquare(t),
       );
+    // A sacrifice is a piece that can be taken for a gain of two points or
+    // more, however the taking back on that square goes.
     const offer =
       t === s &&
       value(p, t) >= 3 &&
       piece.role !== "king" &&
-      !san.startsWith("O");
+      !san.startsWith("O") &&
+      trade(p, s) - value(before, s) >= 2;
     play(p, pv[1]);
     const deficit = () => initial - balance(p, white) >= 2;
     if (offer && deficit() && pv[2]) {
+      // It is one for as long as the player does not take the material
+      // straight back. Winning it back later is what a sacrifice is for.
       play(p, pv[2]);
       sac = deficit();
-      for (const m of pv.slice(3, 5)) {
-        play(p, m);
-        if (!deficit()) sac = false;
-      }
+      for (const m of pv.slice(3, 5)) play(p, m);
+      // The line has to be known for five plies, or to end in mate.
       if (pv.length < 5 && !p.isCheckmate()) sac = false;
     }
   }

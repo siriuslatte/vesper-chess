@@ -266,6 +266,42 @@ test("reject pseudo-sacrifices, check line-supported tactical facts", () => {
       ["d1e1"],
     ).tags.length === 0,
   );
+  const offered = (fen: string, line: string) =>
+    facts(position(fen), line.split(" ")).sac;
+  // A rook for a knight, and the material is taken straight back: a trade.
+  assert.equal(
+    offered(
+      "6k1/8/4p3/3n4/8/8/6B1/3R2K1 w - - 0 1",
+      "d1d5 e6d5 g2d5 g8h8 d5e4",
+    ),
+    false,
+  );
+  // Nothing can take back, and an attack comes first: a sacrifice, whatever
+  // comes back later.
+  assert.equal(
+    offered(
+      "6k1/8/4p3/3n4/8/4QN2/8/3R2K1 w - - 0 1",
+      "d1d5 e6d5 e3e6 g8h8 f3g5",
+    ),
+    true,
+  );
+  // With a bishop that could take back on d5 it costs one point, not two.
+  assert.equal(
+    offered(
+      "6k1/8/4p3/3n4/8/1B2Q3/8/3R2K1 w - - 0 1",
+      "d1d5 e6d5 e3d4 g8h8 b3d5",
+    ),
+    false,
+  );
+  // A rook that is defended is not on offer, also when the engine's line
+  // waits two checks before it takes back.
+  assert.equal(
+    offered(
+      "r3k2r/ppp2ppp/4p3/5N2/8/5Q2/PqP2PPP/R2R2K1 w kq - 0 16",
+      "a1b1 b2b1 f5g7 e8f8 g7e6",
+    ),
+    false,
+  );
   const f = facts(position("4k3/8/8/8/8/8/4n3/3R3K w - - 0 1"), ["d1e1"]);
   assert.match(f.tags.join(), /Pin/);
   const row = {
