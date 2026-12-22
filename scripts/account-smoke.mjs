@@ -1,7 +1,7 @@
 // Connects a Chess.com and a Lichess account in the real app and lets their
 // games come in. A small local server stands in for both sites, so the test
 // needs no internet and no real account.
-import { painting, patience } from "./test-window.mjs";
+import { moment, painting, patience } from "./test-window.mjs";
 import { _electron } from "playwright-core";
 import { createServer } from "node:http";
 import { mkdirSync, rmSync } from "node:fs";
@@ -149,7 +149,7 @@ const errors = [];
 try {
   const page = await app.firstWindow();
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.setDefaultTimeout(25000);
+  page.setDefaultTimeout(moment);
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const toast = (text) => page.locator(".toast").getByText(text).waitFor();

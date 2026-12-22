@@ -1,4 +1,4 @@
-import { painting, patience } from "./test-window.mjs";
+import { moment, painting, patience } from "./test-window.mjs";
 import { _electron as electron } from "playwright-core";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -27,7 +27,7 @@ try {
     if (e.type() === "error") console.log(e.text());
   });
   page.on("pageerror", (e) => console.log(String(e)));
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(moment);
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const click = async (name) => button(name).click();
