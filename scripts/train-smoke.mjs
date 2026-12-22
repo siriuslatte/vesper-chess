@@ -1,7 +1,7 @@
 // Home, puzzles, mistakes from a reviewed game and endgames in the real app.
 // A small local server stands in for the puzzle set, Lichess and the
 // tablebase, so the test needs no internet.
-import { painting, patience } from "./test-window.mjs";
+import { moment, painting, patience } from "./test-window.mjs";
 import { _electron } from "playwright-core";
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -97,7 +97,7 @@ const errors = [];
 try {
   const page = await app.firstWindow();
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.setDefaultTimeout(25000);
+  page.setDefaultTimeout(moment);
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const square = (s) => page.locator("[data-square=" + s + "]");
