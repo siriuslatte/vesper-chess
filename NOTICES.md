@@ -1,6 +1,6 @@
 # Vesper Chess
 
-Local study application for Windows. Vesper source, vector pieces, icons and board are supplied under GPL-3.0-or-later. See LICENSE. The generated Windows folder includes Source with build scripts, dependency lock, chessops source and dependency notices. The default Ivory piece sprites in assets/pieces/ivory were supplied by the app’s owner as a generated asset pack, see the README in that folder. They are not covered by the GPL statement above. No proprietary game artwork is included.
+Local study application for Windows. Vesper source, both piece sets, icons and board are supplied under GPL-3.0-or-later. See LICENSE. The generated Windows folder includes Source with build scripts, dependency lock, chessops source and dependency notices. The default Ivory piece images in assets/pieces/ivory were generated with an AI tool and are supplied by the app’s owner under GPL-3.0-or-later like the rest, see the README in that folder. No proprietary game artwork is included.
 
 - [chessops](https://github.com/niklasf/chessops) 0.15.2 by Niklas Fiekas, GPL-3.0-or-later. [chess-openings](https://github.com/lichess-org/chess-openings) data by Lichess contributors, CC0 1.0, see assets/COPYING.txt.
 - React, React DOM, scheduler, @badrap/result and Zod use MIT terms. See Source/licenses. Electron 45.8.0 and Chromium notices are in the executable folder. The Electron distribution's MIT license is also in Source/licenses/electron.txt.
