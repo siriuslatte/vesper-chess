@@ -40,7 +40,9 @@ const int = (max: number) => z.number().int().min(1).max(max);
 const config = z.object({
   mode: z.enum(["sf", "lc", "hybrid"]),
   preset: z.enum(["Quick", "Balanced", "Deep", "Max"]),
-  threads: int(Math.min(8, cpus().length)),
+  // Up to eight on any PC. The engine pool runs as many as there are
+  // processors, so a request for more is never an error on a small one.
+  threads: int(8),
   hash: int(512),
   rev: z.literal(2),
   pv: int(5),

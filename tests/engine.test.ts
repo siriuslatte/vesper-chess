@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync, existsSync } from "node:fs";
-import { Pool, pathsAt } from "../src/engine";
+import { Pool, pathsAt, parallel } from "../src/engine";
 import { parseGames, INITIAL_FEN, mainTrace } from "../src/game";
 import { review } from "../src/review";
 import { defaults, type Config, type Query } from "../src/shared";
@@ -126,6 +126,14 @@ test("reviews repeat exactly with any number of parallel searches", async () => 
   }
   assert.deepEqual(runs[1], runs[0]);
   assert.deepEqual(runs[2], runs[0]);
+});
+test("a small PC runs fewer searches side by side, and refuses none", () => {
+  assert.equal(parallel(8, 12), 8);
+  assert.equal(parallel(1, 12), 1);
+  // The trainers ask for four. A PC with two processors gives them two.
+  assert.equal(parallel(4, 2), 2);
+  assert.equal(parallel(8, 1), 1);
+  assert.equal(parallel(4, 0), 1);
 });
 test("a canceled parallel review stops and the next one still works", async () => {
   const pool = new Pool(paths, "");

@@ -1,7 +1,7 @@
 // Learns and practices one opening line in the real app, then starts a bot
 // game from it and opens the trainer from a reviewed game. A small local
 // server stands in for Lichess and Wikibooks, so the test needs no internet.
-import { painting } from "./test-window.mjs";
+import { moment, painting, patience } from "./test-window.mjs";
 import { _electron } from "playwright-core";
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -85,7 +85,7 @@ const errors = [];
 try {
   const page = await app.firstWindow();
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.setDefaultTimeout(25000);
+  page.setDefaultTimeout(moment);
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const square = (s) => page.locator("[data-square=" + s + "]");
@@ -187,20 +187,23 @@ try {
   }
   console.log("Nothing of the lesson stays on disk");
   await button("Save & leave").click();
-  await button("Review again").waitFor({ timeout: 90000 });
+  await button("Review again").waitFor({ timeout: patience });
   await button("Info").click();
   // Without internet the lesson still works, with Stockfish filling in.
   server.closeAllConnections();
   await new Promise((ok) => server.close(ok));
   await button("Train this opening").click();
-  await page.locator(".lesson").first().waitFor();
-  await page.getByText(/No connection/).waitFor();
+  await page.locator(".lesson").first().waitFor({ timeout: patience });
+  await page.getByText(/No connection/).waitFor({ timeout: patience });
   await button("Back to the opening")
     .or(button("All openings"))
     .first()
     .click();
   await page.locator(".families > button").first().click();
-  await page.getByText(/Stockfish picked the next moves/).waitFor();
+  // One search for every move of the line.
+  await page
+    .getByText(/Stockfish picked the next moves/)
+    .waitFor({ timeout: patience });
   assert.ok((await page.locator(".strip .later").count()) >= 6);
   await button("Learn").click();
   await page.locator(".say, .said").first().waitFor();

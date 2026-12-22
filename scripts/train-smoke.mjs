@@ -1,7 +1,7 @@
 // Home, puzzles, mistakes from a reviewed game and endgames in the real app.
 // A small local server stands in for the puzzle set, Lichess and the
 // tablebase, so the test needs no internet.
-import { painting } from "./test-window.mjs";
+import { moment, painting, patience } from "./test-window.mjs";
 import { _electron } from "playwright-core";
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -97,7 +97,7 @@ const errors = [];
 try {
   const page = await app.firstWindow();
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.setDefaultTimeout(25000);
+  page.setDefaultTimeout(moment);
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const square = (s) => page.locator("[data-square=" + s + "]");
@@ -122,8 +122,11 @@ try {
   // Home opens first, with a plan and nothing done yet.
   await page.locator(".home .step").first().waitFor();
   assert.equal(await page.locator(".home .step").count(), 4);
-  // A greeting, and nothing under it.
-  assert.match(await page.locator(".hello h1").innerText(), /^Good \w+/);
+  // A greeting by the time of day, and nothing under it.
+  assert.match(
+    await page.locator(".hello h1").innerText(),
+    /^(Good (morning|afternoon|evening)|Still up\?)$/,
+  );
   assert.equal(await page.locator(".hello p").count(), 0);
   assert.match(await page.locator(".streak").innerText(), /^0\s/);
   assert.equal(await page.locator(".road .mark").count(), 4);
@@ -181,7 +184,7 @@ try {
     .locator("textarea")
     .fill('[White "Arden"]\n[Black "Blake"]\n\n1. f3 e5 2. g4 Qh4# 0-1');
   await button("Import game").click();
-  await button("Review again").waitFor({ timeout: 90000 });
+  await button("Review again").waitFor({ timeout: patience });
   await button("Puzzles").click();
   const mine = page.locator(".mode").filter({ hasText: "Your mistakes" });
   assert.match(await mine.innerText(), /1 position from your games/);
