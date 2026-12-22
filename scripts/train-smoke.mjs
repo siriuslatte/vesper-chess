@@ -122,8 +122,11 @@ try {
   // Home opens first, with a plan and nothing done yet.
   await page.locator(".home .step").first().waitFor();
   assert.equal(await page.locator(".home .step").count(), 4);
-  // A greeting, and nothing under it.
-  assert.match(await page.locator(".hello h1").innerText(), /^Good \w+/);
+  // A greeting by the time of day, and nothing under it.
+  assert.match(
+    await page.locator(".hello h1").innerText(),
+    /^(Good (morning|afternoon|evening)|Still up\?)$/,
+  );
   assert.equal(await page.locator(".hello p").count(), 0);
   assert.match(await page.locator(".streak").innerText(), /^0\s/);
   assert.equal(await page.locator(".road .mark").count(), 4);
