@@ -500,7 +500,10 @@ function BoardMatch({
     latest = useRef<Match | undefined>(initial),
     since = useRef(performance.now()),
     pausedForError = useRef(false),
-    warned = useRef(false),
+    // A game that goes on with a low clock was warned before.
+    warned = useRef(
+      timeLeft(initial, initial.side, 0) < lowTime(initial.clock),
+    ),
     study = useRef<Study | undefined>(undefined);
   const elapsed = () => Math.max(0, performance.now() - since.current);
   const say = (text?: string) => {

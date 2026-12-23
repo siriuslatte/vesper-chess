@@ -20,7 +20,7 @@ let audio: AudioContext | undefined,
   seed = Math.floor(Math.random() * 1e6);
 // The board and the verdict on an exercise may sound together.
 const verdicts: Sound[] = ["right", "wrong", "end", "low"],
-  played = { board: -1e9, verdict: -1e9 };
+  asked = { board: -1e9, verdict: -1e9 };
 /** After half a minute of silence the sound device gets a rest. */
 function doze() {
   clearTimeout(rest);
@@ -48,9 +48,11 @@ export function sound(kind: Sound, soft = false) {
     now = performance.now(),
     voice = verdicts.includes(kind) ? "verdict" : "board";
   if (!on || !level || document.hidden) return;
-  // One event never sounds twice, and a held arrow key does not rattle.
-  if (now - played[voice] < 60) return;
-  played[voice] = now;
+  // One event never sounds twice, and a held arrow key does not rattle: it is
+  // quiet until it rests.
+  const pause = now - asked[voice];
+  asked[voice] = now;
+  if (pause < 60) return;
   // The desktop tests listen here. They have no ears.
   dispatchEvent(new CustomEvent("sound", { detail: { kind, soft } }));
   if (!audio) return;
