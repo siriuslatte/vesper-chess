@@ -19,10 +19,12 @@ export type Dot = Vertex & {
   name: string;
 };
 const edge = { left: 46, right: 16, top: 12, bottom: 28 };
+/** From here on the points cover the line, so it is drawn on top of them. */
+const CROWD = 120;
 type Place = { x: (at: number) => number; y: (value: number) => number };
 /** All the points. They stay as they are while the pointer moves. */
 const Dots = memo(function Dots({ dots, x, y }: { dots: Dot[] } & Place) {
-  const size = dots.length > 400 ? 2.4 : dots.length > 120 ? 3.2 : 4.5;
+  const size = dots.length > 400 ? 2.4 : dots.length > CROWD ? 3.2 : 4.5;
   return (
     <g className={"trends-dots" + (size < 4 ? " many" : "")}>
       {dots.map((d) => (
@@ -92,7 +94,7 @@ export function Chart({
       rows = marks(
         Math.max(bounds[0], bottom - room),
         Math.min(bounds[1], top + room),
-        Math.max(3, Math.floor(floor / 46)),
+        Math.max(4, Math.floor(floor / 46)),
       ),
       [low, high] = [rows[0], rows.at(-1)!],
       wide = w - edge.left - edge.right - 12,
@@ -139,7 +141,15 @@ export function Chart({
     e.preventDefault();
   }
   const hit = at === undefined ? undefined : dots[at],
-    ready = w > 0 && dots.length > 0;
+    ready = w > 0 && dots.length > 0,
+    // Points a line runs through from one to the next stay in front of it.
+    above = !exact && dots.length > CROWD,
+    trend = path && (
+      <g key={path} className="trends-line">
+        {above && <path className="halo" d={path} />}
+        <path d={path} />
+      </g>
+    );
   return (
     <div
       ref={root}
@@ -195,31 +205,30 @@ export function Chart({
               </text>
             ))}
           </g>
-          <g key={path} className="trends-line">
-            {path && (
-              <path
-                className="under"
-                d={path + "V" + floor + "H" + x(line[0].at).toFixed(1) + "Z"}
-                style={{ fill: "url(#" + fill + ")" }}
-              />
-            )}
-            {path && <path d={path} />}
-          </g>
-          <Dots {...{ dots, x, y }} />
-          {hit && (
-            <g className="trends-here">
-              <path
-                d={"M" + x(hit.at) + " " + edge.top + "V" + floor}
-                className="hair"
-              />
-              <circle
-                className={hit.tone}
-                cx={x(hit.at)}
-                cy={y(hit.value)}
-                r="6.500"
-              />
-            </g>
+          {path && (
+            <path
+              className="trends-under"
+              d={path + "V" + floor + "H" + x(line[0].at).toFixed(1) + "Z"}
+              style={{ fill: "url(#" + fill + ")" }}
+            />
           )}
+          {!above && trend}
+          <Dots {...{ dots, x, y }} />
+          {above && trend}
+        </svg>
+      )}
+      {hit && ready && (
+        <svg className="trends-here" width={w} height={h} aria-hidden>
+          <path
+            d={"M" + x(hit.at) + " " + edge.top + "V" + floor}
+            className="hair"
+          />
+          <circle
+            className={hit.tone}
+            cx={x(hit.at)}
+            cy={y(hit.value)}
+            r="6.500"
+          />
         </svg>
       )}
       {hit && ready && (

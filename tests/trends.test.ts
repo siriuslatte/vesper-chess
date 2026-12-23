@@ -12,9 +12,12 @@ import {
   type Vertex,
 } from "../src/scales";
 import {
+  against,
   compared,
   enough,
+  few,
   fitting,
+  frame,
   labelled,
   levelOf,
   measured,
@@ -112,6 +115,39 @@ test("a range is held against the one before it", () => {
     part = compared(late, "30", NOW).was;
   assert.equal(part.games, undefined);
   assert.ok(part.accuracy);
+  // An opening that is new says so, when the library goes back further.
+  assert.equal(
+    compared(late, "30", NOW, games[0].date).was.games,
+    late.length - compared(late, "30", NOW).list.length,
+  );
+});
+test("two averages are compared from as many games as asked for", () => {
+  const [four, more] = [sum(games.slice(0, 4)), sum(games.slice(4, 12))];
+  assert.deepEqual(against(four), {});
+  assert.equal(against(four, more).accuracy, undefined);
+  assert.equal(against(four, more, few).accuracy, more.accuracy);
+  assert.equal(against(sum(games.slice(0, 2)), more, few).accuracy, undefined);
+});
+test("the chart covers every game of the range", () => {
+  const day = 86400000,
+    at = (...ago: number[]) => ago.map((n) => game({ date: NOW - n * day }));
+  // A range ends today, all games end with the last of them.
+  assert.deepEqual(frame(at(20, 9), "30", NOW), {
+    from: NOW - 20 * day,
+    to: NOW,
+  });
+  assert.deepEqual(frame(at(20, 9), "all", NOW), {
+    from: NOW - 20 * day,
+    to: NOW - 9 * day,
+  });
+  // One evening gets a few days around it, and so does nothing at all.
+  assert.deepEqual(frame(at(1), "all", NOW), {
+    from: NOW - 5 * day,
+    to: NOW - day,
+  });
+  assert.deepEqual(frame([], "30", NOW), { from: NOW - 4 * day, to: NOW });
+  // The clock of the PC was wrong once: the game is still on the chart.
+  assert.equal(frame(at(20, -2), "30", NOW).to, NOW + 2 * day);
 });
 test("an average needs a few games", () => {
   assert.deepEqual(sum([]), {
@@ -158,12 +194,11 @@ test("filters offer only what is a choice", () => {
   );
   assert.deepEqual(all.foe, []);
   assert.ok(all.family.length > 2);
-  assert.match(all.family[0][1], / · \d+$/);
-  for (const [name, text] of all.family)
-    assert.equal(
-      text,
-      name + " · " + narrow(games, { ...whole, family: name }).length,
-    );
+  // The most played opening comes first, and none of a game or two.
+  const each = all.family.map(
+    ([name]) => narrow(games, { ...whole, family: name }).length,
+  );
+  assert.ok(each.every((n, i) => n >= few && (!i || n <= each[i - 1])));
   const white = narrow(games, { ...whole, side: "white" });
   assert.ok(white.length && white.every((g) => g.white));
   assert.deepEqual(options(white).side, []);
@@ -282,6 +317,11 @@ test("marks on the value axis are round and cover the values", () => {
     marks(1086, 1325, 6),
     [1050, 1100, 1150, 1200, 1250, 1300, 1350],
   );
+  assert.deepEqual(
+    marks(520, 1990, 7),
+    [500, 750, 1000, 1250, 1500, 1750, 2000],
+  );
+  assert.deepEqual(marks(60, 70, 4), [60, 65, 70]);
   for (const [low, high] of [
     [70, 70],
     [0, 0.5],

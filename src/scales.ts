@@ -7,7 +7,12 @@ export type Tick = { at: number; text: string };
 export function marks(low: number, high: number, count: number): number[] {
   const span = Math.max(high - low, 1),
     size = 10 ** Math.floor(Math.log10(span / count)),
-    step = size * [1, 2, 5, 10].find((k) => span / (size * k) <= count)!;
+    // Quarters of a hundred are round, quarters of ten are not.
+    step =
+      size *
+      [1, 2, ...(size < 10 ? [] : [2.5]), 5, 10].find(
+        (k) => span / (size * k) <= count,
+      )!;
   const first = Math.floor(low / step),
     last = Math.max(first + 1, Math.ceil(high / step));
   return Array.from({ length: last - first + 1 }, (_, i) =>

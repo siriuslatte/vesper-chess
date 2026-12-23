@@ -14,6 +14,7 @@ import { speedName } from "./sync";
 import {
   compared,
   fitting,
+  frame,
   labelled,
   measured,
   narrow,
@@ -68,15 +69,15 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
   );
   const x = useMemo(() => {
     const now = Date.now(),
-      { list, sum, was } = compared(picked, range, now),
-      from = list[0]?.date ?? now,
-      cut = (value: (l: Mine[]) => number) =>
-        slices(list, from, now, 12, value);
+      { list, sum, was } = compared(picked, range, now, games[0]?.date),
+      { from, to } = frame(list, range, now),
+      cut = (value: (l: Mine[]) => number) => slices(list, from, to, 12, value);
     return {
       list,
       sum,
       was,
-      now,
+      from,
+      to,
       played: cut((l) => l.length),
       marks: list.flatMap((g) => g.accuracy ?? []).slice(-15),
       blunders: cut((l) => {
@@ -157,10 +158,8 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
     };
   const { sum, was } = x,
     waiting = [...x.list].reverse().find((g) => !g.rows.length),
-    // A range runs up to today. All games run up to the last of them.
-    to = range === "all" ? (x.list.at(-1)?.date ?? x.now) : x.now,
-    // Games of one evening do not fill the whole width.
-    from = Math.min(x.list[0]?.date ?? to, to - 4 * 86400000);
+    // These games are there, and nobody has looked at them yet.
+    unseen = !dots.length && metric !== "elo" && waiting;
   function tip(id: string) {
     const g = x.list.find((g) => g.id === id)!,
       card = describe(g.s, book, me);
@@ -173,10 +172,10 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
           </strong>
           <b>
             {word(g) && <i className={word(g)} />}
-            {g.foe}
+            <span>{g.foe}</span>
             {g.foeElo && <small>{g.foeElo}</small>}
           </b>
-          <small className="opening">{g.opening}</small>
+          {g.opening && <small className="opening">{g.opening}</small>}
           <small>
             {date(g.date, true)}
             {g.speed && " · " + speedName[g.speed]}
@@ -317,7 +316,9 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
         </div>
         {dots.length ? (
           <Chart
-            {...{ dots, line, from, to, tip }}
+            {...{ dots, line, tip }}
+            from={x.from}
+            to={x.to}
             exact={metric === "elo"}
             bounds={metric === "accuracy" ? [0, 100] : [0, 4000]}
             least={metric === "accuracy" ? 30 : 200}
@@ -327,13 +328,30 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
         ) : (
           <div className="trends-none">
             <Guide />
-            <b>No games of yours in here.</b>
-            <button
-              className="outline"
-              onClick={() => set({ range: "all", choice: whole })}
-            >
-              Show all games
-            </button>
+            <b>
+              {!sum.games
+                ? "No games of yours in here."
+                : metric === "elo"
+                  ? "No rating in these games."
+                  : unseen
+                    ? "I haven’t looked at these games yet."
+                    : "These games are too short to judge."}
+            </b>
+            {unseen ? (
+              <button
+                className="primary"
+                onClick={() => go({ room: "review", id: unseen.id })}
+              >
+                Review a game <Icon name="arrow" />
+              </button>
+            ) : (
+              <button
+                className="outline"
+                onClick={() => set({ range: "all", choice: whole })}
+              >
+                Show all games
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -357,7 +375,7 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
           </div>
         </div>
       ) : (
-        sum.games > 0 && (
+        dots.length > 0 && (
           <div className="card trends-more">
             <Guide />
             <b>
@@ -428,7 +446,11 @@ function Labels({ list }: { list: ReturnType<typeof labelled> }) {
       {list.map((l) => (
         <div key={l.name} title={l.name}>
           <b>
-            {l.each >= 9.95 || !l.each ? Math.round(l.each) : l.each.toFixed(1)}
+            {l.each >= 9.95 || !l.each
+              ? Math.round(l.each)
+              : l.each < 0.05
+                ? "<0.1"
+                : l.each.toFixed(1)}
           </b>
           <i
             style={{

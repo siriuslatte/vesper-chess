@@ -77,7 +77,7 @@ export function options(games: Mine[]): Options {
   const families = [...count("family")]
     .filter(([, n]) => n >= few)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([name, n]): [string, string] => [name, name + " · " + n]);
+    .map(([name]): [string, string] => [name, name]);
   return {
     side: listed("side", [
       ["white", "White"],
@@ -139,10 +139,15 @@ export function sum(games: Mine[]): Sum {
 export const levelOf = (games: Mine[]) =>
   usual(known(games.map((g) => g.rating)));
 /** The numbers of an earlier stretch that a later one can be held against. */
-export function against(now: Sum, before?: Sum): Partial<Sum> {
+export function against(
+  now: Sum,
+  before?: Sum,
+  /** Games both need. */
+  least = enough,
+): Partial<Sum> {
   if (!before) return {};
   const played = (s: Sum) => s.won + s.drawn + s.lost,
-    both = (n: (s: Sum) => number) => n(now) >= enough && n(before) >= enough,
+    both = (n: (s: Sum) => number) => n(now) >= least && n(before) >= least,
     judged = both((s) => s.reviewed);
   return {
     score: both(played) ? before.score : undefined,
@@ -150,8 +155,16 @@ export function against(now: Sum, before?: Sum): Partial<Sum> {
     blunders: judged ? before.blunders : undefined,
   };
 }
-/** The games of a range, and how they compare with the range before. */
-export function compared(games: Mine[], range: Range, now = Date.now()) {
+/**
+ * The games of a range, and how they compare with the range before. `since`
+ * is when the library begins, which can be long before the first of these.
+ */
+export function compared(
+  games: Mine[],
+  range: Range,
+  now = Date.now(),
+  since = games[0]?.date,
+) {
   const { from, before } = stretch(range, now),
     list = games.filter((g) => g.date >= from),
     total = sum(list);
@@ -165,9 +178,20 @@ export function compared(games: Mine[], range: Range, now = Date.now()) {
     was: {
       ...against(total, old),
       // How many were played says something only if games were kept back then.
-      games: old && games[0]?.date <= before! ? old.games : undefined,
+      games: old && since <= before! ? old.games : undefined,
     },
   };
+}
+/**
+ * The stretch of time a chart of these games covers. A range runs up to
+ * today, all games run up to the last of them.
+ */
+export function frame(list: Mine[], range: Range, now = Date.now()) {
+  const last = list.at(-1)?.date ?? now,
+    // A game from a clock that ran ahead still belongs on the chart.
+    to = range === "all" ? last : Math.max(now, last);
+  // Games of one evening do not fill the whole width.
+  return { from: Math.min(list[0]?.date ?? to, to - 4 * 86400000), to };
 }
 const kept = new WeakMap<Row[], (number | undefined)[]>();
 /** One game as progress.ts reads it. */

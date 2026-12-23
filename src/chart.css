@@ -16,10 +16,13 @@
 .trends-plot.hit {
   cursor: pointer;
 }
+/* A layer of its own: thousands of points are not painted again because the
+   mark of the game under the pointer moves over them. */
 .trends-plot > svg {
   position: absolute;
   inset: 0;
   overflow: visible;
+  will-change: transform;
 }
 .trends-grid path {
   stroke: #2c3636;
@@ -31,17 +34,16 @@
   font-variant-numeric: tabular-nums;
 }
 .trends-line {
-  animation: trends-in 0.35s ease-out;
-}
-.trends-line path {
   fill: none;
   stroke: var(--green);
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+  animation: trends-in 0.35s ease-out;
 }
-.trends-line .under {
-  stroke: none;
+.trends-line .halo {
+  stroke: var(--panel);
+  stroke-width: 6;
 }
 .trends-dots {
   animation: trends-in 0.25s ease-out;
@@ -68,7 +70,10 @@
 }
 .trends-dots.many circle {
   stroke-width: 0.6;
-  opacity: 0.8;
+  /* Plain opacity makes a layer of every point, and thousands of them then
+     slow down everything that moves above. */
+  fill-opacity: 0.7;
+  stroke-opacity: 0.7;
 }
 .trends-dots.many .lost {
   stroke-width: 1.4;
@@ -87,7 +92,7 @@
   position: absolute;
   z-index: 3;
   display: grid;
-  grid-template-columns: 100px minmax(0, 150px);
+  grid-template-columns: 100px minmax(0, 176px);
   align-items: center;
   gap: 13px;
   padding: 9px 13px 9px 9px;
@@ -104,6 +109,7 @@
 }
 .trends-tip > div:last-child {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 .trends-tip strong {
@@ -117,10 +123,15 @@
   font-size: 13.5px;
 }
 .trends-tip small {
+  flex: none;
+  font-weight: 500;
+}
+/* Names on the sites can be twenty-five letters long. */
+.trends-tip b span,
+.trends-tip small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
 }
 .trends-tip .opening {
   display: -webkit-box;
