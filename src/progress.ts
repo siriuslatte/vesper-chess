@@ -7,6 +7,7 @@ import { dayOf, themeOf, type Kept } from "./tactics";
 import type { Book } from "./training";
 import type { Row } from "./review";
 import type { Study } from "./store";
+import { inWords, practice, weaknesses } from "./weakness";
 export type Day = {
   puzzles: number;
   fixes: number;
@@ -104,10 +105,12 @@ export type Played = {
   white: boolean;
   accuracy: number;
   /** The level shown in this one game, when it has enough moves to say. */
-  rating?: number;
+  readonly rating?: number;
   /** 1 for a win, 0 for a loss, 0.5 for a draw. */
   score?: number;
   rows: Row[];
+  /** The first position, when it is not the usual one. */
+  fen?: string;
 };
 /** The student's own reviewed games, oldest first. */
 export function played(items: Study[], me: string): Played[] {
@@ -123,24 +126,33 @@ export function played(items: Study[], me: string): Played[] {
     if (rows.filter((r) => mine(r) && !r.forced).length < 5) continue;
     const result =
       s.match?.result || s.pgn.match(/\[Result "([^"]+)"\]/)?.[1] || "";
+    // The level takes far longer to work out than the accuracy, and most pages
+    // show it for a few games only.
+    let level: { rating?: number } | undefined;
     out.push({
       id: s.id,
       date: s.date,
       white,
       accuracy: accuracy(rows, mine),
-      rating:
-        Number(
-          rated(
-            rows,
-            mine,
-            statedRating(s, side) ??
-              usual ??
-              // People are paired with their equals. A bot is no such pairing.
-              (s.match
-                ? undefined
-                : statedRating(s, white ? "black" : "white")),
-          ),
-        ) || undefined,
+      get rating() {
+        level ??= {
+          rating:
+            Number(
+              rated(
+                rows,
+                mine,
+                statedRating(s, side) ??
+                  usual ??
+                  // People are paired with their equals. A bot is no such
+                  // pairing.
+                  (s.match
+                    ? undefined
+                    : statedRating(s, white ? "black" : "white")),
+              ),
+            ) || undefined,
+        };
+        return level.rating;
+      },
       score:
         result === "1/2-1/2"
           ? 0.5
@@ -150,6 +162,7 @@ export function played(items: Study[], me: string): Played[] {
               ? +!white
               : undefined,
       rows,
+      fen: s.pgn.match(/\[FEN "([^"]+)"\]/)?.[1],
     });
   }
   return out.sort((a, b) => a.date - b.date);
@@ -194,27 +207,27 @@ export type Target =
   | { room: "bots" }
   | { room: "review"; id: string }
   | { room: "library"; tab: "new" | "all" };
-export type Advice = { title: string; text: string; cta: string; go: Target };
+export type Advice = {
+  title: string;
+  text: string;
+  cta: string;
+  go: Target;
+  /** The part of the game it is about, if it is about one. */
+  phase?: string;
+};
 /** The one thing that would help most right now. */
 export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
   const recent = games.slice(-20),
     own = recent.flatMap((g) => g.rows.filter((r) => r.white === g.white));
+  const [worst] = weaknesses(games);
+  if (worst)
+    return {
+      title: worst.name,
+      text: inWords(worst),
+      cta: "Practice these " + worst.cases.length,
+      go: practice(worst),
+    };
   if (recent.length >= 3) {
-    const mates = own.filter(
-      (r) => r.loss > 0.05 && r.tags.some((t) => t.startsWith("Missed mate")),
-    ).length;
-    if (mates >= 3)
-      return {
-        title: "Finish the game",
-        text:
-          "You let " +
-          mates +
-          " forced mates go in your last " +
-          recent.length +
-          " games. Mating patterns are quick to learn.",
-        cta: "Mate puzzles",
-        go: { room: "puzzles", theme: "mateIn2" },
-      };
     const parts = byPhase(games).filter(
         (p) => p.games >= 3 && p.accuracy !== undefined,
       ),
@@ -240,6 +253,7 @@ export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
       if (weak.phase === "Endgame")
         return {
           title: "Your endgames cost the most",
+          phase: weak.phase,
           text,
           cta: "Train endgames",
           go: { room: "endgames" },
@@ -247,12 +261,14 @@ export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
       if (weak.phase === "Opening")
         return {
           title: "Your openings cost the most",
+          phase: weak.phase,
           text,
           cta: "Train openings",
           go: { room: "openings" },
         };
       return {
         title: "Your middlegames cost the most",
+        phase: weak.phase,
         text,
         cta: "Solve puzzles",
         go: { room: "puzzles", mode: "rated" },
@@ -266,29 +282,29 @@ export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
         text:
           "About " +
           blunders.toFixed(1) +
-          " blunders a game. Most of them leave a piece hanging, so look at what your move stops defending.",
+          " blunders a game. Before you let go of a piece, look at what they can take.",
         cta: slips ? "Fix my mistakes" : "Hanging pieces",
         go: slips
           ? { room: "puzzles", mode: "mistakes" }
           : { room: "puzzles", theme: "hangingPiece" },
       };
   }
-  const worst = Object.entries(puzzles.themes)
+  const weakest = Object.entries(puzzles.themes)
     .map(([id, [won, lost]]) => ({ id, won, all: won + lost }))
     .filter((t) => t.all >= 6 && t.won / t.all < 0.5 && themeOf(t.id))
     .sort((a, b) => a.won / a.all - b.won / b.all)[0];
-  if (worst)
+  if (weakest)
     return {
-      title: themeOf(worst.id)!.name + " needs work",
+      title: themeOf(weakest.id)!.name + " needs work",
       text:
         "You solved " +
-        worst.won +
+        weakest.won +
         " of " +
-        worst.all +
+        weakest.all +
         " puzzles with this idea. " +
-        themeOf(worst.id)!.about,
+        themeOf(weakest.id)!.about,
       cta: "Train it",
-      go: { room: "puzzles", theme: worst.id },
+      go: { room: "puzzles", theme: weakest.id },
     };
   if (slips)
     return {
