@@ -59,6 +59,7 @@ const game = (x: Partial<Mine> & { date: number }): Mine =>
     white: true,
     foe: "Birch",
     rows: [],
+    ucis: Array(80).fill("d2d4"),
     ...x,
   }) as unknown as Mine;
 const blank = { games: [], items: [], log: {}, kept: fresh() };
@@ -192,11 +193,11 @@ test("a week without anything", () => {
   );
   assert.equal(x.puzzles.ever, false);
   assert.equal(beginning([], {}, fresh()), undefined);
-  assert.equal(
-    focus({ ...blank, me: "" }, weekOf(NOW)).go.room,
-    "bots",
-    "Without a game the advice is to play one",
-  );
+  // The page asks for a game itself, so the advice is something else.
+  assert.deepEqual(focus({ ...blank, me: "" }, weekOf(NOW)).go, {
+    room: "puzzles",
+    theme: "mateIn1",
+  });
 });
 test("the first day there is something of", () => {
   const first = beginning(games, {}, fresh())!;
@@ -243,6 +244,17 @@ test("the most expensive move is a clear mistake of the student", () => {
   assert.equal(dearest([b])!.g, b);
   assert.equal(dearest([game({ date: 3, rows: [row({})] })]), undefined);
   assert.equal(dearest([]), undefined);
+  // Without the move or a better one there is nothing to draw.
+  const worst = { label: "Blunder", loss: 0.9 } as const,
+    pv = { pv: [] } as unknown as Row["best"];
+  assert.equal(
+    dearest([game({ date: 4, rows: [row({ ...worst, best: pv })] })]),
+    undefined,
+  );
+  assert.equal(
+    dearest([game({ date: 5, ucis: [], rows: [row(worst)] })]),
+    undefined,
+  );
 });
 test("the puzzle rating moves from the week before", () => {
   const w = weekOf(NOW),
@@ -313,16 +325,32 @@ test("one thing to work on, from the week itself when it can say", () => {
     tip = focus({ ...x, games: week.map(even) }, w);
   assert.ok(ids.length > 0);
   assert.deepEqual(tip.go, { room: "puzzles", mode: "mistakes", only: ids });
-  // Games nobody has reviewed yet are where to start.
-  const unseen = games.map((g) => ({ ...g, rows: [], accuracy: undefined }));
+  // The page asks for a review of the week's own games. When only older ones
+  // are waiting, the newest of them is where to start.
+  const unseen = games.map((g) => ({ ...g, rows: [], accuracy: undefined })),
+    older = unseen.filter((g) => g.date < w.from);
   assert.deepEqual(focus({ ...x, games: unseen }, w).go, {
+    room: "puzzles",
+    theme: "mateIn1",
+  });
+  assert.deepEqual(focus({ ...x, games: older }, w).go, {
     room: "review",
-    id: week.at(-1)!.id,
+    id: older.at(-1)!.id,
+  });
+  // Two clean games are too few to say that there is no weak spot.
+  const clean = (n: number) =>
+    focus({ ...x, items: [], games: week.slice(0, n).map(even) }, w).go;
+  assert.deepEqual(clean(2), { room: "puzzles", theme: "mateIn1" });
+  // A theme that goes wrong is known without any game.
+  const kept = { ...fresh(), themes: { fork: [2, 8] } } as Kept;
+  assert.deepEqual(focus({ ...x, games: unseen, kept }, w).go, {
+    room: "puzzles",
+    theme: "fork",
   });
   // Games after the week do not speak for it.
   const early = weekOf(games[0].date);
-  assert.equal(
-    focus({ ...x, items: [] as Study[], games: games.slice(1) }, early).go.room,
-    "bots",
+  assert.deepEqual(
+    focus({ ...x, items: [] as Study[], games: games.slice(1) }, early).go,
+    { room: "puzzles", theme: "mateIn1" },
   );
 });

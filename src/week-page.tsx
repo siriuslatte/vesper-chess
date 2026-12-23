@@ -9,14 +9,14 @@ import { Ring, Spark } from "./bits";
 import { Diagram } from "./board";
 import { Delta, Tally } from "./chart";
 import { Guide } from "./coach";
-import { mainTrace, sans } from "./game";
+import { INITIAL_FEN, mainTrace, position, sans } from "./game";
 import type { Mine, PageProps } from "./games";
 import { readLog, type Day, type Target } from "./progress";
 import type { Row } from "./review";
 import { RoomIcon } from "./rooms";
 import { describe } from "./shelf";
 import { read } from "./tactics";
-import { against, levelOf, type Sum } from "./trends";
+import { against, few, levelOf, type Sum } from "./trends";
 import {
   beginning,
   focus,
@@ -24,6 +24,7 @@ import {
   recap,
   spanOf,
   weekOf,
+  type Week,
   type WeekDay,
 } from "./week";
 import "./week.css";
@@ -74,11 +75,14 @@ export function WeekPage({
       ...recap(all, week, now),
       week,
       trend,
-      was: against(trend.at(-1)!.sum, trend.at(-2)!.sum),
+      // Both averages stand side by side below, so the same few games do.
+      was: against(trend.at(-1)!.sum, trend.at(-2)!.sum, few),
       level: levelOf(trend.at(-1)!.games),
       span: spanOf(week, now),
       tip: focus(all, week),
       more: first !== undefined && first < week.from,
+      /** Whether a week lies before everything there is. */
+      early: (w: Week) => first === undefined || first >= w.to,
     };
   }, [games, items, me, saved, away]);
   const { sum, puzzles } = x,
@@ -164,6 +168,7 @@ export function WeekPage({
                   <button
                     key={w.week.from}
                     className={i === x.trend.length - 1 ? "now" : ""}
+                    disabled={x.early(w.week)}
                     aria-label={
                       spanOf(w.week) +
                       (value === undefined
@@ -191,7 +196,8 @@ export function WeekPage({
         )}
         {!sum.games ? (
           <Say
-            alone={bare}
+            size={bare ? "alone" : "wide"}
+            board={<Diagram p={beginningBoard} theme={theme} flip={false} />}
             text={
               away
                 ? "No games that week. Everybody needs a break."
@@ -200,11 +206,31 @@ export function WeekPage({
             cta="Play a bot"
             act={() => go({ room: "bots" })}
           />
-        ) : !sum.reviewed && x.open ? (
+        ) : !x.best && !x.worst && x.open ? (
           <Say
-            text="I haven’t seen these games yet. Show me one?"
+            size="wide"
+            board={<Last g={x.open} {...{ theme, book, me }} />}
+            text={
+              sum.reviewed
+                ? "I haven’t seen all of these games yet. Show me one?"
+                : sum.games > 1
+                  ? "I haven’t seen these games yet. Show me one?"
+                  : "I haven’t seen this game yet. Show me?"
+            }
             cta="Review a game"
             act={() => go({ room: "review", id: x.open!.id })}
+          />
+        ) : !x.best && !x.worst ? (
+          <Say
+            size="wide"
+            board={<Last g={x.games.at(-1)!} {...{ theme, book, me }} />}
+            text={
+              "Only short games " +
+              (away ? "that" : "this") +
+              " week. Give me a longer one."
+            }
+            cta="Play a bot"
+            act={() => go({ room: "bots" })}
           />
         ) : (
           <>
@@ -215,14 +241,27 @@ export function WeekPage({
                 {...{ theme, book, me }}
                 open={() => open(x.best!.id)}
               />
+            ) : x.open ? (
+              <Say
+                text="No best game so far. Show me another one?"
+                cta="Review a game"
+                act={() => go({ room: "review", id: x.open!.id })}
+              />
             ) : (
-              <Say text="Short games this week. Give me a longer one." />
+              <Say text="Too short to have a best game. Give me a longer one." />
             )}
             {x.worst ? (
               <Moment
                 {...x.worst}
                 {...{ theme, book, me }}
                 open={() => open(x.worst!.g.id, x.worst!.row.i + 1)}
+              />
+            ) : x.open ? (
+              // Not every game was looked at, so this is no praise yet.
+              <Say
+                text="No big mistake so far. Show me another game?"
+                cta="Review a game"
+                act={() => go({ room: "review", id: x.open!.id })}
               />
             ) : (
               <Say happy text="Not one big mistake. That is how you climb." />
@@ -377,13 +416,20 @@ function PuzzleDays({ days }: { days: WeekDay[] }) {
     </div>
   );
 }
-type Look = { theme: Theme; book: string; me: string; open: () => void };
+type Eyes = { theme: Theme; book: string; me: string };
+type Look = Eyes & { open: () => void };
+const beginningBoard = position(INITIAL_FEN);
 const Foe = ({ g }: { g: Mine }) => (
   <span className="week-foe">
     {word(g) && <i className={word(g)} />}
-    {g.foe}
+    <span>{g.foe}</span>
   </span>
 );
+/** The board as a game left it. */
+function Last({ g, theme, book, me }: Eyes & { g: Mine }) {
+  const card = describe(g.s, book, me);
+  return <Diagram p={card.p} theme={theme} flip={!g.white} last={card.last} />;
+}
 function Best({
   g,
   only,
@@ -392,19 +438,18 @@ function Best({
   me,
   open,
 }: Look & { g: Mine; only: boolean }) {
-  const card = describe(g.s, book, me);
   return (
     <button className="card week-look" data-look="best" onClick={open}>
       <h2>{only ? "Your game" : "Best game"}</h2>
       <div>
         <div className="week-board">
-          <Diagram p={card.p} theme={theme} flip={!g.white} last={card.last} />
+          <Last {...{ g, theme, book, me }} />
         </div>
         <div className="week-facts">
           <strong>{g.accuracy!.toFixed(1)}</strong>
           <small>Accuracy</small>
           <Foe g={g} />
-          <small>{g.family}</small>
+          {g.family && <small>{g.family}</small>}
           <small>{day(g.date)}</small>
         </div>
       </div>
@@ -463,30 +508,31 @@ function Moment({
 function Say({
   text,
   happy,
-  alone,
+  size,
+  board,
   cta,
   act,
 }: {
   text: string;
-  /** The whole row is free. */
-  alone?: boolean;
   happy?: boolean;
+  /** Two places of the row, or all three. */
+  size?: "wide" | "alone";
+  board?: React.ReactNode;
   cta?: string;
   act?: () => void;
 }) {
   return (
-    <div
-      className={
-        "card week-say" + (alone ? " week-alone" : act ? " week-wide" : "")
-      }
-    >
-      <Guide mood={happy ? "happy" : "calm"} />
-      <b>{text}</b>
-      {act && (
-        <button className="primary" onClick={act}>
-          {cta} <Icon name="arrow" />
-        </button>
-      )}
+    <div className={"card week-say" + (size ? " week-" + size : "")}>
+      {board && <div className="week-board">{board}</div>}
+      <div>
+        <Guide mood={happy ? "happy" : "calm"} />
+        <b>{text}</b>
+        {act && (
+          <button className="primary" onClick={act}>
+            {cta} <Icon name="arrow" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

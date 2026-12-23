@@ -263,6 +263,7 @@
 }
 .week-facts {
   display: grid;
+  grid-template-columns: minmax(0, auto);
   justify-items: start;
   gap: 5px;
   min-width: 0;
@@ -281,8 +282,14 @@
   display: flex;
   align-items: center;
   gap: 7px;
+  max-width: 100%;
   margin-top: 5px;
   font-size: 14.5px;
+}
+.week-foe span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .week-foe i {
   flex: none;
@@ -313,9 +320,15 @@
 .week-move.week-better {
   color: var(--green);
 }
-.week-say {
+.week-cards > .week-say {
+  flex-direction: row;
   align-items: center;
   justify-content: center;
+  gap: 40px;
+}
+.week-say > div:last-child {
+  display: grid;
+  justify-items: center;
   gap: 13px;
   text-align: center;
 }

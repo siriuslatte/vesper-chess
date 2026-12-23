@@ -85,9 +85,12 @@ export function bestOf(games: Mine[]) {
 /** The one move of the student that gave away the most. */
 export function dearest(games: Mine[]) {
   let out: { g: Mine; row: Row } | undefined;
+  // It is drawn on a board, so the move and the better one have to be there.
+  const drawn = (g: Mine, row: Row) => !!g.ucis[row.i] && !!row.best.pv[0];
   for (const g of games)
     for (const row of own(g))
-      if (costly(row) && (!out || row.loss > out.row.loss)) out = { g, row };
+      if (costly(row) && drawn(g, row) && (!out || row.loss > out.row.loss))
+        out = { g, row };
   return out;
 }
 /** The puzzles of a week, and what they did to the rating. */
@@ -171,6 +174,13 @@ export const lately = (games: Mine[], w: Week, count = 6) =>
       list = games.filter(inside(week));
     return { week, away, games: list, sum: sum(list) };
   });
+/** What to do before the coach has seen a game. */
+const warmup: Advice = {
+  title: "Warm up with a checkmate",
+  text: "One move ends the game. Find it.",
+  cta: "Mate in 1",
+  go: { room: "puzzles", theme: "mateIn1" },
+};
 /**
  * What to work on. A week with enough reviewed games speaks for itself, and
  * its own mistakes are the ones to practice. Any other week is read together
@@ -184,20 +194,33 @@ export function focus(
       (g) => g.accuracy !== undefined && g.date < w.to,
     ),
     list = reviewed.filter(inside(w));
-  const open = x.games.filter((g) => !g.rows.length && g.date < w.to).at(-1);
-  if (!reviewed.length && open)
-    return {
-      title: "Show me one of these games",
-      text: "Review it, then I can see where your points go.",
-      cta: "Review a game",
-      go: { room: "review", id: open.id },
-    };
-  if (list.length < few)
-    return advice(
+  if (!reviewed.length) {
+    // The page itself asks for a game of the week, or for a first one.
+    const open = x.games
+        .filter((g) => !g.rows.length && g.date < w.from)
+        .at(-1),
+      tip = advice([], x.kept, 0);
+    if (tip.go.room !== "bots") return tip;
+    return open && !x.games.some(inside(w))
+      ? {
+          title: "Show me one of your games",
+          text: "Review it, then I can see where your points go.",
+          cta: "Review a game",
+          go: { room: "review", id: open.id },
+        }
+      : warmup;
+  }
+  if (list.length < few) {
+    const tip = advice(
       reviewed.map(asPlayed),
       x.kept,
       dueSlips(slips(x.items, x.me), loadBook("slips")).length,
     );
+    // One or two games cannot show that there is no weak spot.
+    return reviewed.length < few && "mode" in tip.go && tip.go.mode === "rated"
+      ? warmup
+      : tip;
+  }
   const only = slips(
       list.map((g) => g.s),
       x.me,
