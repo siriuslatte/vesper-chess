@@ -176,47 +176,6 @@
   background: #2e422f;
   color: #b1d98c;
 }
-.endgame-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(318px, 1fr));
-  gap: 11px;
-}
-.endgame-grid button {
-  display: grid;
-  grid-template-columns: 136px minmax(0, 1fr);
-  justify-content: stretch;
-  align-items: center;
-  gap: 15px;
-  padding: 10px;
-  text-align: left;
-  white-space: normal;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  transition:
-    transform 0.16s,
-    border-color 0.16s;
-}
-.endgame-grid button:hover {
-  transform: translateY(-2px);
-  border-color: var(--green);
-  background: var(--panel);
-}
-.endgame-grid .diagram {
-  border-radius: 6px;
-  overflow: hidden;
-}
-.endgame-grid span {
-  display: grid;
-  justify-items: start;
-  gap: 5px;
-}
-.endgame-grid b {
-  font-size: 15.5px;
-}
-.endgame-grid small {
-  font-weight: 500;
-}
 /* One exercise on the board. */
 .dots {
   display: flex;
