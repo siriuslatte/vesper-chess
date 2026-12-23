@@ -1,6 +1,6 @@
 // What the student did each day, how the games are going, and what to train
 // next. All of it is worked out from what is already saved on this computer.
-import { accuracy, rated } from "./accuracy";
+import { accuracy, rated, sideAccuracy } from "./accuracy";
 import { parseGames } from "./game";
 import { termsOf } from "./level";
 import { lessons } from "./endings";
@@ -94,11 +94,12 @@ export type Played = {
   id: string;
   date: number;
   white: boolean;
-  accuracy: number;
   /**
-   * The level shown in this one game, when it has enough moves to say. It
-   * takes some work, so it is read only when someone asks.
+   * How well this one game was played, and the level it shows when it has
+   * enough moves to say. Both take some work, so they are read only when
+   * someone asks.
    */
+  readonly accuracy: number;
   readonly rating?: number;
   /** 1 for a win, 0 for a loss, 0.5 for a draw. */
   score?: number;
@@ -126,7 +127,9 @@ export function played(items: Study[], me: string): Played[] {
       id: s.id,
       date: s.date,
       white,
-      accuracy: accuracy(rows, mine),
+      get accuracy() {
+        return sideAccuracy(rows, white);
+      },
       get rating() {
         return rated(rows, white, () => termsFor(s));
       },

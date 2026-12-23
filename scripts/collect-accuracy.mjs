@@ -1,47 +1,91 @@
-// Collects public games that Chess.com has reviewed, to compare accuracies.
-// Keeps only moves, ratings and accuracies, never a name or a link.
-// One request at a time, as the API asks. node scripts/collect-accuracy.mjs
-import { mkdirSync, writeFileSync } from "node:fs";
+// Collects public games that Chess.com has reviewed, through its public API and
+// one request at a time, as it asks. Keeps moves, ratings, accuracies and clock
+// times, never a name or a link. One game a line, saved as it goes.
+// node scripts/collect-accuracy.mjs <seed> <file> <how many> <most per 200 points>
+import { appendFileSync, writeFileSync } from "node:fs";
+const [, , seedText, file, wanted, most] = process.argv;
 const headers = { "User-Agent": "chess-accuracy-study/1.0" };
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let slow = 0;
 async function get(url) {
-  try {
-    const r = await fetch("https://api.chess.com/pub/" + url, { headers });
-    if (r.status === 429) await new Promise((ok) => setTimeout(ok, 30000));
-    return r.ok ? await r.json() : {};
-  } catch {
-    return {};
+  for (let turn = 0; turn < 3; turn++) {
+    try {
+      const r = await fetch("https://api.chess.com/pub/" + url, {
+        headers,
+        signal: AbortSignal.timeout(30000),
+      });
+      if (r.status === 429) {
+        slow++;
+        await wait(30000 * (turn + 1));
+        continue;
+      }
+      return r.ok ? await r.json() : {};
+    } catch {
+      await wait(2000);
+    }
   }
+  return {};
 }
-const out = [],
-  perBand = {},
-  LIMIT = Number(process.argv[5]) || 230;
-const band = (r) => Math.min(11, Math.floor(r / 200));
-// A second run with another number finds other games.
-let seed = Number(process.argv[2]) || 7;
+let seed = Number(seedText);
 const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 const lists = [];
-mkdirSync(".tmp/cal", { recursive: true });
-for (const c of ["NZ", "MX", "IN", "DE", "NO", "PH", "BR", "ZA", "US"])
+for (const c of [
+  "US",
+  "IN",
+  "GB",
+  "DE",
+  "FR",
+  "ES",
+  "BR",
+  "MX",
+  "PH",
+  "ZA",
+  "NZ",
+  "AU",
+  "CA",
+  "IT",
+  "PL",
+  "NL",
+  "SE",
+  "NO",
+  "TR",
+  "ID",
+  "AR",
+  "CO",
+  "EG",
+  "NG",
+  "KE",
+])
   lists.push((await get("country/" + c + "/players")).players || []);
-for (const t of ["NM", "CM", "WFM", "FM"])
+for (const t of ["NM", "CM", "WFM", "FM", "WCM", "IM"])
   lists.push((await get("titled/" + t)).players || []);
-for (
-  let i = 0;
-  i < 2600 && out.length < (Number(process.argv[4]) || 2400);
-  i++
-) {
+console.log("players", lists.map((l) => l.length).join(" "));
+writeFileSync(file, "");
+const perBand = {},
+  asked = new Set();
+let n = 0;
+for (let i = 0; i < 60000 && n < Number(wanted); i++) {
   const list = lists[i % lists.length],
     name = list[Math.floor(random() * list.length)];
-  if (!name) continue;
-  const months = (await get("player/" + name + "/games/archives")).archives;
-  if (!months?.length) continue;
+  if (!name || asked.has(name)) continue;
+  asked.add(name);
+  const months = (
+    await get("player/" + encodeURIComponent(name) + "/games/archives")
+  ).archives;
+  if (!months?.length || months.at(-1).slice(-7) < "2025/01") continue;
   const { games = [] } = await get(months.at(-1).split("/pub/")[1]);
   let taken = 0;
   for (const g of games.reverse()) {
-    if (taken === 8) break;
-    if (!g.accuracies || g.rules !== "chess" || !g.pgn || !g.rated) continue;
-    if (!["rapid", "blitz"].includes(g.time_class) || g.initial_setup === "x")
+    if (taken === 10) break;
+    if (
+      !g.accuracies ||
+      g.rules !== "chess" ||
+      !g.pgn ||
+      !g.rated ||
+      /SetUp/.test(g.pgn)
+    )
       continue;
+    if (!["rapid", "blitz", "bullet"].includes(g.time_class)) continue;
     const moves = g.pgn
       .split("\n\n")
       .slice(1)
@@ -51,34 +95,37 @@ for (
       .replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/, "")
       .trim()
       .split(/\s+/);
-    const b = band((g.white.rating + g.black.rating) / 2);
-    if (moves.length < 16 || moves.length > 140 || /SetUp/.test(g.pgn))
-      continue;
-    if ((perBand[b] || 0) >= LIMIT) continue;
+    if (moves.length < 16 || moves.length > 160) continue;
+    const b = Math.min(12, Math.floor((g.white.rating + g.black.rating) / 400));
+    if ((perBand[b] || 0) >= Number(most)) continue;
+    const clocks = [...g.pgn.matchAll(/\[%clk ([\d.:]+)\]/g)].map((m) => m[1]);
     perBand[b] = (perBand[b] || 0) + 1;
     taken++;
-    const clocks = [...g.pgn.matchAll(/\[%clk ([\d.:]+)\]/g)].map((m) => m[1]);
-    out.push({
-      // Games found through one player stay together when testing.
-      group: i,
-      moves: moves.join(" "),
-      time: g.time_class,
-      // Clock times count for the game rating.
-      control: g.time_control,
-      clocks: clocks.length === moves.length ? clocks.join(" ") : undefined,
-      rating: [g.white.rating, g.black.rating],
-      accuracy: [g.accuracies.white, g.accuracies.black],
-    });
+    n++;
+    appendFileSync(
+      file,
+      JSON.stringify({
+        group: i,
+        moves: moves.join(" "),
+        time: g.time_class,
+        control: g.time_control,
+        clocks: clocks.length === moves.length ? clocks.join(" ") : undefined,
+        month: months.at(-1).slice(-7),
+        ended: g.end_time ? Math.floor(g.end_time / 86400) : undefined,
+        result:
+          g.white.result === "win" ? 1 : g.black.result === "win" ? 0 : 0.5,
+        rating: [g.white.rating, g.black.rating],
+        accuracy: [g.accuracies.white, g.accuracies.black],
+      }) + "\n",
+    );
   }
-  if (i % 50 === 0) {
-    console.log(i, out.length, JSON.stringify(perBand));
-    if (out.length)
-      writeFileSync(
-        process.argv[3] || ".tmp/cal/games.json",
-        JSON.stringify(out),
-      );
-  }
+  if (i % 100 === 0)
+    console.log(
+      new Date().toTimeString().slice(0, 8),
+      i,
+      n,
+      slow,
+      JSON.stringify(perBand),
+    );
 }
-mkdirSync(".tmp/cal", { recursive: true });
-writeFileSync(process.argv[3] || ".tmp/cal/games.json", JSON.stringify(out));
-console.log("done", out.length, JSON.stringify(perBand));
+console.log("done", n, JSON.stringify(perBand));

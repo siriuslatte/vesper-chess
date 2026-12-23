@@ -1,5 +1,5 @@
 // The game rating on Chess.com's scale. Run train-level.py first.
-// tsx scripts/fit-rating.ts scored.json [more.json] [--write]
+// tsx scripts/fit-rating.ts scored.jsonl [more.jsonl] [--write]
 //
 // Chess.com does not publish its formula, nor the numbers next to its games.
 // What is public are reports of people about their own reviews: the ratings,
@@ -10,12 +10,10 @@
 // A game without ratings has only its moves. For those the network of
 // src/level.ts stands in for the ratings.
 import { readFileSync, writeFileSync } from "node:fs";
-import { byRatings, hints, total, type Rule } from "../src/accuracy";
-import table from "../src/accuracy.json";
+import { byRatings, hints, measure, type Rule } from "../src/accuracy";
 import { INITIAL_FEN } from "../src/game";
 import { kindsOf, levels } from "../src/level";
-import { walk } from "../src/training";
-import { choices, fold, mean, sides, type Side } from "./calibration";
+import { choices, fold, mean, moves, scored, type Side } from "./calibration";
 /** Weighted least squares over a few columns. */
 function solve(rows: number[][], goal: number[], weight: number[]) {
   const n = rows[0].length,
@@ -115,21 +113,31 @@ console.log(
 );
 console.log(rule);
 // The rating a game implies, for games that state none.
-type Player = { d: Side; hints: number[]; accuracy: number; other: number };
+type Player = {
+  d: Omit<Side, "nodes">;
+  hints: number[];
+  accuracy: number;
+  other: number;
+};
 const rows: Player[] = [];
 for (const file of process.argv.slice(2).filter((a) => !a.startsWith("--"))) {
-  const games = JSON.parse(readFileSync(file, "utf8")),
-    data = sides([file]);
-  for (let i = 0; i < data.length; i += 2) {
-    const pair = data.slice(i, i + 2),
-      g = games[Number(pair[0].game.slice(file.length))],
-      moves = pair.flatMap((d) => d.moves).sort((a, b) => a.ply - b.ply),
-      kinds = kindsOf(INITIAL_FEN, walk(g.moves.split(" ")).ucis)!,
-      both = levels(moves, kinds, {
+  for (const g of scored(file)) {
+    // The deepest search of every game.
+    const all = moves(g, g.nodes.length - 1),
+      pair = [0, 1].map((side) => ({
+        moves: all.filter((m) => m.ply % 2 === side),
+        accuracy: g.accuracy[side],
+        rating: g.rating[side],
+        group: file + g.group,
+        game: file + g.id,
+      })),
+      both = levels(all, kindsOf(INITIAL_FEN, g.ucis.split(" "))!, {
         control: g.control || (g.time === "blitz" ? "300" : "600"),
-        left: g.clocks,
+        left: g.clocks
+          ?.split(" ")
+          .map((c) => c.split(":").reduce((s, v) => s * 60 + Number(v), 0)),
       }),
-      played = pair.map((d) => total(d.parts, table.points));
+      played = pair.map((d) => measure(d.moves));
     for (const [side, d] of pair.entries())
       if (choices(d).length >= 5)
         rows.push({
