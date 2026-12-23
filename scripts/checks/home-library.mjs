@@ -273,6 +273,25 @@ export default async function check(t) {
   await says(".band b", "300");
   assert.equal(await page.locator(".games").evaluate((e) => e.scrollTop), 0);
   await shot("library-many");
+  // The pages of Progress read as many games without standing still.
+  const drawn = () =>
+      page.evaluate(
+        () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))),
+      ),
+    slow = [];
+  for (const name of ["Progress", "Openings", "Time", "Week", "Home"]) {
+    const click = performance.now();
+    if (["Progress", "Home"].includes(name)) await room(name);
+    else
+      await page.locator(".insights .sides button", { hasText: name }).click();
+    await page
+      .locator(name === "Home" ? ".home .focus" : ".insights .card")
+      .first()
+      .waitFor({ timeout: moment });
+    await drawn();
+    slow.push(name + " " + Math.round(performance.now() - click) + " ms");
+  }
+  console.log("Progress with them: " + slow.join(", "));
 
   // A handful of games, and none but the sample game.
   for (const n of [6, 2, 0]) {
