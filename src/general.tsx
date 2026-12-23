@@ -2,12 +2,16 @@
 import { BackupSettings } from "./backup-settings";
 import { SoundSettings } from "./sound-settings";
 import { UpdateSettings } from "./update-settings";
-import type { Env } from "./store";
-export function General(props: { env: Env; tell: (text: string) => void }) {
+import type { Env, Study } from "./store";
+export function General(props: {
+  env: Env;
+  items: Study[];
+  tell: (text: string) => void;
+}) {
   return (
     <>
       <SoundSettings />
-      <BackupSettings tell={props.tell} />
+      <BackupSettings {...props} />
       <UpdateSettings {...props} />
     </>
   );

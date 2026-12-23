@@ -199,6 +199,7 @@ export function Editor({
 }
 type SettingsProps = {
   env: Env;
+  items: Study[];
   c: Config;
   opt: Options;
   theme: Theme;
@@ -240,6 +241,7 @@ async function imageFile(f: File) {
 }
 export function Settings({
   env,
+  items,
   c,
   opt,
   theme,
@@ -364,7 +366,7 @@ export function Settings({
         ))}
       </div>
       {page === "General" ? (
-        <General {...{ env, tell }} />
+        <General {...{ env, items, tell }} />
       ) : page === "Engines" ? (
         <>
           <div className="row wide">

@@ -43,6 +43,12 @@ runs:
       run: |
         node scripts/package.mjs --share --folder
         node scripts/windows-installer.mjs --share
+    # What installed copies update themselves from: a list of the app's files
+    # with their hashes and one archive with the files.
+    - name: Pack the update
+      shell: bash
+      run: |
+        node scripts/bundle.mjs
         ls -l release/share
     # The fifth desktop test, smoke.mjs, needs a graphics card and runs on the
     # developer's PC only. This machine has few processors, so a full review

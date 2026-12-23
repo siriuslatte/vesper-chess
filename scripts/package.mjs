@@ -11,14 +11,16 @@ import { execFileSync } from "node:child_process";
 import { rcedit } from "rcedit";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
+import { parts, repository } from "./bundle.mjs";
 import { shell } from "./shell.mjs";
 import { logoOf, writeWindowsIcon } from "./generate-icon.mjs";
 const require = createRequire(import.meta.url);
 require("electron");
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
-// --share makes a copy for someone else's computer: without the folder this
-// one looks in for updates, and without the GPU engine, which only runs on
-// some graphics cards and is most of the download.
+// --share makes a copy for someone else's computer. It gets its updates from
+// the releases on GitHub instead of a folder of this one, and goes without
+// the GPU engine, which only runs on some graphics cards and is most of the
+// download.
 const share = process.argv.includes("--share");
 const edition = share
   ? "Vesper-Share"
@@ -50,15 +52,17 @@ await rcedit(root + "Vesper.exe", {
   "product-version": version,
   "file-version": version,
 });
-for (const d of ["dist", "assets", "package.json"])
-  cpSync(d, app + d, { recursive: true });
-// The installed app looks here for new versions of its code. The path is of
-// this computer, so a copy for someone else goes without it.
-if (!share)
-  writeFileSync(
-    app + "update.json",
-    JSON.stringify({ folder: resolve("release/updates"), shell: shell() }),
-  );
+for (const d of parts) cpSync(d, app + d, { recursive: true });
+// The installed app looks here for new versions of its code: in a folder of
+// this computer, or in the releases of the repository it was built from. A
+// copy for someone else never has the folder.
+const channel = {
+  folder: share ? undefined : resolve("release/updates"),
+  repository: repository(),
+  shell: shell({ share }),
+};
+if (channel.folder || channel.repository)
+  writeFileSync(app + "update.json", JSON.stringify(channel));
 for (const d of [
   "src",
   "scripts",

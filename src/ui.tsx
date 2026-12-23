@@ -20,8 +20,10 @@ import { Puzzles } from "./puzzles";
 import { Endgames } from "./endgames";
 import { owner, usualRating } from "./mistakes";
 import type { Target } from "./progress";
+import type { Found } from "./releases";
 import { Icon, Logo, Piece, Skin, upgradeTheme, type Theme } from "./art";
 import { create, library, remove, save, type Study, type Env } from "./store";
+import { settle } from "./backup-store";
 import { unseen, useReviews } from "./inbox";
 import type { View } from "./shelf";
 import { demo } from "./game";
@@ -103,7 +105,8 @@ const err = (e: unknown) =>
     .replace(/^.*?Error: /, "")
     .replace(/^Error: /, "");
 
-function App({ initial, env }: { initial: Study[]; env: Env }) {
+type Start = { initial: Study[]; env: Env; restored: boolean };
+function App({ initial, env, restored }: Start) {
   const [items, setItems] = useState(initial);
   // Every day starts with the plan for it.
   const [room, enter] = useState<Room>("home");
@@ -123,7 +126,10 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
   const showOverview = useRef<() => void>(null);
   const [id, setId] = useState(localStorage.getItem("recent") || initial[0].id),
     [modal, show] = useState(""),
-    [message, tell] = useState("");
+    [message, tell] = useState(() => {
+      const n = initial.filter((x) => !x.example).length;
+      return restored ? "Restored " + n + (n === 1 ? " game" : " games") : "";
+    });
   const [editorFen, setEditorFen] = useState(INITIAL_FEN);
   const [start, setStart] = useState<number>(),
     [raw, paste] = useState(""),
@@ -136,7 +142,7 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
     ),
     [opt, setOpt] = useState<Options>(() => load("options", appearance));
   const [environment, setEnv] = useState(env);
-  const [update, offer] = useState("");
+  const [update, offer] = useState<Found>();
   const [visit, setVisit] = useState(0);
   // Games of a connected account arrive on their own.
   const linked = useAccounts(
@@ -450,11 +456,19 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
           {update && (
             <button
               className="update"
-              title={"Version " + update + " is ready. Your games are saved."}
-              onClick={() => window.desk.restart()}
+              title={
+                "Version " +
+                update.version +
+                (update.page ? " is out." : " is ready. Your games are saved.")
+              }
+              onClick={() =>
+                update.page ? window.desk.openRelease() : window.desk.restart()
+              }
             >
               <Icon name="download" />
-              Restart to update
+              {update.page
+                ? "Get version " + update.version
+                : "Restart to update"}
             </button>
           )}
           <button
@@ -716,7 +730,7 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               )}
               {modal === "Settings" && (
                 <Settings
-                  {...{ c, opt, theme, tell }}
+                  {...{ c, opt, theme, items, tell }}
                   env={environment}
                   refresh={() => window.desk.env().then(setEnv)}
                   apply={(cfg, options, skin) => {
@@ -1987,10 +2001,13 @@ function StudyView({
     </main>
   );
 }
-Promise.all([library(), window.desk.env()])
-  .then(([initial, env]) =>
+settle()
+  .then((restored) =>
+    Promise.all([library(), window.desk.env(), restored] as const),
+  )
+  .then(([initial, env, restored]) =>
     createRoot(document.getElementById("root")!).render(
-      <App {...{ initial, env }} />,
+      <App {...{ initial, env, restored }} />,
     ),
   )
   .catch((e) => (document.body.textContent = err(e)));

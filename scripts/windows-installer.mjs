@@ -35,7 +35,12 @@ const { version } = JSON.parse(
 );
 if (!existsSync(join(source, "Vesper.exe")) || !/^\d+\.\d+\.\d+$/.test(version))
   throw Error("Build the portable bot edition first.");
-if (share && existsSync(join(source, "resources", "app", "update.json")))
+const updates = join(source, "resources", "app", "update.json");
+if (
+  share &&
+  existsSync(updates) &&
+  JSON.parse(readFileSync(updates, "utf8")).folder
+)
   throw Error("The copy to share still points at this computer's updates.");
 mkdirSync(work, { recursive: true });
 if (!existsSync(wix))

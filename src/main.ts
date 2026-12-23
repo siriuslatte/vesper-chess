@@ -8,7 +8,9 @@ import { Pool, pathsAt } from "./engine";
 import { BotSession } from "./bot-engine";
 import { parseGames, position } from "./game";
 import { review, theory } from "./review";
-import { home, testing, updates } from "./home";
+import { home, log, releaseHost, testing, updates } from "./home";
+import { Releases } from "./releases";
+import * as backups from "./backup-files";
 import { Online, linkTo, sites } from "./online";
 import type { Config, Paths } from "./shared";
 // An update runs from its own folder, next to its own interface and data.
@@ -131,14 +133,30 @@ else
     const gpu = (await app.getGPUInfo("complete").catch(() => ({}))) as {
       gpuDevice?: { deviceString: string }[];
     };
-    function check() {
+    // A copy without an update folder asks the releases of its repository,
+    // over HTTPS only, wherever GitHub sends it for the files.
+    const far = session.fromPartition("updates", { cache: false });
+    far.setUserAgent("app-updater/1.0", "en");
+    far.webRequest.onBeforeRequest(({ url }, fn) =>
+      fn({
+        cancel: !url.startsWith(releaseHost ? releaseHost + "/" : "https:"),
+      }),
+    );
+    const releases = updates.repository
+      ? new Releases(updates, (url, init) => far.fetch(url, init), releaseHost)
+      : undefined;
+    let trouble = "";
+    async function check(asked = false) {
       try {
-        const found = updates.pull(version);
+        const pulled = updates.pull(version),
+          found = pulled ? { version: pulled } : await releases?.check(version);
         if (found && !win.isDestroyed()) win.webContents.send("update", found);
         return found;
       } catch (e) {
-        // The folder may be mid-copy. The next check tries again.
-        console.error(e);
+        // The folder may be mid-copy, or there is no network. The app goes on
+        // as it is and the next check tries again.
+        if (String(e) !== trouble) log((trouble = String(e)));
+        if (asked) throw Error("Could not look for updates. Try again later.");
       }
     }
     // Go back by itself if a new version never gets its window working.
@@ -149,17 +167,22 @@ else
           app.exit();
         }, 25000)
       : undefined;
+    let soon: NodeJS.Timeout | undefined;
     handle("ready", () => {
       clearTimeout(trial);
-      setTimeout(check, 1000);
+      clearTimeout(soon);
+      soon = setTimeout(check, releases ? 5000 : 1000);
       return updates.confirm(version);
     });
-    handle("checkUpdate", () => check());
+    handle("checkUpdate", () => check(true));
+    handle("openRelease", () => {
+      if (releases) return shell.openExternal(releases.page);
+    });
     handle("restart", () => {
       app.relaunch();
       app.quit();
     });
-    const watch = setInterval(check, 20000);
+    const watch = setInterval(check, releases ? 6 * 3600000 : 20000);
     win.on("closed", () => {
       clearInterval(watch);
       clearTimeout(trial);
@@ -227,6 +250,58 @@ else
         fs.writeFile(choice.filePath, text, "utf8"),
       );
       return true;
+    });
+    // Backups. The window packs and unpacks them. It never learns a path, and
+    // a file is only written where the person has just said so.
+    const safety = join(home, "backups"),
+      filters = [{ name: "Vesper backup", extensions: ["vesper"] }],
+      packed = z
+        .instanceof(Uint8Array)
+        .refine(
+          (b) => b.length <= backups.LIMIT && b[0] === 0x1f && b[1] === 0x8b,
+          "Not a backup",
+        );
+    let place: string | undefined;
+    handle("backupPlace", async () => {
+      const choice = await dialog.showSaveDialog(win, {
+        title: "Save a backup",
+        defaultPath: "Vesper " + backups.dayOf(new Date()) + ".vesper",
+        filters,
+      });
+      place = undefined;
+      if (choice.canceled || !choice.filePath) return false;
+      if (!/\.vesper$/i.test(choice.filePath))
+        throw Error("Choose a .vesper filename.");
+      place = choice.filePath;
+      return true;
+    });
+    handle("backupWrite", async (bytes) => {
+      const file = place;
+      place = undefined;
+      if (!file) throw Error("Choose where to save the backup.");
+      await backups.write(file, packed.parse(bytes));
+    });
+    handle("backupOpen", async () => {
+      const choice = await dialog.showOpenDialog(win, {
+        title: "Restore a backup",
+        properties: ["openFile"],
+        filters,
+      });
+      if (!choice.canceled && choice.filePaths[0])
+        return backups.load(choice.filePaths[0]);
+    });
+    handle("backupKeep", (bytes) => backups.keep(safety, packed.parse(bytes)));
+    handle("backupKept", async () => (await backups.newest(safety))?.made);
+    handle("backupLast", async () => {
+      const copy = await backups.newest(safety);
+      return copy && backups.load(copy.file);
+    });
+    handle("reload", () => {
+      cancel?.abort();
+      quiet?.abort();
+      opponent.close();
+      session.defaultSession.flushStorageData();
+      win.webContents.reload();
     });
     handle("search", (q, c) =>
       pool.search(query.parse(q), config.parse(c), true),

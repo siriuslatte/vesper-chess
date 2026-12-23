@@ -1,0 +1,143 @@
+/* Backup on the General page of Settings. */
+.backup {
+  margin-bottom: 14px;
+  padding: 15px 16px 16px;
+  background: var(--deep);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.backup h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.backup h3 time {
+  font-size: 13px;
+  color: var(--green);
+}
+.backup h3 em {
+  margin-left: 10px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.backup-holdings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.backup-holdings li {
+  display: grid;
+  justify-items: center;
+  padding: 11px 4px 9px;
+  background: var(--surface);
+  border-radius: 10px;
+}
+.backup-holdings span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 2px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.backup-holdings b {
+  font-size: 19px;
+  letter-spacing: -0.3px;
+}
+.backup-holdings s {
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.backup-holdings span svg {
+  color: var(--muted);
+}
+.backup-holdings s ~ b {
+  font-size: 17px;
+}
+.backup-holdings [data-turn="1"] b {
+  color: var(--green);
+}
+.backup-holdings [data-turn="-1"] b {
+  color: #eab85a;
+}
+.backup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.backup .backup-replace {
+  padding: 11px 17px;
+  background: #eab85a;
+  color: #2b210e;
+}
+.backup .backup-replace:hover {
+  background: #f3c875;
+}
+.backup .backup-undo {
+  margin-left: auto;
+  padding: 9px 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.backup .backup-undo:hover {
+  background: none;
+  color: var(--green);
+}
+.backup-work {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 41px;
+  font-weight: 600;
+}
+.backup-work progress,
+.backup-cover progress {
+  appearance: none;
+  flex: 1;
+  height: 7px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+.backup-work progress::-webkit-progress-bar,
+.backup-cover progress::-webkit-progress-bar {
+  background: none;
+}
+.backup-work progress::-webkit-progress-value,
+.backup-cover progress::-webkit-progress-value {
+  border-radius: 4px;
+  background: var(--green);
+}
+/* While everything is replaced nothing else can be used. */
+.backup-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  font-size: 17px;
+  background: #141819;
+  animation: backup-in 0.2s;
+}
+.backup-cover progress {
+  width: 240px;
+}
+@keyframes backup-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .backup-cover {
+    animation: none;
+  }
+}
