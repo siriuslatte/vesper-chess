@@ -577,9 +577,11 @@ export async function review(
         other: (top ? v.second : v.best)?.pv,
       },
       f = facts(p, v.actual.pv, { ...around, slip: !top });
+    // Any offer makes a move worth a deeper look, also one the first look sees
+    // taken in a line too short to judge.
     const offer =
       !v.forced && v.loss <= 0.02 && v.a >= 0.475 && !f.sac
-        ? acceptance(p, m, v.actual.pv[1], around)
+        ? acceptance(p, m, deep ? v.actual.pv[1] : undefined, around)
         : undefined;
     const white = p.turn === "white";
     const phase =

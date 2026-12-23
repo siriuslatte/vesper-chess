@@ -12,7 +12,8 @@ import {
   position,
   sans,
 } from "../src/game";
-import { acceptance, facts, given, type Row } from "../src/review";
+import { acceptance, facts, given, review, type Row } from "../src/review";
+import { defaults, presets, type Info } from "../src/shared";
 /** The position after some moves, and the one before the last of them. */
 function after(pgn: string) {
   const { history } = mainTrace(parseGames(pgn + " *")[0]);
@@ -57,6 +58,37 @@ test("an offer the engine declines is found on the board", () => {
   // What the engine has shown already is not looked at again: the knight is
   // the other piece Black can take.
   assert.equal(acceptance(p, pv[0], "g4d1", { earlier }), "d6e5");
+});
+test("an offer in a short first line gets a deeper look", async () => {
+  // The rook is all there is to take, and the king would take back.
+  const fen = "8/5ppk/7p/8/8/8/2n2PPP/4RK2 w - - 0 1",
+    asked = async (move: string, pv: string[]) => {
+      const budgets: number[] = [];
+      await review(
+        parseGames('[FEN "' + fen + '"]\n\n1. ' + move + " *")[0],
+        0,
+        { ...defaults, preset: "Balanced" },
+        async ({ budget }) => {
+          budgets.push(budget);
+          const line = { depth: 12, tb: 0, nodes: budget };
+          return {
+            lines: [
+              { ...line, pv, cp: 60 },
+              { ...line, pv: ["f2f3", "c2e1"], cp: 50 },
+            ],
+            info: {} as Info,
+            cached: false,
+          };
+        },
+        () => {},
+      );
+      return budgets;
+    };
+  // The first look breaks off when the rook is taken.
+  assert.deepEqual(await asked("h3", ["h2h3", "c2e1"]), presets.Balanced.sf);
+  assert.deepEqual(await asked("Re7", ["e1e7", "h7g6"]), [
+    presets.Balanced.sf[0],
+  ]);
 });
 test("the piece that moves can still be the one that is offered", () => {
   const p = position("2kr3r/pp1n1ppp/2p5/5q2/2B2B2/5Q2/8/6K1 w - - 0 1");
