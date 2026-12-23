@@ -1,5 +1,5 @@
 // Brilliant moves: a piece offered where it moved to, or left to be taken
-// elsewhere, against losses, trades and threats that only look like offers.
+// elsewhere, against trades and threats that only look like offers.
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Chess } from "chessops/chess";
@@ -45,7 +45,7 @@ test("a queen left to be taken is a sacrifice", () => {
   ]) {
     const { p, earlier } = after(pgn),
       pv = line(p, moves);
-    assert.equal(facts(p, pv, { earlier }).sac, true, moves);
+    assert.equal(facts(p, pv, earlier).sac, true, moves);
     assert.equal(pv[1].slice(2, 4), square);
   }
 });
@@ -53,11 +53,10 @@ test("an offer the engine declines is found on the board", () => {
   const { p, earlier } = after(trap),
     // Black does better to take the knight, and the engine shows that.
     pv = line(p, "Nxe5 dxe5 Qxg4 Nf6 Qe2");
-  assert.equal(facts(p, pv, { earlier }).sac, false);
-  assert.equal(acceptance(p, pv[0], pv[1], { earlier }), "g4d1");
-  // What the engine has shown already is not looked at again: the knight is
-  // the other piece Black can take.
-  assert.equal(acceptance(p, pv[0], "g4d1", { earlier }), "d6e5");
+  assert.equal(facts(p, pv, earlier).sac, true);
+  // The knight is taken there, but the queen is the larger offer.
+  assert.equal(acceptance(p, pv[0], pv[1], earlier), "g4d1");
+  assert.equal(acceptance(p, pv[0], "g4d1", earlier), undefined);
 });
 test("an offer in a short first line gets a deeper look", async () => {
   // The rook is all there is to take, and the king would take back.
@@ -90,10 +89,33 @@ test("an offer in a short first line gets a deeper look", async () => {
     presets.Balanced.sf[0],
   ]);
 });
-test("the piece that moves can still be the one that is offered", () => {
+test("the piece that moves is on offer when it can be taken", () => {
   const p = position("2kr3r/pp1n1ppp/2p5/5q2/2B2B2/5Q2/8/6K1 w - - 0 1");
   assert.equal(facts(p, line(p, "Qxc6+ bxc6 Ba6#")).sac, true);
   assert.equal(acceptance(p, "f3c6"), "b7c6");
+  // Winning the pawn back on that square does not undo the offer.
+  const greek = position(
+    "r1bq1rk1/ppp2ppp/2n1p3/3pP3/3P4/3B1N2/PPP2PPP/R2QK2R w KQ - 0 1",
+  );
+  assert.equal(facts(greek, line(greek, "Bxh7+ Kxh7 Ng5+")).sac, true);
+  // It is a sacrifice whether or not the other side takes.
+  assert.equal(facts(greek, line(greek, "Bxh7+ Kh8 Ng5")).sac, true);
+  // A bishop for a knight is a trade.
+  assert.equal(
+    facts(position("4k3/2p5/3n4/8/8/8/8/2B1K3 w - - 0 1"), [
+      "c1a3",
+      "e8d7",
+      "a3d6",
+    ]).sac,
+    false,
+  );
+  const swap = position("4k3/2p5/3n4/8/5B2/8/8/4K3 w - - 0 1");
+  assert.equal(facts(swap, line(swap, "Bxd6 cxd6 Kd2")).sac, false);
+});
+test("a way out of check offers nothing", () => {
+  // The queen steps in between and can be taken, as the check demands.
+  const p = position("4k2r/8/8/8/8/8/3Q1PPP/r5K1 w k - 0 1");
+  assert.equal(facts(p, line(p, "Qd1 Rxd1#")).sac, false);
 });
 test("a move that wins as much as it leaves is a trade", () => {
   const p = position("6k1/5ppp/8/2r5/4N1b1/8/5PPP/3R2K1 w - - 0 1");
@@ -113,31 +135,20 @@ test("a piece that is lost in any case is no sacrifice", () => {
     both = position("8/5ppk/7p/8/8/8/2n2PPP/R3R1K1 w - - 0 1");
   assert.equal(acceptance(one, "h2h3"), "c2e1");
   assert.equal(acceptance(both, "h2h3"), undefined);
-  const { p, earlier } = after(trap),
-    pv = line(p, "Nxe5 Bxd1 Bxf7+ Ke7 Nd5#");
-  assert.equal(facts(p, pv, { earlier }).sac, true);
-  // The queen falls in the best other line too.
-  const other = line(p, "Nd5 Bxf3 a3 Bxd1 Kxd1");
-  assert.equal(facts(p, pv, { earlier, other }).sac, false);
-  // There was a better move, so the queen was simply left hanging.
-  assert.equal(facts(p, pv, { earlier, slip: true }).sac, false);
 });
 test("a piece is offered once, not on every move it stays there", () => {
   const board = "rn1qkbnr/1pp2p1p/p2p2p1/4N3/2B1P1b1/2N5/PPPP1PPP/R1BQK2R",
     p = position(board + " w KQkq - 0 1"),
     pv = line(p, "h3 Bxd1 Bxf7+ Ke7 Nd5#");
   assert.equal(facts(p, pv).sac, true);
-  assert.equal(
-    facts(p, pv, { earlier: position(board + " b KQkq - 0 1") }).sac,
-    false,
-  );
+  assert.equal(facts(p, pv, position(board + " b KQkq - 0 1")).sac, false);
 });
 test("a rook left while another rook is attacked is a trade", () => {
   // Black can take on a1, and the bishop then takes on b7.
   const both = position("6k1/1r3pbp/6p1/8/8/8/4B2P/R5K1 w - - 0 1"),
     one = position("6k1/3r1pbp/6p1/8/8/8/4B2P/R5K1 w - - 0 1");
-  assert.equal(acceptance(both, "e2f3"), undefined);
-  assert.equal(acceptance(one, "e2f3"), "g7a1");
+  assert.equal(facts(both, line(both, "Bf3 Bxa1 Bxb7")).sac, false);
+  assert.equal(facts(one, line(one, "Bf3 Bxa1 h3")).sac, true);
 });
 test("a capture that is not legal takes nothing", () => {
   // The knight can take the rook, unless it is pinned to its king.

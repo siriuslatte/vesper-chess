@@ -199,7 +199,7 @@
 .vision-heat ol {
   flex: 1;
   display: grid;
-  grid-auto-rows: minmax(28px, 46px);
+  grid-auto-rows: minmax(24px, 46px);
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -685,10 +685,36 @@
   }
 }
 @media (max-height: 960px) {
+  .vision-heat li:nth-child(n + 6) {
+    display: none;
+  }
   [data-length="longest"]:is([data-phase="moves"], [data-phase="ask"])
     .vision-dial,
   [data-length="longest"][data-phase="told"] .vision-places {
     display: none;
+  }
+}
+@media (max-height: 700px) {
+  .vision-round .lesson-body {
+    gap: 9px;
+  }
+  .vision-round .vision-dial,
+  [data-drill="follow"] .vision-dial {
+    width: 124px;
+  }
+  .vision-round .vision-tile {
+    padding-block: 7px;
+  }
+  .vision-places ul {
+    padding-block: 5px;
+  }
+  .vision-round .vision-places li {
+    font-size: 13.5px;
+    line-height: 1.25;
+  }
+  .vision-places .piece {
+    width: 24px;
+    height: 24px;
   }
 }
 @keyframes vision-pop {

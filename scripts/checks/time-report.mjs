@@ -100,7 +100,7 @@ export default async function check({
   await shot("hover");
   await field.blur();
   // Every size of the window, and every speed.
-  await size(1060, 720);
+  await size(1044, 681);
   await picture("small");
   await picture("small-end", true);
   // The longest move and the longest name still fit.
@@ -141,7 +141,7 @@ export default async function check({
   );
   await page.emulateMedia({ reducedMotion: null });
   await speed("Bullet").click();
-  await size(1060, 720);
+  await size(1044, 681);
   await picture("bullet-small");
   await size(1394, 900);
   // A rushed mistake opens the game at that move.
@@ -236,7 +236,7 @@ export default async function check({
   await change("clocks");
   await page.locator(".time-none").waitFor();
   await shot("no-clocks");
-  await size(1060, 720);
+  await size(1044, 681);
   await shot("no-clocks-small");
   await button("Play a bot").click();
   await page.locator(".time-none").waitFor({ state: "detached" });

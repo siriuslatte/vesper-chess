@@ -209,7 +209,7 @@
   grid-template-columns: 3fr 1fr;
 }
 .large.one .game {
-  grid-template-columns: min(100vh - 262px, 62%) minmax(0, 1fr);
+  grid-template-columns: min(100vh - 280px, 62%) minmax(0, 1fr);
   gap: 22px;
 }
 .large.one .shelf-add {

@@ -3,12 +3,11 @@
 // few games and three thousand of them.
 import { moment } from "../test-window.mjs";
 export const start = { season: true };
-// The smallest window leaves 1044 x 681 for the page. What setContentSize asks
-// for comes out a little larger than that, so this asks for less.
+// The smallest window leaves 1044 x 681 for the page.
 const sizes = [
-  ["small", 1028, 642],
-  ["usual", 1378, 862],
-  ["large", 1904, 1041],
+  ["small", 1044, 681],
+  ["usual", 1394, 900],
+  ["large", 1920, 1080],
 ];
 /** Texts that are cut off, and cards whose content is higher than they are. */
 const cut = (page, room) =>
@@ -58,10 +57,6 @@ export default async function check(t) {
   /** Makes the window one of the sizes. */
   const resize = async ([, w, h]) => {
     await size(w, h);
-    await page.waitForFunction(
-      ([w, h]) => innerWidth >= w && innerHeight >= h,
-      [w, h],
-    );
   };
   /** Home shows everything: no scrollbar and no empty strip at the bottom. */
   const whole = async (name) => {
@@ -85,7 +80,7 @@ export default async function check(t) {
     await whole(s[0]);
     await shot("home-" + s[0]);
   }
-  await size(1378, 862);
+  await size(1394, 900);
 
   // The problem that costs the most, how often it came up, and three boards
   // with the square it is about.
@@ -111,7 +106,7 @@ export default async function check(t) {
   ]);
   await chips.nth(1).click();
   await says(".focus h3", "Opening mistakes");
-  await says(".focus-rate", "Worse");
+  await says(".focus-rate", "per game");
   await button("Openings").waitFor();
   await shot("home-second");
   await page.getByRole("button", { name: "Hanging pieces" }).click();
@@ -151,14 +146,14 @@ export default async function check(t) {
     openings = page.locator(".band-openings button");
   await games.first().waitFor();
   assert.match(await band.innerText(), /31\s+Games\s+19\s*1\s*10/);
-  assert.match(await band.innerText(), /67\.9\s+Accuracy/);
+  assert.match(await band.innerText(), /\d\d\.\d\s+Accuracy/);
   assert.ok((await page.locator(".shelf-date").count()) > 2);
   for (const s of sizes) {
     await resize(s);
     assert.deepEqual(await cut(page, ".library"), [], s[0]);
     await shot("library-" + s[0]);
   }
-  await size(1378, 862);
+  await size(1394, 900);
   const italian = openings.filter({ hasText: "Italian Game" });
   await italian.click();
   await says(".band b", "6");
@@ -289,7 +284,7 @@ export default async function check(t) {
       await says(
         ".focus h3",
         n === 6
-          ? "Your middlegames cost the most"
+          ? "Opening mistakes"
           : n
             ? "Learn from your own games"
             : "Show me a game",

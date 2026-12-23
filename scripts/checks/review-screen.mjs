@@ -6,13 +6,12 @@ export const start = { season: true };
 // The first one is what the smallest window, 1060 x 720, leaves for the page.
 const sizes = [
   [1044, 681],
-  [1060, 720],
   [1366, 700],
   [1394, 900],
   [1920, 1080],
 ];
 export default async function check(t) {
-  const { app, page, room, button, move, shot, size, errors, assert } = t;
+  const { page, room, button, move, shot, size, errors, assert } = t;
   const tab = (name) =>
     page.locator(".report .tabs button").filter({ hasText: name }).click();
   const still = () =>
@@ -20,21 +19,11 @@ export default async function check(t) {
       () =>
         new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 350))),
     );
-  /**
-   * Gives the page exactly this size. The test window has no frame once its
-   * size was set, but Windows still adds the room for one.
-   */
+  /** Gives the page exactly this size. */
   const fit = async (w, h) => {
-    await size(w - 16, h - 39);
-    await page.waitForFunction(
-      ([w, h]) => innerWidth === w && innerHeight === h,
-      [w, h],
-    );
+    await size(w, h);
     await still();
   };
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0].setMinimumSize(800, 600),
-  );
   /** Nothing is cut off, nothing scrolls sideways and nothing overlaps. */
   const sound = async (what) => {
     const got = await page.evaluate(() => {
@@ -133,10 +122,11 @@ export default async function check(t) {
   await fit(1394, 900);
   await tab("Coach");
   // An icon leads to its move, by mouse and by keyboard.
-  const third = await pins.nth(3).getAttribute("aria-label");
-  await pins.nth(3).focus();
+  const pin = pins.nth(3);
+  const third = await pin.getAttribute("aria-label");
+  await pin.focus();
   await page.keyboard.press("Enter");
-  assert.equal(await pins.nth(3).getAttribute("aria-current"), "step");
+  assert.equal(await pin.getAttribute("aria-current"), "step");
   const label = third.split(", ").at(-1);
   assert.equal(
     await page.locator(".square .badge").getAttribute("aria-label"),
@@ -152,7 +142,7 @@ export default async function check(t) {
   await shot("tip");
   await page.mouse.move(5, 5);
   // The two boards: the move as played and the better one.
-  await pins.nth(3).click();
+  await pin.click();
   assert.equal(await page.locator(".review-ways button").count(), 2);
   await page.locator(".review-ways button").nth(1).click();
   await button("Return to position").waitFor();
@@ -204,11 +194,11 @@ export default async function check(t) {
   await sound("Practice");
   await shot("retry");
   // A move that is no better is noted, with what the coach makes of it.
-  await move("e8e7");
+  await move("e5e7");
   await page.locator(".review-tries span").first().waitFor();
   assert.match(
     await page.locator(".review-focus .bubble").innerText(),
-    /Try again\. Kxe7/,
+    /Try again\. Qxe7/,
   );
   await still();
   await shot("tried");

@@ -107,14 +107,11 @@ export default async function check(t) {
   );
   assert.equal(await page.locator(".repertoire-spot").count(), 12);
   for (const [w, h] of [
-    // Smaller than allowed, so this is the smallest window there is.
-    [1000, 600],
+    [1044, 681],
     [1920, 1080],
     [1394, 900],
   ]) {
     await size(w, h);
-    // The inside may be a little larger than asked for, by the window's frame.
-    await page.waitForFunction((w) => Math.abs(innerWidth - w) < 80, w);
     await tight("White at " + w);
     await shot("white-" + w);
   }
@@ -155,12 +152,10 @@ export default async function check(t) {
   await shot("black");
   // "Queen's Gambit Accepted" and "Declined" can be told apart in the
   // smallest window as well.
-  await size(1000, 600);
-  await page.waitForFunction(() => innerWidth < 1100);
+  await size(1044, 681);
   await tight("Black in the smallest window");
   await shot("black-small");
   await size(1394, 900);
-  await page.waitForFunction(() => innerWidth > 1300);
   // A weak spot opens its game at that move.
   const spot = page.locator(".repertoire-spot").first(),
     played = await spot.locator(".played").innerText();

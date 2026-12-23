@@ -42,7 +42,7 @@ export const start = {
   },
 };
 const sizes = [
-  [0, 0, "small"],
+  [1044, 681, "small"],
   [1394, 900, "usual"],
   [1920, 1080, "large"],
 ];
@@ -81,34 +81,10 @@ export default async function check(t) {
       [],
       what,
     );
-  /**
-   * Sets the size and waits until the page has it, or the smallest window
-   * there can be, frame and all. A busy PC has lost such a request once, so
-   * it is made again, one pixel wider to be a new one.
-   */
-  const resize = async (w, h) => {
-    for (let again = 0; ; again++) {
-      if (w) await size(w + (again % 2), h);
-      else
-        await t.app.evaluate(({ BrowserWindow }) => {
-          const [win] = BrowserWindow.getAllWindows();
-          win.setSize(...win.getMinimumSize());
-        });
-      try {
-        return await page.waitForFunction(
-          (w) => Math.abs(innerWidth - w) < 60,
-          w || 1060,
-          { timeout: 12000 },
-        );
-      } catch (e) {
-        if (again === 4) throw e;
-      }
-    }
-  };
   /** Pictures of a page in every size, each checked for cut text. */
   const pictures = async (what) => {
     for (const [w, h, name] of sizes) {
-      await resize(w, h);
+      await size(w, h);
       await page.waitForTimeout(450);
       await shot(what + "-" + name);
       await fits(what + " " + name);
@@ -118,7 +94,7 @@ export default async function check(t) {
         .evaluate((e) => e.scrollHeight - e.clientHeight);
       assert.ok(over <= (w ? 0 : 40), what + " " + name + " by " + over);
     }
-    await resize(1394, 900);
+    await size(1394, 900);
   };
   await room("Progress");
   await page.locator(".trends-plot svg").waitFor();

@@ -136,20 +136,13 @@ export default async function check(t) {
         return at;
       }
   };
-  const { app } = t;
   const sizes = [
-    [1060, 720, "small"],
+    [1044, 681, "small"],
     [1394, 900, ""],
     [1920, 1080, "large"],
   ];
   const fit = async (w, h) => {
-    // The smallest window is that small with its frame.
-    if (h > 720) await size(w, h);
-    else
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0].setSize(1060, 720),
-      );
-    // A small screen may not allow the largest size, so this only waits.
+    await size(w, h);
     await page.waitForTimeout(500);
   };
   /** A picture at every size, where nothing may stick out or scroll. */

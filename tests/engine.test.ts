@@ -41,8 +41,9 @@ test("real NNUE review, sound and unsound queen offers, only defense, missed mat
     );
     assert.equal(opera[0].label, "Brilliant");
     assert.equal(opera[2].label, "Best");
+    // Letting a mate go is a Miss, even when it gives the queen away.
     const [bad] = await run(tactic + "1. Qd5 *");
-    assert.equal(bad.label, "Blunder");
+    assert.equal(bad.label, "Miss");
     assert.ok(bad.tags.some((t) => t.startsWith("Missed mate")));
     const fools = await run("1. f3 e5 2. g4 Qh4# 0-1");
     assert.equal(fools[2].label, "Blunder");

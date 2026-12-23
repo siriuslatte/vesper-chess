@@ -4,7 +4,6 @@ import { parseSquare } from "chessops/util";
 import { knightAttacks } from "chessops/attacks";
 import { readFileSync } from "node:fs";
 import { walk } from "../line.mjs";
-import { moment } from "../test-window.mjs";
 // A puzzle of the Lichess set, with the moves that solve it.
 const puzzle = {
   PuzzleId: "eQzK4",
@@ -40,14 +39,14 @@ export const start = {
     return !!answer;
   },
 };
-// Whole windows with their frame: the smallest, the usual one and a big one.
+// The smallest window, the usual one and a big one.
 const sizes = [
-  [1060, 720],
-  [1410, 940],
+  [1044, 681],
+  [1394, 900],
   [1920, 1080],
 ];
 export default async function check(t) {
-  const { app, page, room, button, square, move, shot, assert } = t;
+  const { page, room, button, square, move, shot, size, assert } = t;
   // Time can be moved forward, so a round of a minute takes a moment.
   await page.clock.install();
   await page.reload();
@@ -64,20 +63,6 @@ export default async function check(t) {
       return start.apply(this, a);
     };
   });
-  const size = async (w, h) => {
-    // Windows forgets a resize now and then, so it is asked again. The frame
-    // takes a few pixels.
-    for (const until = performance.now() + moment; ;) {
-      await app.evaluate(
-        ({ BrowserWindow }, sz) =>
-          BrowserWindow.getAllWindows()[0].setSize(...sz),
-        [w, h],
-      );
-      await page.waitForTimeout(260);
-      if (await page.evaluate((x) => Math.abs(outerWidth - x) < 30, w)) break;
-      assert.ok(performance.now() < until, "The window did not take " + w);
-    }
-  };
   /** The sounds since the last question. */
   const heard = () => page.evaluate(() => window.noises.splice(0));
   const hears = async (list, why) => {

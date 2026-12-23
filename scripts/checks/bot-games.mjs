@@ -15,17 +15,7 @@ const sizes = [
   [1394, 900],
 ];
 export default async function check(t) {
-  const { app, page, room, button, shot, square, assert } = t;
-  /** The size of what is inside the window, to the pixel. */
-  const size = (width, height) =>
-    app.evaluate(
-      ({ BrowserWindow }, [w, h]) => {
-        const [win] = BrowserWindow.getAllWindows();
-        win.setMinimumSize(1, 1);
-        win.setSize(w, h);
-      },
-      [width, height],
-    );
+  const { app, page, room, button, shot, square, size, assert } = t;
   const text = (s) => page.getByText(s, { exact: true }).first();
   // It says so above the moves, unless the student is in check.
   const myMove = () =>

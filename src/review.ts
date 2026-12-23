@@ -211,75 +211,58 @@ function exposed(before: Chess, m: string, limit: number) {
   const won = balance(p, white) - balance(before, white);
   return [...p.board[before.turn]].some((s) => trade(p, s) - won > limit);
 }
-/** What is known around a move, to tell an offer from a loss. */
-type Around = {
-  /** The position after the player's move before this one. */
-  earlier?: Chess;
-  /** The best line of the player without this move. */
-  other?: string[];
-  /** There was a better move, so a piece that falls after this one slipped. */
-  slip?: boolean;
-};
-/** Whether a piece falls in a line, for a loss that lasts another move. */
-function falls(before: Chess, line: string[], on: number) {
-  const p = before.clone(),
-    white = p.turn === "white",
-    start = balance(p, white);
-  let at = on,
-    taken = false;
-  for (const [i, m] of line.slice(0, 5).entries()) {
-    const from = parseSquare(m.slice(0, 2))!;
-    if (i % 2 === 0 && from === at) at = dest(m);
-    else if (i % 2 && dest(m) === at) taken = true;
-    play(p, m);
-    if (i % 2 === 0 && taken && start - balance(p, white) >= 2) return true;
-  }
-  return false;
-}
 /**
- * Pieces the other side can win after a move, for two points or more beyond
- * what the move itself wins, the dearest first: the piece that moved, or one
- * that was left to be taken elsewhere. A piece elsewhere counts once, when it
- * is first left there, and only when it could have been kept: one that was
- * lost in any case, or by a king stepping out of check, is no sacrifice.
+ * Pieces the other side can win after a move, the most expensive one first:
+ * the piece that moved, or one that was left to be taken elsewhere. These are
+ * the pieces behind the Brilliant moves on Chess.com, measured on 1,253 of them.
+ *
+ * The piece that moved has to be worth two points more than what it took, and
+ * taking it has to pay. Winning a pawn back on that square does not undo the
+ * offer. A piece elsewhere counts once, when it is first left there, costs two
+ * points beyond what the move wins, and could have been kept. It is a trade,
+ * not an offer, when the player threatens to win as much in return. A way out
+ * of check offers nothing. Neither does a check: it has to be answered before
+ * anything else can be taken, and what it leaves is on offer a move later.
  */
-function offers(before: Chess, m: string, { earlier, other }: Around = {}) {
+function offers(before: Chess, m: string, earlier?: Chess) {
+  if (before.isCheck()) return [];
   const p = before.clone(),
     white = p.turn === "white",
     moved = dest(m),
     san = play(p, m),
-    won = balance(p, white) - balance(before, white);
-  const cornered = before.isCheck() && legal(before).length <= 3;
-  return [...p.board[before.turn]]
-    .filter((s) => value(p, s) >= 3 && value(p, s) < 100)
-    .filter((s) => s !== moved || !san.startsWith("O"))
+    won = balance(p, white) - balance(before, white),
+    own = value(p, moved),
+    price = trade(p, moved);
+  const list: { on: number; cost: number }[] = [];
+  if (!san.startsWith("O") && m.length === 4 && own >= 3 && own < 100)
+    if (own - won >= 2 && price >= 2 && price - won >= 1)
+      list.push({ on: moved, cost: price - won });
+  if (p.isCheck()) return list;
+  const next = p.clone();
+  next.turn = before.turn;
+  const threat = Math.max(
+    0,
+    ...[...p.board[p.turn]].map((s) => trade(next, s)),
+  );
+  const left = [...p.board[before.turn]]
+    .filter((s) => s !== moved && value(p, s) >= 3 && value(p, s) < 100)
     .map((on) => ({ on, cost: trade(p, on) - won }))
-    .filter(({ on, cost }) => {
-      if (cost < 2) return false;
-      if (on === moved) return true;
-      const old =
-        earlier?.board.getColor(on) === before.turn && trade(earlier, on) >= 2;
-      return (
-        !old &&
-        !cornered &&
-        !(other && falls(before, other, on)) &&
-        legal(before).some((x) => !exposed(before, x, cost / 2))
-      );
-    })
-    .sort((a, b) => b.cost - a.cost);
+    .filter(
+      ({ on, cost }) =>
+        cost >= 2 &&
+        cost > threat &&
+        !(
+          earlier &&
+          !earlier.isCheck() &&
+          earlier.board.getColor(on) === before.turn &&
+          trade(earlier, on) >= 2
+        ) &&
+        legal(before).some((x) => !exposed(before, x, cost / 2)),
+    );
+  return [...list, ...left].sort((a, b) => b.cost - a.cost);
 }
 /**
- * How far the side to move is behind its balance at the start, when it takes
- * the best piece it can at once. Two pieces that attack each other are a trade
- * put off, not an offer.
- */
-function behind(p: Chess, start: number) {
-  const foes = p.board[p.turn === "white" ? "black" : "white"],
-    back = Math.max(0, ...[...foes].map((s) => trade(p, s)));
-  return start - balance(p, p.turn === "white") - back;
-}
-/**
- * The capture to look at when the engine's reply leaves an offer alone. It has
+ * The capture to look at when the engine's reply leaves the offer alone. It has
  * to be legal even for a pinned or checked defender, and comes from the least
  * expensive attacker, including the king.
  */
@@ -287,34 +270,27 @@ export function acceptance(
   before: Chess,
   m: string,
   reply?: string,
-  around?: Around,
+  earlier?: Chess,
 ) {
-  const p = before.clone(),
-    start = balance(before, before.turn === "white");
+  const list = offers(before, m, earlier);
+  if (!list.length || (reply && list[0].on === dest(reply))) return;
+  const p = before.clone();
   play(p, m);
-  for (const { on } of offers(before, m, around)) {
-    const taker = legal(p)
-      .filter((r) => dest(r) === on)
-      .sort(
-        (a, b) =>
-          value(p, parseSquare(a.slice(0, 2))!) -
-          value(p, parseSquare(b.slice(0, 2))!),
-      )[0];
-    if (reply && dest(reply) === on) continue;
-    const after = p.clone();
-    play(after, taker);
-    if (on === dest(m) || behind(after, start) >= 2) return taker;
-  }
+  return legal(p)
+    .filter((r) => dest(r) === list[0].on)
+    .sort(
+      (a, b) =>
+        value(p, parseSquare(a.slice(0, 2))!) -
+        value(p, parseSquare(b.slice(0, 2))!),
+    )[0];
 }
 /**
  * A move anyone finds: it takes a piece that is worth more than the taker or
- * that nobody can take back, it promotes to a queen, or it is one of very few
- * ways out of a check. Being the only good move does not make such a move a
- * find.
+ * that nobody can take back, or it promotes to a queen. Being the only good
+ * move does not make such a move a find.
  */
 export function obvious(before: Chess, m: string) {
   if (m[4] === "q") return true;
-  if (before.isCheck() && legal(before).length <= 3) return true;
   const to = dest(m),
     taken = value(before, to);
   if (!taken) return false;
@@ -323,7 +299,7 @@ export function obvious(before: Chess, m: string) {
   play(after, m);
   return !legal(after).some((reply) => dest(reply) === to);
 }
-export function facts(before: Chess, pv: string[], around?: Around) {
+export function facts(before: Chess, pv: string[], earlier?: Chess) {
   const p = before.clone(),
     white = p.turn === "white",
     s = dest(pv[0]),
@@ -362,8 +338,8 @@ export function facts(before: Chess, pv: string[], around?: Around) {
         }
     }
   }
-  let sac = false,
-    cost = 0;
+  const sac = offers(before, pv[0], earlier).length > 0;
+  let cost = 0;
   if (pv[1]) {
     const t = dest(pv[1]),
       hit = value(p, t);
@@ -381,23 +357,6 @@ export function facts(before: Chess, pv: string[], around?: Around) {
       tags.push(
         "Undefended " + p.board.getRole(t) + " falls on " + makeSquare(t),
       );
-    // A sacrifice is a piece that can be taken for a gain of two points or
-    // more, however the taking back on that square goes.
-    const offer =
-      p.board.getColor(t) === before.turn &&
-      offers(before, pv[0], around).some((x) => x.on === t);
-    play(p, pv[1]);
-    const deficit = () => initial - balance(p, white) >= 2;
-    const meant = t === s || (!around?.slip && behind(p, initial) >= 2);
-    if (offer && meant && deficit() && pv[2]) {
-      // It is one for as long as the player does not take the material
-      // straight back. Winning it back later is what a sacrifice is for.
-      play(p, pv[2]);
-      sac = deficit();
-      for (const m of pv.slice(3, 5)) play(p, m);
-      // The line has to be known for five plies, or to end in mate.
-      if (pv.length < 5 && !p.isCheckmate()) sac = false;
-    }
   }
   return { tags, marks, sac, san, cost };
 }
@@ -484,39 +443,30 @@ export function classify(
   if (book && loss <= 0.15 && !r.best.mate) return "Book";
   if (r.forced) return "Best";
   if (!r.uncertain && r.refined) {
-    const top = r.actual.pv[0] === r.best.pv[0],
-      // What the player had without this move: the best of the other moves.
-      other = top ? r.b - r.gap : r.b;
-    // Brilliant is a sound sacrifice that is the best move or nearly so, from
-    // a position that was not won anyway, into one that is not bad. In the
-    // opening and middlegame it may be one of several good moves. In the
-    // endgame it has to be the only one.
+    const top = r.actual.pv[0] === r.best.pv[0];
+    // Brilliant is a sound sacrifice that is the best move and does not end in
+    // a bad position. Whether the game was won without it plays no part, on
+    // Chess.com neither. In the endgame it has to be the only good move.
     if (
       sac &&
+      top &&
       r.second &&
-      r.loss <= 0.02 &&
       r.a >= 0.475 &&
-      other < 0.88 &&
-      (r.phase !== "Endgame" || (top && gap >= 0.12))
+      (r.phase !== "Endgame" || gap >= 0.12)
     )
       return "Brilliant";
-    // Great means finding the one move that changes the outcome: the only
-    // good move, or the move that makes the opponent pay for a mistake and
-    // turns a game that was not won into a won one. A move anyone finds is
-    // simply Best, except for a beginner.
+    // Great means finding the only good move: every other one gives away a
+    // tenth of a point, and with that a game that is not clearly won any more.
+    // A move anyone finds is simply Best, except for a beginner.
     if (
       top &&
       r.second &&
       !r.routine &&
       (!r.easy || level < 1000) &&
       r.actual.mate !== 1 &&
-      gap >= 0.12 &&
-      ((worth(r.actual) >= 0.35 && worth(r.second) < 0.65) ||
-        (prev &&
-          !prev.uncertain &&
-          lost(prev) >= 0.1 &&
-          1 - worth(prev.best) < 0.65 &&
-          worth(r.actual) >= 0.6))
+      gap >= 0.1 &&
+      worth(r.actual) >= 0.35 &&
+      worth(r.second) < 0.75
     )
       return "Great";
     const decided = mating(r);
@@ -617,18 +567,8 @@ export async function review(
       p: history[i],
       history: history.slice(0, i + 1),
     });
-    const top = v.actual.pv[0] === v.best.pv[0],
-      around = {
-        earlier: history[i - 1],
-        other: (top ? v.second : v.best)?.pv,
-      },
-      f = facts(p, v.actual.pv, { ...around, slip: !top });
-    // Any offer makes a move worth a deeper look, also one the first look sees
-    // taken in a line too short to judge.
-    const offer =
-      !v.forced && v.loss <= 0.02 && v.a >= 0.475 && !f.sac
-        ? acceptance(p, m, deep ? v.actual.pv[1] : undefined, around)
-        : undefined;
+    const earlier = history[i - 1],
+      f = facts(p, v.actual.pv, earlier);
     const white = p.turn === "white";
     const phase =
       p.board.occupied.size() <= 12
@@ -689,46 +629,31 @@ export async function review(
         row.tags.push("Only one defense avoids a sharp drop");
       }
     }
-    // If the best defense declines an offer, verify what happens on taking.
-    // This separate opponent-root line never supplies the move's score.
-    if (
+    // When the best defense declines a sacrifice, the coach shows what happens
+    // on taking. This separate line never supplies the move's score.
+    const taker =
       deep &&
-      offer &&
-      v.actual.pv[1] &&
-      dest(offer) !== dest(v.actual.pv[1]) &&
+      f.sac &&
+      v.a >= 0.475 &&
       !v.uncertain &&
-      (v.actual.pv[0] === v.best.pv[0] ? v.b - v.gap : v.b) < 0.88 &&
-      !terminal(history[i + 1], history.slice(0, i + 2))
-    ) {
+      v.actual.pv[0] === v.best.pv[0]
+        ? acceptance(p, m, v.actual.pv[1], earlier)
+        : undefined;
+    if (taker) {
       const [taken] = (
-        await by({ root: pre(i + 1), engine, budget, pv: 1, only: offer })
+        await by({ root: pre(i + 1), engine, budget, pv: 1, only: taker })
       ).lines;
-      const line = [m, ...taken.pv];
-      if (
-        taken.pv[0] === offer &&
-        ep(taken, engine) <= 0.525 &&
-        (taken.depth >= (engine === "sf" ? 5 : 3) || !!taken.mate) &&
-        facts(p, line, around).sac
-      ) {
-        row.acceptance = line;
-      }
+      if (taken?.pv[0] === taker) row.acceptance = [m, ...taken.pv];
     }
-    return { row, p, m, f, offer };
+    return { row, p, m, f };
   }
   function finish(
-    { row, p, m, f, offer }: Awaited<ReturnType<typeof gather>>,
+    { row, p, m, f }: Awaited<ReturnType<typeof gather>>,
     prev: Row | undefined,
   ) {
     const { i, white, refined: deep } = row,
       v = row;
-    row.label = classify(
-      row,
-      prev,
-      book.has(i),
-      rate(p),
-      c,
-      f.sac || !!row.acceptance,
-    );
+    row.label = classify(row, prev, book.has(i), rate(p), c, f.sac);
     if (row.label === "Brilliant") {
       row.tags = row.tags.filter((t) => !t.startsWith("Undefended "));
       row.tags.push("Sound sacrifice on " + given(row));
@@ -750,7 +675,6 @@ export async function review(
         v.loss > 0.01 ||
         v.gap > 0.04 ||
         f.sac ||
-        offer ||
         v.actual.mate ||
         v.best.mate ||
         f.tags.length ||

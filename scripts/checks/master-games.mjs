@@ -62,7 +62,7 @@ export default async function check(t) {
   const { app, page, room, button, move, square, shot, size, requests } = t,
     { assert } = t;
   const sizes = [
-    [1060, 720],
+    [1044, 681],
     [1394, 900],
     [1920, 1080],
   ];
@@ -70,10 +70,6 @@ export default async function check(t) {
   async function everywhere(what, area) {
     for (const [w, h] of sizes) {
       await size(w, h);
-      // A hidden window adds its frame, so it is measured and set once more.
-      await page.waitForTimeout(250);
-      const [x, y] = await page.evaluate(() => [innerWidth, innerHeight]);
-      await size(2 * w - x, 2 * h - y);
       await page.waitForTimeout(250);
       const cut = await page.evaluate((area) => {
         const wide = [document.documentElement, document.querySelector(area)]

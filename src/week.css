@@ -105,15 +105,15 @@
 }
 .week-marks .won {
   background: var(--trends-won);
-  color: #0f1c29;
+  color: #16210f;
 }
 .week-marks .drawn {
   background: var(--trends-drawn);
   color: #101614;
 }
 .week-marks .lost {
-  background: #332a22;
-  color: #efb27a;
+  background: #382725;
+  color: #eda093;
   box-shadow: inset 0 0 0 2px var(--trends-lost);
 }
 .week-marks small {
@@ -256,10 +256,11 @@
   opacity: 0.92;
 }
 .week-board .week-played {
-  fill: var(--trends-lost);
+  fill: #dd7a5f;
 }
+/* Blue, as everywhere on a board: green would drown in the squares. */
 .week-board .week-better {
-  fill: var(--trends-won);
+  fill: #5b9bd5;
 }
 .week-facts {
   display: grid;
@@ -460,6 +461,25 @@
     min-height: 0;
     padding-block: 8px;
     gap: 7px;
+  }
+}
+@media (max-height: 700px) {
+  .week-page,
+  .week-cards {
+    gap: 8px;
+  }
+  .week-cards > .card {
+    padding-block: 8px 9px;
+  }
+  .week-cards > .card h2 {
+    margin-bottom: 3px;
+  }
+  .week-trend {
+    min-height: 44px;
+  }
+  .week-days .week-day {
+    padding-block: 6px;
+    gap: 5px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -191,7 +191,7 @@ test("a review cuts a game into chains by the game alone", () => {
   assert.deepEqual(spans([4, 5, 9, 11, 12]), [[4, 5], [9], [11, 12]]);
   assert.deepEqual(spans([]), []);
 });
-test("reject pseudo-sacrifices, check line-supported tactical facts", () => {
+test("tell sacrifices from trades, check line-supported tactical facts", () => {
   assert.equal(
     facts(position("6k1/5ppp/8/3p4/8/8/8/3Q2K1 w - - 0 1"), ["d1d5"]).sac,
     false,
@@ -204,29 +204,15 @@ test("reject pseudo-sacrifices, check line-supported tactical facts", () => {
   );
   const offered = (fen: string, line: string) =>
     facts(position(fen), line.split(" ")).sac;
-  // A rook for a knight, and the material is taken straight back: a trade.
+  // A rook for a defended knight, whether or not a bishop wins the pawn back.
+  for (const [fen, line] of [
+    ["6k1/8/4p3/3n4/8/8/6B1/3R2K1", "d1d5 e6d5 g2d5 g8h8 d5e4"],
+    ["6k1/8/4p3/3n4/8/4QN2/8/3R2K1", "d1d5 e6d5 e3e6 g8h8 f3g5"],
+  ])
+    assert.equal(offered(fen + " w - - 0 1", line), true, fen);
+  // A rook for a defended rook is a trade.
   assert.equal(
-    offered(
-      "6k1/8/4p3/3n4/8/8/6B1/3R2K1 w - - 0 1",
-      "d1d5 e6d5 g2d5 g8h8 d5e4",
-    ),
-    false,
-  );
-  // Nothing can take back, and an attack comes first: a sacrifice, whatever
-  // comes back later.
-  assert.equal(
-    offered(
-      "6k1/8/4p3/3n4/8/4QN2/8/3R2K1 w - - 0 1",
-      "d1d5 e6d5 e3e6 g8h8 f3g5",
-    ),
-    true,
-  );
-  // With a bishop that could take back on d5 it costs one point, not two.
-  assert.equal(
-    offered(
-      "6k1/8/4p3/3n4/8/1B2Q3/8/3R2K1 w - - 0 1",
-      "d1d5 e6d5 e3d4 g8h8 b3d5",
-    ),
+    offered("6k1/8/4p3/3r4/8/8/6B1/3R2K1 w - - 0 1", "d1d5 e6d5 g2d5"),
     false,
   );
   // A rook that is defended is not on offer, also when the engine's line
@@ -248,14 +234,11 @@ test("moves anyone finds", () => {
   // A knight for a defended knight is a trade, and a quiet move is neither.
   assert.ok(!obvious(position("4k3/8/2p5/3n4/8/4N3/8/4K3 w - - 0 1"), "e3d5"));
   assert.ok(!obvious(position("4k3/8/2p5/3n4/8/4N3/8/4K3 w - - 0 1"), "e3g4"));
-  // Promoting to a queen, and the one way out of a check.
+  // Promoting to a queen.
   assert.ok(obvious(position("8/4P1k1/8/8/8/8/8/4K3 w - - 0 1"), "e7e8q"));
   assert.ok(!obvious(position("8/4P1k1/8/8/8/8/8/4K3 w - - 0 1"), "e7e8n"));
-  assert.ok(obvious(position("6k1/8/8/8/8/8/6PP/3r2K1 w - - 0 1"), "g1f2"));
-  // A check with five answers still asks for a choice.
-  assert.ok(
-    !obvious(position("4k3/8/8/8/1b6/8/PPP1PPPP/RNBQKBNR w KQ - 0 1"), "c2c3"),
-  );
+  // One of a few ways out of a check can still be hard to find.
+  assert.ok(!obvious(position("6k1/8/8/8/8/8/6PP/3r2K1 w - - 0 1"), "g1f2"));
 });
 test("a game drawn by repetition is reviewed to its last move", async () => {
   // An engine that answers at once, and refuses a finished game like ours.

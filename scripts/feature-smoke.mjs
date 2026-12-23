@@ -56,6 +56,13 @@ async function run(name) {
   let page;
   try {
     page = await app.firstWindow();
+    // "Show desktop" minimizes this window too, though nobody sees it. It then
+    // has no size and paints nothing, and whatever waits for it hangs. So it
+    // comes back, without taking the focus.
+    await app.evaluate(({ BrowserWindow }) => {
+      const [win] = BrowserWindow.getAllWindows();
+      win.on("minimize", () => setTimeout(() => win.showInactive(), 100));
+    });
     page.on("pageerror", (e) => errors.push(String(e)));
     page.setDefaultTimeout(moment);
     await page.locator(".home").waitFor();
@@ -112,13 +119,48 @@ async function run(name) {
       /** Saves a picture as .tmp/check-<name>-<what>.png. */
       shot: (what) =>
         page.screenshot({ path: ".tmp/check-" + name + "-" + what + ".png" }),
-      /** Sets the size of the window's content. 1060 x 720 is the smallest. */
-      size: (width, height) =>
-        app.evaluate(
-          ({ BrowserWindow }, [w, h]) =>
-            BrowserWindow.getAllWindows()[0].setContentSize(w, h),
-          [width, height],
-        ),
+      /**
+       * Gives the page exactly this size. The smallest window leaves it
+       * 1044 x 681. A test window loses its frame but still gets the room for
+       * one, and a busy PC can lose the request, so it is looked at and asked
+       * for again. The same size once more would be no request at all, which
+       * is why a retry goes over another one.
+       */
+      size: async (width, height) => {
+        const until = performance.now() + moment;
+        let [w, h] = [width, height],
+          now;
+        for (;;) {
+          await app.evaluate(
+            ({ BrowserWindow }, [w, h]) => {
+              const [win] = BrowserWindow.getAllWindows();
+              win.setMinimumSize(1, 1);
+              win.setContentSize(w + 7, h + 7);
+              win.setContentSize(w, h);
+            },
+            [w, h],
+          );
+          for (let n = 0; n < 8; n++) {
+            await new Promise((ok) => setTimeout(ok, 50));
+            now = await page.evaluate(() => [innerWidth, innerHeight]);
+            if (now[0] === width && now[1] === height) return;
+          }
+          assert.ok(
+            performance.now() < until,
+            "The page is " +
+              now.join(" x ") +
+              ", not " +
+              width +
+              " x " +
+              height,
+          );
+          // The frame is a few pixels. More than that is a lost request.
+          const [x, y] = [now[0] - width, now[1] - height],
+            frame = Math.abs(x) < 60 && Math.abs(y) < 60;
+          w = frame ? w - x : width;
+          h = frame ? h - y : height;
+        }
+      },
     });
     assert.deepEqual(errors, []);
   } catch (e) {

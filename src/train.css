@@ -787,6 +787,21 @@
     padding-block: 5px;
   }
 }
+@media (max-height: 700px) {
+  .home {
+    gap: 8px;
+    padding-block: 8px;
+  }
+  .home-grid {
+    gap: 8px;
+  }
+  .home .card {
+    padding-block: 8px;
+  }
+  .home .hello {
+    padding-block: 0;
+  }
+}
 @media (max-width: 1180px) {
   .modes {
     grid-template-columns: 1fr 1fr;

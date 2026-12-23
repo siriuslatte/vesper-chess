@@ -1,10 +1,10 @@
 /* The chart of the Progress room and the small figures around it. */
-/* Won and lost, better and worse. These two stay apart for every kind of
-   color blindness, and shapes and arrows say the same once more. */
+/* Won and lost, better and worse, in the colors of the library. Shapes and
+   arrows say the same once more, for who cannot tell these colors apart. */
 .insights {
-  --trends-won: #5b9bd5;
-  --trends-lost: #d5853a;
-  --trends-drawn: #7f8c86;
+  --trends-won: #9bc375;
+  --trends-lost: #d97f70;
+  --trends-drawn: #8d9a94;
 }
 .trends-plot {
   position: relative;
@@ -157,12 +157,12 @@
   fill: currentColor;
 }
 .trends-delta.trends-good {
-  background: #21344a;
-  color: #9cc6ee;
+  background: #2e422f;
+  color: #b1d98c;
 }
 .trends-delta.trends-bad {
-  background: #41301f;
-  color: #efb27a;
+  background: #472e2b;
+  color: #eda093;
 }
 .trends-tip i,
 .trends-key i,

@@ -105,7 +105,7 @@ export default async function check(t) {
     page.locator(".toast", { hasText: text }).first().waitFor();
   const quit = () => page.locator(".toast").first().click();
   const sizes = [
-    [1060, 720],
+    [1044, 681],
     [1394, 900],
     [1920, 1080],
   ];

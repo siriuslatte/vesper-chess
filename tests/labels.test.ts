@@ -44,12 +44,15 @@ const label = (r: Row, sac = false, prev?: Row, rating = 1500, book = false) =>
   classify(r, prev, book, rating, defaults, sac);
 /** The move before, by the opponent, who had `best` and gave some away. */
 const before = (best: number, played = best) => row({ best, played });
-test("Great is the only good move, or the one that punishes a mistake", () => {
-  const only = { best: 0.6, second: 0.4 };
+test("Great is the only good move", () => {
+  const only = { best: 0.6, second: 0.45 };
   assert.equal(label(row(only)), "Great");
   assert.equal(label(row({ best: 0.6, second: 0.55 })), "Best");
-  // Two winning moves are no find, whatever lies between them.
-  assert.equal(label(row({ best: 0.95, second: 0.75 })), "Best");
+  // Also in a game that was won before, when it would not be won any more.
+  assert.equal(label(row({ best: 0.95, second: 0.7 })), "Great");
+  assert.equal(label(row({ best: 0.95, second: 0.8 })), "Best");
+  // The best of bad moves is no find.
+  assert.equal(label(row({ best: 0.3, second: 0.1 })), "Best");
   // A move anyone finds is one for beginners only, a recapture for nobody.
   assert.equal(label(row(only, { easy: true })), "Best");
   assert.equal(
@@ -57,25 +60,16 @@ test("Great is the only good move, or the one that punishes a mistake", () => {
     "Great",
   );
   assert.equal(label(row(only, { routine: true })), "Best");
-  // Making the opponent pay for a mistake: not won before it, won after.
-  const pays = row({ best: 0.9, second: 0.75 });
-  assert.equal(label(pays, false, before(0.5, 0.1)), "Great");
-  assert.equal(label(pays, false, before(0.2, 0.1)), "Best");
-  assert.equal(label(pays, false, before(0.5, 0.48)), "Best");
 });
-test("Brilliant is a sound sacrifice in a game that is still open", () => {
-  // One of several good moves will do, and one that is nearly the best.
+test("Brilliant is a sound sacrifice that is the best move", () => {
+  // One of several good moves will do, but it has to be the best of them.
   assert.equal(label(row({ best: 0.6, second: 0.6 }), true), "Brilliant");
   assert.equal(
     label(row({ best: 0.6, second: 0.59, played: 0.585 }), true),
-    "Brilliant",
+    "Excellent",
   );
-  assert.notEqual(
-    label(row({ best: 0.6, second: 0.59, played: 0.5 }), true),
-    "Brilliant",
-  );
-  // Not from a position that was won anyway, and not into a bad one.
-  assert.notEqual(label(row({ best: 0.99, second: 0.985 }), true), "Brilliant");
+  // A game that is won already does not matter. A bad position does.
+  assert.equal(label(row({ best: 0.99, second: 0.985 }), true), "Brilliant");
   assert.notEqual(label(row({ best: 0.3, second: 0.2 }), true), "Brilliant");
   // In the endgame it has to be the only good move.
   const late = { phase: "Endgame" };

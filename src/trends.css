@@ -5,6 +5,12 @@
   gap: 13px;
   min-height: 100%;
 }
+@media (max-height: 700px) {
+  .trends {
+    grid-template-rows: auto auto minmax(196px, 1fr) auto;
+    gap: 10px;
+  }
+}
 .trends-switch {
   display: flex;
   gap: 5px;

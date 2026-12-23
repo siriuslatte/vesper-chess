@@ -85,13 +85,11 @@ export default async function check({
   );
   assert.match(await kind("Checkmates").innerText(), /4 \/ 6/);
   for (const [name, w, h] of [
-    ["small", 1060, 720],
+    ["small", 1044, 681],
     ["usual", 1394, 900],
     ["large", 1920, 1080],
   ]) {
     await size(w, h);
-    // The smallest window gives the page a few pixels more than asked for.
-    await page.waitForFunction((x) => Math.abs(innerWidth - x) < 40, w);
     await fits(name);
     await picture("list-" + name);
     await page.locator(".train-scroll").evaluate((e) => {
@@ -212,7 +210,7 @@ export default async function check({
   for (const m of ["b6b5", "b5b4", "b4b3"]) await move(m);
   await page.locator(".strip").getByText("Rd3+").waitFor();
   assert.equal(await page.locator(".verdict.wrong").count(), 0);
-  await size(1060, 720);
+  await size(1044, 681);
   await picture("study");
   assert.deepEqual(
     await page.evaluate(() =>
