@@ -9,8 +9,8 @@ const api = {
     ipcRenderer.invoke("choose", which, reset),
   review: (pgn: string, config: Config, id: number) =>
     ipcRenderer.invoke("review", pgn, config, id),
-  botMove: (id: string, moves: string[], time?: number) =>
-    ipcRenderer.invoke("botMove", id, moves, time),
+  botMove: (id: string, moves: string[], time?: number, fen?: string) =>
+    ipcRenderer.invoke("botMove", id, moves, time, fen),
   ready: () => ipcRenderer.invoke("ready"),
   checkUpdate: () => ipcRenderer.invoke("checkUpdate"),
   restart: () => ipcRenderer.invoke("restart"),

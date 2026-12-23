@@ -1,6 +1,7 @@
 import {
   useState,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   type CSSProperties,
@@ -10,13 +11,22 @@ import { Board } from "./board";
 import { catalog, named, type Named } from "./training";
 import { Piece, Icon, type Theme } from "./art";
 import { create, type Study } from "./store";
+import { INITIAL_FEN, legal, type Root } from "./game";
+import { takenUp } from "./mistakes";
 import { rivals, rivalById, band, type Rival } from "./rivals";
 import { Portrait } from "./portraits";
-import { greet, nudge, react, remember, type Past } from "./banter";
+import { decline, greet, nudge, react, remember, type Past } from "./banter";
+import { cost, planned, premoves } from "./premove";
+import { answer, mayOffer, type Answer } from "./truce";
 import {
   newMatch,
+  matchFrom,
+  readMatch,
+  begun,
+  sheet,
   viewMatch,
   advance,
+  agree,
   flag,
   turn,
   takeBack,
@@ -45,27 +55,20 @@ type Props = {
   leave: () => void;
 };
 const live = "bot.live";
-function restore(): Match | undefined {
-  try {
-    const m = JSON.parse(localStorage.getItem(live) || "null");
-    if (
-      m &&
-      clocks[m.clock] &&
-      ["White", "Black"].includes(m.side) &&
-      !m.end &&
-      Array.isArray(m.times) &&
-      m.times.length === m.moves.length &&
-      m.moves.length <= 1024
-    ) {
-      rivalById(m.bot);
-      viewMatch(m);
-      return m;
-    }
-  } catch {}
+const restore = () => readMatch(localStorage.getItem(live));
+/** A game that was left unfinished, once something has been played in it. */
+export function running() {
+  const m = restore();
+  return m && begun(m) ? m : undefined;
+}
+/** Sets up a game that goes on from a position. The bots' room opens on it. */
+export function takeUp(root: Root, bot: string, side: Color) {
+  localStorage.setItem("bot.choice", bot);
+  localStorage.setItem(live, JSON.stringify(matchFrom(root, bot, side)));
 }
 /** Sets up a bot game from an opening. False when a game is still running. */
 export function sparring(moves: string[], side: Color) {
-  if (restore()?.moves.length) return false;
+  if (running()) return false;
   const bot = localStorage.getItem("bot.choice") || rivals[4].id;
   const game = moves.reduce((m, u) => advance(m, u, 0), newMatch(bot, side, 0));
   localStorage.setItem(live, JSON.stringify(game));
@@ -120,7 +123,7 @@ function favorites(b: Rival, book: string) {
 /** What happened against one bot so far. */
 function record(items: Study[], bot: string) {
   const games = items
-    .filter((s) => s.match?.bot === bot)
+    .filter((s) => s.match?.bot === bot && !takenUp(s))
     .sort((a, b) => b.date - a.date);
   const won = games.filter(
       (s) => s.match!.result === (s.match!.side === "White" ? "1-0" : "0-1"),
@@ -128,19 +131,18 @@ function record(items: Study[], bot: string) {
     drawn = games.filter((s) => s.match!.result === "1/2-1/2").length;
   return { games, won, drawn, lost: games.length - won - drawn };
 }
-const first = { pawn: 8, knight: 2, bishop: 2, rook: 2, queen: 1 } as const;
 const letter = { pawn: "p", knight: "n", bishop: "b", rook: "r", queen: "q" };
 const worth = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9 };
 /** Pieces one side has taken, and how far ahead it is in material. */
-function spoils(p: Chess, white: boolean) {
+function spoils(p: Chess, white: boolean, start: Chess) {
   const taken: string[] = [];
   let lead = 0;
-  for (const role of Object.keys(first) as (keyof typeof first)[]) {
-    const count = (color: "white" | "black") =>
-      p.board[color].intersect(p.board[role]).size();
+  for (const role of Object.keys(worth) as (keyof typeof worth)[]) {
+    const count = (color: "white" | "black", at = p) =>
+      at.board[color].intersect(at.board[role]).size();
     const theirs = count(white ? "black" : "white"),
       mine = count(white ? "white" : "black");
-    for (let i = theirs; i < first[role]; i++)
+    for (let i = theirs; i < count(white ? "black" : "white", start); i++)
       taken.push(white ? letter[role] : letter[role].toUpperCase());
     lead += (mine - theirs) * worth[role];
   }
@@ -187,11 +189,11 @@ export function BotRoom(props: Props) {
     // The next rung of the ladder, once the climb has begun.
     next = beaten && top < rivals.length - 1 ? rivals[top + 1] : undefined;
   const likes = useMemo(() => favorites(bot, props.book), [bot, props.book]);
-  function launch(color: Color) {
-    const game = newMatch(bot.id, color, tc);
+  function begin(game: Match) {
     stored(game, props.tell);
     start(game);
   }
+  const launch = (color: Color) => begin(newMatch(bot.id, color, tc));
   if (match)
     return (
       <BoardMatch
@@ -199,7 +201,22 @@ export function BotRoom(props: Props) {
         initial={match}
         {...props}
         back={() => start(undefined)}
-        rematch={() => launch(match.side)}
+        rematch={() =>
+          match.from === undefined
+            ? launch(match.side)
+            : // The same position again.
+              begin(
+                matchFrom(
+                  {
+                    fen: match.fen ?? INITIAL_FEN,
+                    moves: match.moves.slice(0, match.from),
+                  },
+                  match.bot,
+                  match.side,
+                  match.clock,
+                ),
+              )
+        }
       />
     );
   return (
@@ -463,7 +480,11 @@ function BoardMatch({
     b = rivalById(m.bot),
     tc = clocks[m.clock];
   const [flip, setFlip] = useState(m.side === "Black"),
-    [ask, confirm] = useState(false),
+    [ask, confirm] = useState<"" | "draw" | "resign">(""),
+    // Moves lined up while the opponent thinks.
+    [queue, lineUp] = useState<string[]>([]),
+    // A draw that was offered and not answered yet.
+    [offer, setOffer] = useState(false),
     [muted, mute] = useState(localStorage.getItem("bot.muted") === "1"),
     [error, fail] = useState(""),
     [tick, refresh] = useState(0);
@@ -491,19 +512,22 @@ function BoardMatch({
     at: initial.moves.length,
   });
   const position = useMemo(() => viewMatch(m), [m]);
-  const { p, notation } = position;
+  const { p, notation, history } = position;
   const moving = turn(m),
     myTurn = moving === m.side;
   const list = useRef<HTMLDivElement>(null),
     latest = useRef<Match | undefined>(initial),
     since = useRef(performance.now()),
     pausedForError = useRef(false),
-    study = useRef<Study | undefined>(undefined);
+    study = useRef<Study | undefined>(undefined),
+    offered = useRef(false);
+  offered.current = offer;
   const elapsed = () => Math.max(0, performance.now() - since.current);
   const say = (text?: string) => {
     if (text) speak({ text, at: latest.current?.moves.length ?? 0 });
   };
-  const nameOf = (sans: string[]) => named(known(book), sans)?.name;
+  const nameOf = (sans: string[]) =>
+    m.fen ? undefined : named(known(book), sans)?.name;
   const savePause = () => {
     const game = latest.current;
     if (game && !game.end)
@@ -521,17 +545,24 @@ function BoardMatch({
         tell,
       );
   };
-  function apply(next: Match) {
+  /** The game goes on as `next`. A line given here is said in any case. */
+  function apply(next: Match, line?: string) {
     if (latest.current !== m || m.end) return;
     since.current = performance.now();
     latest.current = next;
     pausedForError.current = false;
     refresh(0);
     fail("");
-    confirm(false);
+    // A question stays open while the opponent moves.
+    if (next.end || turn(next) !== next.side) confirm("");
+    if (next.end || next.moves.length < m.moves.length) {
+      lineUp([]);
+      setOffer(false);
+    }
     set(next);
     try {
-      say(react(b, m, next, chat.memory, { past, title: nameOf }));
+      const text = react(b, m, next, chat.memory, { past, title: nameOf });
+      say((!next.end && line) || text);
     } catch (e) {
       // Chat is decoration. A game never stops because of it.
       console.error(e);
@@ -542,10 +573,11 @@ function BoardMatch({
     }
     localStorage.removeItem(live);
     void window.desk.botStop();
-    if (next.moves.length) {
+    if (begun(next)) {
       const s = create(matchPgn(next));
       s.id = next.id;
       s.match = { bot: next.bot, side: next.side, result: next.end.result };
+      if (next.from !== undefined) s.match.from = next.from;
       study.current = s;
       archive(s);
     }
@@ -554,6 +586,58 @@ function BoardMatch({
     if (m.end || latest.current !== m) return;
     apply(advance(m, move, elapsed()));
   }
+  /** The opponent moves, or takes the draw it was offered with that move. */
+  function reply(move: string, view?: number) {
+    if (m.end || latest.current !== m) return;
+    if (!offered.current) return play(move);
+    setOffer(false);
+    const word = answer(b, m, view);
+    if (word === "agree") apply(agree(m));
+    else
+      apply(
+        advance({ ...m, refused: m.moves.length }, move, elapsed()),
+        decline(b, word, m, chat.memory),
+      );
+  }
+  // The first premove is played as soon as it can be. When it cannot, the
+  // position is not the one the others were meant for either.
+  useLayoutEffect(() => {
+    if (!queue.length || !myTurn || m.end) return;
+    const [next, ...rest] = queue;
+    if (!legal(p).includes(next)) return lineUp([]);
+    lineUp(rest);
+    apply(advance(m, next, cost));
+  }, [m, queue]);
+  // An offer on the player's own turn. The opponent answers from what it saw
+  // when it moved, and looks again when it does not remember.
+  useEffect(() => {
+    if (!offer || !myTurn || m.end) return;
+    let alive = true;
+    const settle = (view?: number) => {
+      if (!alive) return;
+      setOffer(false);
+      const word: Answer = answer(b, m, view);
+      if (word === "agree") return apply(agree(m));
+      const refused = { ...m, refused: m.moves.length };
+      if (tc.seconds) refused.remaining = timeLeft(m, moving, elapsed());
+      apply(refused, decline(b, word, m, chat.memory));
+    };
+    const seen = chat.memory.moods.get(m.moves.length - 1);
+    const timer = window.setTimeout(() => {
+      if (seen) return settle(seen.picked);
+      window.desk
+        .botMove(m.bot, m.moves, tc.seconds ? 400 : 1100, m.fen)
+        // It looked from the player's side here.
+        .then(
+          ({ mood }) => settle(mood && -mood.top),
+          () => settle(),
+        );
+    }, 650);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [m, offer]);
   useEffect(() => {
     window.addEventListener("pagehide", savePause);
     return () => {
@@ -599,14 +683,15 @@ function BoardMatch({
         : left < 3500
           ? 60
           : Math.min(pause, left / 60);
-      window.desk.botMove(m.bot, m.moves, thinkingTime(m.clock, left)).then(
+      const time = thinkingTime(m.clock, left);
+      window.desk.botMove(m.bot, m.moves, time, m.fen).then(
         ({ move, mood }) => {
           waiting = false;
           if (!alive) return;
           if (mood) chat.memory.moods.set(m.moves.length, mood);
           delay = window.setTimeout(
             () => {
-              if (alive) play(move);
+              if (alive) reply(move, mood?.top);
             },
             Math.max(0, minDelay - elapsed()),
           );
@@ -617,6 +702,7 @@ function BoardMatch({
             const paused = { ...m, remaining: timeLeft(m, moving, elapsed()) };
             apply(paused);
             pausedForError.current = true;
+            lineUp([]);
             fail(String(e).split("Error: ").at(-1) || "Bot couldn’t move.");
           }
         },
@@ -630,14 +716,19 @@ function BoardMatch({
       if (waiting) void window.desk.botStop();
     };
   }, [m, error]);
-  const opening = useMemo(
-    () => named(known(book), notation)?.name,
-    [notation.length, book],
-  );
+  const opening = useMemo(() => nameOf(notation), [notation.length, book]);
+  const plan = useMemo(() => planned(p, queue), [p, queue]),
+    options = useMemo(
+      () =>
+        myTurn || m.end || error
+          ? []
+          : premoves(plan, m.side === "White" ? "white" : "black"),
+      [plan, myTurn, m.end, error],
+    );
   const player = (side: Color) => {
     const bot = side !== m.side,
       active = !m.end && side === moving,
-      { taken, lead } = spoils(p, side === "White");
+      { taken, lead } = spoils(p, side === "White", history[0]);
     return (
       <div className="bot-player" data-active={active}>
         {bot ? (
@@ -667,7 +758,8 @@ function BoardMatch({
       </div>
     );
   };
-  const canUndo = takeBack(m) !== m;
+  const canUndo = takeBack(m) !== m,
+    canOffer = canUndo && !offer && mayOffer(m);
   const title = m.end
     ? m.end.result === "1/2-1/2"
       ? "Draw"
@@ -688,10 +780,16 @@ function BoardMatch({
         <Board
           theme={theme}
           flip={flip}
-          grid={p.board}
+          grid={plan.board}
           pos={p}
           last={m.moves.at(-1)}
           move={!m.end && myTurn ? play : undefined}
+          ahead={{
+            moves: queue,
+            options,
+            add: (move) => lineUp([...queue, move]),
+            clear: () => lineUp([]),
+          }}
         />
         {player(flip ? "Black" : "White")}
       </div>
@@ -700,9 +798,7 @@ function BoardMatch({
           <Portrait b={b} />
           <div>
             <b>{b.name}</b>
-            <small>
-              {b.role} · {b.elo}
-            </small>
+            <small>{b.role}</small>
           </div>
           <div className="spacer" />
           <button
@@ -733,6 +829,15 @@ function BoardMatch({
         <div className="bot-status" role="status">
           <h2>{title}</h2>
           {m.end && <span>{m.end.reason}</span>}
+          {offer ? (
+            <span>Draw offered</span>
+          ) : (
+            // With the chat off nobody says no.
+            muted &&
+            !m.end &&
+            m.refused !== undefined &&
+            m.moves.length - m.refused < 2 && <span>Draw declined</span>
+          )}
         </div>
         {opening && (
           <small className="bot-opening">
@@ -756,15 +861,16 @@ function BoardMatch({
           </div>
         )}
         <div className="bot-log" ref={list}>
-          {notation.map((san, i) =>
-            i % 2 ? null : (
-              <div key={i}>
-                <small>{i / 2 + 1}.</small>
-                <b>{san}</b>
-                <b>{notation[i + 1]}</b>
-              </div>
-            ),
-          )}
+          {sheet(m, notation).map(({ n, white, black }) => (
+            <div key={n}>
+              <small>{n}.</small>
+              {[white, black].map((x, i) => (
+                <b key={i} data-given={(x && x.i < (m.from ?? 0)) || undefined}>
+                  {x ? x.san : i ? "" : "…"}
+                </b>
+              ))}
+            </div>
+          ))}
         </div>
         <div className="bot-actions">
           {m.end ? (
@@ -789,14 +895,27 @@ function BoardMatch({
             </>
           ) : ask ? (
             <>
-              <b>Resign this game?</b>
+              <b>{ask === "draw" ? "Offer a draw?" : "Resign this game?"}</b>
               <div>
-                <button className="outline" onClick={() => confirm(false)}>
+                <button className="outline" onClick={() => confirm("")}>
                   Keep playing
                 </button>
-                <button className="outline" onClick={() => apply(resign(m))}>
-                  Confirm resignation
-                </button>
+                {ask === "draw" ? (
+                  <button
+                    className="outline"
+                    disabled={!canOffer}
+                    onClick={() => {
+                      confirm("");
+                      setOffer(true);
+                    }}
+                  >
+                    Offer draw
+                  </button>
+                ) : (
+                  <button className="outline" onClick={() => apply(resign(m))}>
+                    Confirm resignation
+                  </button>
+                )}
               </div>
             </>
           ) : (
@@ -810,6 +929,18 @@ function BoardMatch({
                   <Icon name="undo" />
                   Take back
                 </button>
+                {canUndo && (
+                  <button
+                    className="outline"
+                    disabled={!canOffer}
+                    onClick={() => confirm("draw")}
+                  >
+                    <i className="bot-half" aria-hidden>
+                      ½
+                    </i>
+                    Draw
+                  </button>
+                )}
                 <button
                   className="outline"
                   onClick={() => {
@@ -817,7 +948,7 @@ function BoardMatch({
                       latest.current = undefined;
                       localStorage.removeItem(live);
                       back();
-                    } else confirm(true);
+                    } else confirm("resign");
                   }}
                 >
                   {canUndo ? "Resign" : "Change opponent"}

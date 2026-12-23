@@ -308,14 +308,17 @@ else
     handle("search", (q, c) =>
       pool.search(query.parse(q), config.parse(c), true),
     );
-    handle("botMove", (id, moves, time) =>
-      opponent.think(
+    handle("botMove", (id, moves, time, fen) => {
+      const from = z.string().max(110).optional().parse(fen);
+      if (from !== undefined) position(from);
+      return opponent.think(
         z.string().max(16).parse(id),
         z.array(move).max(1024).parse(moves),
         undefined,
         z.number().int().min(40).max(1100).optional().parse(time),
-      ),
-    );
+        from,
+      );
+    });
     handle("openingMoves", (moves) =>
       online.moves(z.array(move).max(80).parse(moves)),
     );

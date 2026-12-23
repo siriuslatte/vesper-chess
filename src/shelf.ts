@@ -1,7 +1,7 @@
 // What the library shows of a game, and which games it shows.
 import type { Chess } from "chessops/chess";
 import { mainTrace, parseGames, type RecordGame } from "./game";
-import { sideOf } from "./mistakes";
+import { ownRows, sideOf } from "./mistakes";
 import type { Speed } from "./online";
 import { accuracy, opening, type Row } from "./review";
 import type { Study } from "./store";
@@ -47,6 +47,7 @@ const kept = new Map<
 /** Reads a game once, and again only when it or its review has changed. */
 export function describe(s: Study, book: string, me: string): Card {
   const rows = s.report?.rows,
+    own = rows && ownRows(s, rows),
     old = kept.get(s.id);
   if (old && old.pgn === s.pgn && old.rows === rows && old.me === me)
     return { ...old.card, s };
@@ -83,8 +84,8 @@ export function describe(s: Study, book: string, me: string): Card {
     from: s.match ? "bot" : s.source ? s.source.site : "file",
     state: done ? "reviewed" : s.report ? "part" : "open",
     accuracy:
-      done && rows?.length
-        ? [accuracy(rows, (r) => r.white), accuracy(rows, (r) => !r.white)]
+      done && [true, false].every((w) => own?.some((r) => r.white === w))
+        ? [accuracy(own!, (r) => r.white), accuracy(own!, (r) => !r.white)]
         : undefined,
     text: [white, black, name, tag(g, "Event"), tag(g, "Date"), result]
       .join(" ")

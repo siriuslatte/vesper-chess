@@ -1,0 +1,136 @@
+/* Playing on from a position of a review: the position on the left, the
+   opponents on the right. */
+.modal.here-modal {
+  width: min(780px, 93vw);
+}
+.here {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 20px;
+}
+.here-board {
+  align-self: center;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 3px #252421,
+    0 0 0 4px #ffffff1f,
+    0 12px 28px #0006;
+}
+.here-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.here-bots {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+.here-bots button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  padding: 6px 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 6%, var(--deep));
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+.here-bots button:hover {
+  background: color-mix(in srgb, var(--tone) 14%, var(--deep));
+}
+.here-bots button[aria-pressed="true"] {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 20%, var(--deep));
+  transform: translateY(-2px);
+}
+.here-bots .rival-portrait {
+  width: min(100%, 62px);
+  aspect-ratio: 1;
+}
+.here-bots b {
+  font-size: 13px;
+  letter-spacing: -0.2px;
+}
+.here-bots strong {
+  color: var(--tone);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.here-colors {
+  display: flex;
+  gap: 7px;
+}
+.here-colors button {
+  flex: 1;
+  gap: 7px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  background: var(--deep);
+}
+.here-colors button:hover {
+  background: var(--surface);
+}
+.here-colors button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 10%, var(--panel));
+  color: var(--green);
+}
+.here-colors .piece {
+  width: 26px;
+  height: 26px;
+}
+.here-colors button:last-child .piece {
+  filter: brightness(1.4);
+}
+.here .primary {
+  height: 46px;
+  font-size: 16px;
+  font-weight: 700;
+  gap: 9px;
+}
+.here-busy {
+  align-items: stretch;
+  justify-content: center;
+  gap: 16px;
+}
+.here-busy .rival-portrait {
+  align-self: center;
+  width: min(60%, 190px);
+  padding: 8px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--tone) 13%, var(--deep));
+}
+.here-busy p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+/* The way in is one button more below the board of a review. When the board is
+   narrow, all of them move closer together. */
+.review-workspace .transport button {
+  flex: 0 1 40px;
+  width: auto;
+  min-width: 26px;
+}
+.review-workspace .transport .play {
+  flex-basis: 46px;
+}
+/* Moves of a review that were on the board before its game began. */
+.moves .move[data-given] {
+  color: var(--muted);
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  .here-bots button {
+    transition: none;
+  }
+}

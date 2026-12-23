@@ -10,6 +10,7 @@ import { siteName } from "./sync";
 import { Ring, Spark } from "./bits";
 import { learned, lessons, upNext } from "./endings";
 import { mainTrace, parseGames } from "./game";
+import { begun, readMatch, sheet } from "./match";
 import { dueSlips, names, slips } from "./mistakes";
 import {
   activeDays,
@@ -26,7 +27,7 @@ import {
   type Target,
 } from "./progress";
 import { average } from "./review";
-import { rivals } from "./rivals";
+import { rivalById } from "./rivals";
 import { RoomIcon } from "./rooms";
 import type { Study } from "./store";
 import { dayOf, read } from "./tactics";
@@ -41,12 +42,10 @@ function lines(): Book {
 }
 /** A bot game that was left unfinished. */
 function waiting() {
-  try {
-    const m = JSON.parse(localStorage.getItem("bot.live") || "null");
-    const bot = rivals.find((b) => b.id === m?.bot);
-    if (bot && !m.end && Array.isArray(m.moves) && m.moves.length)
-      return { bot, moves: Math.ceil(m.moves.length / 2) };
-  } catch {}
+  const m = readMatch(localStorage.getItem("bot.live"));
+  // The number of the move, which a game from a set-up board counts on.
+  if (m && begun(m))
+    return { bot: rivalById(m.bot), moves: sheet(m).at(-1)!.n };
 }
 /** The newest game of the library, ready to show. */
 function latest(items: Study[]) {

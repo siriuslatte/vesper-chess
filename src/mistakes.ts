@@ -79,6 +79,14 @@ export function sideOf(s: Study, me: string): "white" | "black" | undefined {
     if (plain(tag(g, "Black")) === plain(me)) return "black";
   } catch {}
 }
+/**
+ * A bot game that was taken up from a position. Its result and the moves up to
+ * there say nothing about the student.
+ */
+export const takenUp = (s: Study) => s.match?.from !== undefined;
+/** The part of a review the two players of a game played themselves. */
+export const ownRows = (s: Study, rows: Row[]) =>
+  s.match?.from ? rows.filter((r) => r.i >= s.match!.from!) : rows;
 /** The rating a game states for one of its players, if it does. */
 export function statedRating(s: Study, side: "white" | "black") {
   try {
@@ -120,7 +128,7 @@ export function slips(items: Study[], me: string): Slip[] {
   for (const s of [...items].sort((a, b) => b.date - a.date)) {
     if (s.example || !s.report?.complete) continue;
     const side = sideOf(s, me),
-      rows = s.report.rows.filter(
+      rows = ownRows(s, s.report.rows).filter(
         (r) => costly(r) && (!side || r.white === (side === "white")),
       );
     if (!rows.length) continue;
