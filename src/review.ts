@@ -81,7 +81,7 @@ export function quality(x: number, cuts: number[]) {
             ? "Mistake"
             : "Blunder";
 }
-export { accuracy, average, rated } from "./accuracy";
+export { accuracy, average, rated, sideAccuracy } from "./accuracy";
 export type Row = {
   i: number;
   white: boolean;

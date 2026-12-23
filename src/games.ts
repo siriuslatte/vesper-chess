@@ -41,13 +41,18 @@ export type Mine = {
   end?: string;
   /** From the review. Without a finished one there are no rows. */
   rows: Row[];
-  accuracy?: number;
+  readonly accuracy?: number;
   /** The level shown in this one game, when it has enough moves to say. */
   readonly rating?: number;
 };
 const kept = new Map<
   string,
-  { pgn: string; rows?: Row[]; me: string; game: Omit<Mine, "s" | "rating"> }
+  {
+    pgn: string;
+    rows?: Row[];
+    me: string;
+    game: Omit<Mine, "s" | "accuracy" | "rating">;
+  }
 >();
 /** Seconds on a clock as games write it, "0:03:00" or "1:02.5". */
 export function seconds(clk: string) {
@@ -101,7 +106,6 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
           score: card.outcome && { won: 1, lost: 0, drawn: 0.5 }[card.outcome],
           end: end || undefined,
           rows: rows || [],
-          accuracy: seen.get(s.id)?.accuracy,
         };
       } catch {
         continue;
@@ -112,7 +116,10 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
     out.push({
       ...game!,
       s,
-      // Worked out when a page asks for it.
+      // Worked out when a page asks for them.
+      get accuracy() {
+        return review?.accuracy;
+      },
       get rating() {
         return review?.rating;
       },

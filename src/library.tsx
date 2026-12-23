@@ -193,7 +193,7 @@ export function Library({
                 {elo && <small>{elo}</small>}
                 {c.accuracy && (
                   <strong title="Accuracy">
-                    {c.accuracy[white ? 0 : 1].toFixed(1)}
+                    {c.accuracy(white).toFixed(1)}
                   </strong>
                 )}
               </span>

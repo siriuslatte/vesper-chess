@@ -28,7 +28,7 @@ test("the band adds up the games that pass the filters", () => {
   assert.equal(all.reviewed, 30);
   assert.equal(all.trend.length, 30);
   // The average is the mean of the student's own marks.
-  const own = cards.map((c) => c.accuracy![c.mine === "white" ? 0 : 1]);
+  const own = cards.map((c) => c.accuracy!(c.mine === "white"));
   assert.ok(
     Math.abs(all.accuracy! - own.reduce((s, x) => s + x) / own.length) < 1e-9,
   );

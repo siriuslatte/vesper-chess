@@ -3,7 +3,7 @@ import type { Chess } from "chessops/chess";
 import { mainTrace, type RecordGame } from "./game";
 import { gameOf, ownRows, sideOf } from "./mistakes";
 import type { Speed } from "./online";
-import { accuracy, opening, type Row } from "./review";
+import { opening, sideAccuracy, type Row } from "./review";
 import type { Study } from "./store";
 import { dayOf } from "./tactics";
 import { familyOf } from "./training";
@@ -28,7 +28,8 @@ export type Card = {
   from: "chess.com" | "lichess" | "bot" | "file";
   state: "reviewed" | "part" | "open";
   /** Accuracy of White and Black once the review is complete. */
-  accuracy?: [number, number];
+  /** Of White or Black. It takes some work, so it waits until asked. */
+  accuracy?: (white: boolean) => number;
   /** Everything a search can find, in lower case. */
   text: string;
 };
@@ -105,7 +106,7 @@ export function describe(s: Study, book: string, me: string): Card {
     state: done ? "reviewed" : s.report ? "part" : "open",
     accuracy:
       done && [true, false].every((w) => own?.some((r) => r.white === w))
-        ? [accuracy(own!, (r) => r.white), accuracy(own!, (r) => !r.white)]
+        ? (white) => sideAccuracy(own!, white)
         : undefined,
     text: [white, black, name, tag(g, "Event"), tag(g, "Date"), result]
       .join(" ")
@@ -151,8 +152,8 @@ export const mark = (c: Card) =>
   !c.accuracy
     ? undefined
     : c.mine
-      ? c.accuracy[c.mine === "white" ? 0 : 1]
-      : (c.accuracy[0] + c.accuracy[1]) / 2;
+      ? c.accuracy(c.mine === "white")
+      : (c.accuracy(true) + c.accuracy(false)) / 2;
 /** The games of one tab that pass every filter, in the chosen order. */
 export function shelf(cards: Card[], v: View): Card[] {
   const words = v.text.toLowerCase().split(/\s+/).filter(Boolean);
