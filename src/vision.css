@@ -199,7 +199,7 @@
 .vision-heat ol {
   flex: 1;
   display: grid;
-  grid-auto-rows: minmax(24px, 8vh);
+  grid-auto-rows: minmax(24px, 1fr);
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -210,6 +210,8 @@
   grid-template-columns: auto minmax(0, 1fr) 44px;
   align-items: center;
   gap: 11px;
+  /* One or two squares do not spread over the whole card. */
+  max-height: 76px;
 }
 .vision-heat .track {
   grid-column: auto;
