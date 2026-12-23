@@ -9,6 +9,7 @@ import { explain } from "./explain";
 import { defaults, type Query } from "./shared";
 import { INITIAL_FEN, sans as write } from "./game";
 import {
+  another,
   catalog,
   courseFor,
   covers,
@@ -34,6 +35,8 @@ import {
   type Side,
 } from "./training";
 import type { Node } from "./online";
+import { note } from "./progress";
+import { sound } from "./sound";
 import "./openings.css";
 const replies = replyData as unknown as Replies;
 export type Entry = { sans: string[]; side: Side };
@@ -156,6 +159,7 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
     };
     store(next);
     localStorage.setItem("openings", JSON.stringify(next));
+    if (another(old, learn)) note("openings");
     return progress;
   }
   if (session) {
@@ -229,7 +233,7 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
       <div className="openings-head">
         <h1>Openings</h1>
         <label className="find">
-          <Icon name="analyze" size={17} />
+          <Icon name="search" size={17} />
           <input
             aria-label="Find an opening"
             placeholder={
@@ -488,7 +492,8 @@ function Detail({
                       {list.map((o) =>
                         row(
                           o,
-                          without(o.name).slice(g.name.length + 2) || g.name,
+                          without(o.name).slice(g.name.length + 2) ||
+                            "Main line",
                           g.list.filter((x) => x.name === o.name).length > 1,
                         ),
                       )}
@@ -676,6 +681,7 @@ function Session({
   useEffect(() => {
     setTries(0);
     if (end) {
+      sound("right");
       if (!result) done(finish(lesson, misses));
       return;
     }
@@ -737,6 +743,7 @@ function Session({
     check(false);
     say({ good, text });
     if (!good) {
+      sound("wrong");
       miss(misses + 1);
       setTries(tries + 1);
     }

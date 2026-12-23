@@ -1,0 +1,122 @@
+/* The course of the game along the bottom of the review. */
+.review-line {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.review-line .chart {
+  height: 56px;
+  background: #232625;
+  border-color: var(--line);
+  border-radius: 9px;
+}
+.review-line .chart svg {
+  display: block;
+}
+.review-line-fill {
+  fill: #454f38;
+}
+.review-line-path {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.review-line-middle {
+  stroke: #ffffff26;
+  stroke-dasharray: 5 5;
+  vector-effect: non-scaling-stroke;
+}
+.review-line.plain .review-line-fill {
+  fill: #343936;
+}
+.review-line.plain .review-line-path {
+  stroke: #8d968a;
+}
+.review-line .cursor {
+  border-color: #c8e695a6;
+}
+.review-line-look {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-left: 1px dashed #ffffff59;
+}
+/* The points sit on the line, but never on the edge of the chart. */
+.review-line-here,
+.review-line-dot,
+.review-line-pin {
+  position: absolute;
+  translate: -50% -50%;
+}
+.review-line-here {
+  width: 11px;
+  height: 11px;
+  border: 2px solid #232625;
+  border-radius: 50%;
+  background: var(--green);
+  pointer-events: none;
+}
+.review-line-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #232625;
+  pointer-events: none;
+}
+.review-line-pin {
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  transition: scale 0.15s;
+}
+.review-line-pin .badge {
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 0 0 1.5px #232625;
+}
+.review-line-pin:hover,
+.review-line-pin[aria-current] {
+  z-index: 1;
+  scale: 1.28;
+}
+.review-line-pin[aria-current] .badge {
+  box-shadow: 0 0 0 1.5px var(--green);
+}
+.review-line-tip {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-bright);
+  border-radius: 8px;
+  background: #171919;
+  color: var(--green);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  translate: -50%;
+  pointer-events: none;
+  box-shadow: 0 6px 18px #0008;
+}
+.review-line-tip b {
+  color: #edf1ea;
+}
+.review-line-tip .badge {
+  width: 17px;
+  height: 17px;
+}
+@media (max-height: 800px) {
+  .review-line .chart {
+    height: 45px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-line-pin {
+    transition: none;
+  }
+}

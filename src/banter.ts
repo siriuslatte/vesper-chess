@@ -146,19 +146,22 @@ function speak(
 /** The first thing an opponent says when the board comes up. */
 export function greet(bot: Rival, m: Match, memory: Memory, past: Past[] = []) {
   const last = past.at(-1);
-  const kind: Kind = m.moves.length
-    ? "resume"
-    : !last
-      ? "hello"
-      : hash(m.id + "|hello") < 0.6
-        ? last === "won"
-          ? "revenge"
-          : last === "lost"
-            ? "rematch"
-            : "again"
-        : hash(m.id + "|other") < 0.5
-          ? "again"
-          : "hello";
+  const kind: Kind =
+    m.moves.length === (m.from ?? m.book)
+      ? "here"
+      : m.moves.length
+        ? "resume"
+        : !last
+          ? "hello"
+          : hash(m.id + "|hello") < 0.6
+            ? last === "won"
+              ? "revenge"
+              : last === "lost"
+                ? "rematch"
+                : "again"
+            : hash(m.id + "|other") < 0.5
+              ? "again"
+              : "hello";
   return speak(bot, kind, m, memory) || bot.intro;
 }
 
@@ -169,7 +172,9 @@ function farewell(bot: Rival, m: Match, memory: Memory, past: Past[]) {
   if (end.result === "1/2-1/2")
     kind =
       end.reason !== "Stalemate"
-        ? "draw"
+        ? end.reason === "Draw agreed"
+          ? "agree"
+          : "draw"
         : viewMatch(m).p.turn === sideOf(m)
           ? "stalemateLucky"
           : "stalemateSad";
@@ -240,7 +245,7 @@ function forks(p: Chess, me: Side, s: number) {
   return hits >= 2;
 }
 /** Pieces of both sides, without pawns and kings. */
-function heavy(p: Chess) {
+export function heavy(p: Chess) {
   let sum = 0;
   for (const [, piece] of p.board)
     if (piece.role !== "pawn") sum += worth[piece.role];
@@ -304,7 +309,10 @@ export function react(
     (tier === 2
       ? roll(kind) < (gap >= 4 ? 0.85 : 0.45)
       : gap >= 4 && roll(kind) < (gap >= 6 ? 0.5 : 0.25));
-  for (const [kind, tier, fill] of notice(bot, now, memory, about)) {
+  const found = notice(bot, now, memory, about);
+  // Its greeting stays up when it is the one to begin from a position.
+  if (n - 1 === (now.from ?? now.book)) return;
+  for (const [kind, tier, fill] of found) {
     if (!pass(kind, tier)) continue;
     const text = speak(bot, kind, now, memory, fill);
     if (!text) continue;
@@ -479,6 +487,14 @@ export function notice(
 
   return found.sort((x, y) => rank(x[0]) - rank(y[0]));
 }
+
+/** What an opponent says when it would rather play on than take a draw. */
+export const decline = (
+  bot: Rival,
+  kind: "refuse" | "playOn" | "tooSoon",
+  m: Match,
+  memory: Memory,
+) => speak(bot, kind, m, memory);
 
 /** Things the clock brings up: a long think, or time running out. */
 export function nudge(

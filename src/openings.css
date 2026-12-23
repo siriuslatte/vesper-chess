@@ -204,7 +204,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 6px 20px 16px;
+  padding: 6px 16px 16px;
 }
 .lesson-body p {
   color: #d8ddd3;
@@ -395,7 +395,7 @@
   flex: none;
   max-height: 56%;
   overflow: auto;
-  padding: 13px 20px;
+  padding: 13px 16px;
   border-top: 1px solid var(--line);
 }
 .about h3 {

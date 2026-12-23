@@ -29,7 +29,8 @@ export type Fetched = {
   black: string;
   /** When it ended, in milliseconds. */
   when: number;
-  speed: Speed;
+  /** A variant has none. It is not imported and only counts as seen. */
+  speed?: Speed;
   /** Accuracy of White and Black as the site worked it out, if it did. */
   theirs?: [number, number];
 };
@@ -347,7 +348,7 @@ const places = {
 };
 const DAY = 86400000;
 /** Puzzles handed out per call. */
-const PORTION = 25;
+const PORTION = 5;
 export class Online {
   private turn: Promise<unknown> = Promise.resolve();
   private rest = new Map<string, number>();
@@ -554,7 +555,12 @@ export class Online {
       let done = false,
         asked = false,
         failed = 0;
-      const fail = (e: unknown) => ++failed === 2 && reject(e);
+      const fail = (e: unknown) => {
+        if (++failed < 2) return;
+        const left = this.left(wanted, theme);
+        if (left) resolve(left);
+        else reject(e);
+      };
       const single = () => {
         if (asked || done) return;
         asked = true;
@@ -585,6 +591,21 @@ export class Online {
         });
     });
   }
+  /** Puzzles still here from a level close by, for a lost connection. */
+  private left(wanted: number, theme: string) {
+    const off = (key: string) => {
+      const at = key.lastIndexOf(":");
+      return key.slice(0, at) === theme
+        ? Math.abs(Number(key.slice(at + 1)) * 50 - wanted)
+        : Infinity;
+    };
+    const [key] = [...this.spare.keys()].sort((a, b) => off(a) - off(b));
+    if (key === undefined || off(key) > 300) return;
+    const kept = this.spare.get(key)!,
+      part = kept.splice(0, PORTION);
+    if (!kept.length) this.spare.delete(key);
+    return part;
+  }
   /** The name of an account as its site writes it. Fails if there is none. */
   async player(site: Site, name: string): Promise<string> {
     const user = encodeURIComponent(name);
@@ -605,8 +626,10 @@ export class Online {
       : p.username;
   }
   /**
-   * Finished standard games of an account, the newest first. Chess.com keeps
-   * them by month, so a few months may be read to find enough.
+   * Finished games of an account, the newest first. Chess.com keeps them by
+   * month, so a few months may be read to find enough, and variants come on
+   * top of `max` there. Fewer than `max` after a moment are always all there
+   * are, however long ago that moment is.
    */
   async games(site: Site, name: string, range: Range): Promise<Fetched[]> {
     const user = encodeURIComponent(name),
@@ -639,20 +662,22 @@ export class Online {
         } catch {
           continue;
         }
-        if (g.variant !== "standard") continue;
         out.push({
           id: g.id,
           pgn: g.pgn,
           white: called(g.players.white),
           black: called(g.players.black),
           when: g.lastMoveAt,
-          speed: /bullet/i.test(g.speed)
-            ? "bullet"
-            : g.speed === "blitz"
-              ? "blitz"
-              : g.speed === "correspondence"
-                ? "daily"
-                : "rapid",
+          speed:
+            g.variant !== "standard"
+              ? undefined
+              : /bullet/i.test(g.speed)
+                ? "bullet"
+                : g.speed === "blitz"
+                  ? "blitz"
+                  : g.speed === "correspondence"
+                    ? "daily"
+                    : "rapid",
         });
       }
     } else {
@@ -676,17 +701,19 @@ export class Online {
         );
         for (const g of games) {
           const when = g ? g.end_time * 1000 : 0;
-          if (!g || g.rules !== "chess" || when <= since || when >= until)
-            continue;
+          if (!g || when <= since || when >= until) continue;
           out.push({
             id: g.uuid,
             pgn: g.pgn,
             white: g.white.username,
             black: g.black.username,
             when,
-            speed: speeds.includes(g.time_class as Speed)
-              ? (g.time_class as Speed)
-              : "rapid",
+            speed:
+              g.rules !== "chess"
+                ? undefined
+                : speeds.includes(g.time_class as Speed)
+                  ? (g.time_class as Speed)
+                  : "rapid",
             ...(g.accuracies && {
               theirs: [g.accuracies.white, g.accuracies.black] as [
                 number,
@@ -695,10 +722,13 @@ export class Online {
             }),
           });
         }
-        if (out.length >= max || ++read >= 4) break;
+        const found = out.filter((g) => g.speed).length;
+        if (found >= max || (!since && ++read >= 4)) break;
       }
     }
-    return out.sort((a, b) => b.when - a.when).slice(0, max);
+    out.sort((a, b) => b.when - a.when);
+    const last = out.filter((g) => g.speed)[max - 1];
+    return last ? out.slice(0, out.indexOf(last) + 1) : out;
   }
   /** The exact result of a small endgame and of every move in it. */
   tablebase(fen: string): Promise<Table> {

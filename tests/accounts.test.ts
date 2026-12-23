@@ -5,9 +5,11 @@ import type { Study } from "../src/store";
 import {
   ago,
   fingerprint,
+  look,
   rangeFor,
   readAccounts,
   sameAccount,
+  switched,
   take,
   trouble,
   validName,
@@ -57,6 +59,7 @@ test("saved accounts are read back with care", () => {
         speeds: ["rapid"],
         newest: undefined,
         oldest: undefined,
+        gaps: [],
         checked: undefined,
       },
       {
@@ -65,6 +68,7 @@ test("saved accounts are read back with care", () => {
         speeds: ["bullet", "blitz", "rapid", "daily"],
         newest: undefined,
         oldest: undefined,
+        gaps: [],
         checked: 5,
       },
     ],
@@ -250,8 +254,10 @@ test("Chess.com games are read month by month, newest first", async () => {
   const first = await net.games("chess.com", "Arden", { max: 20 });
   assert.deepEqual(
     first.map((g) => g.id),
-    ["dec2", "dec1", "nov2", "nov1", "oct", "sep"],
+    ["dec2", "odd", "dec1", "nov2", "nov1", "oct", "sep"],
   );
+  // The variant is only there to be passed over, and takes no place.
+  assert.equal(first.splice(1, 1)[0].speed, undefined);
   assert.deepEqual(asked, [
     "Arden/games/archives",
     "Arden/games/2026/12",
@@ -268,7 +274,10 @@ test("Chess.com games are read month by month, newest first", async () => {
   assert.equal(first[0].theirs, undefined);
   // Enough in the newest month, and no other is read.
   asked.length = 0;
-  assert.equal((await net.games("chess.com", "Arden", { max: 2 })).length, 2);
+  assert.deepEqual(
+    (await net.games("chess.com", "Arden", { max: 2 })).map((g) => g.id),
+    ["dec2", "odd", "dec1"],
+  );
   assert.equal(asked.length, 2);
   // Later looks only read what can hold something new.
   asked.length = 0;
@@ -277,7 +286,7 @@ test("Chess.com games are read month by month, newest first", async () => {
     (await net.games("chess.com", "Arden", { since, max: 50 })).map(
       (g) => g.id,
     ),
-    ["dec2"],
+    ["dec2", "odd"],
   );
   assert.deepEqual(asked, ["Arden/games/archives", "Arden/games/2026/12"]);
   // Older games skip the months after them.
@@ -337,6 +346,8 @@ test("Lichess games come as one stream", async () => {
     [
       // The site's computer opponent has a level, and gets a name from it.
       ["a", "bullet", "Blake_L", "Stockfish level 3", 500],
+      // A variant fills a place in the answer, so it is not left out here.
+      ["b", undefined, "Blake_L", "Stockfish level 3", 400],
       ["c", "daily", "Blake_L", "Stockfish level 3", 300],
       ["d", "rapid", "Blake_L", "Stockfish level 3", 200],
     ],
@@ -356,4 +367,258 @@ test("Lichess games come as one stream", async () => {
     [...asked.at(-1)!.url.searchParams.keys()],
     ["max", "pgnInJson", "clocks"],
   );
+});
+/** A made-up player with games on both sites, and a library beside it. */
+function player(site: Account["site"], count: number) {
+  const list: { id: string; end: number; speed: string; odd?: boolean }[] = [],
+    asked: URL[] = [];
+  const play = (n: number, speed = "blitz", gap = 6 * HOUR) => {
+    for (let i = 0; i < n; i++)
+      list.push({
+        id: "g" + list.length,
+        end: (list.at(-1)?.end ?? Date.UTC(2026, 0, 1)) + gap,
+        speed,
+      });
+  };
+  play(count);
+  const text = (id: string) =>
+    `[White "Arden"]\n[Black "Foe"]\n[Round "${id}"]\n[Result "1-0"]\n\n1. e4 e5 1-0`;
+  const net = new Online(async (url) => {
+    const u = new URL(url),
+      since = Number(u.searchParams.get("since") || 0),
+      until = Number(u.searchParams.get("until") || Infinity);
+    asked.push(u);
+    if (site === "lichess")
+      return answer(
+        list
+          .filter((g) => g.end >= since && g.end <= until)
+          .reverse()
+          .slice(0, Number(u.searchParams.get("max")))
+          .map((g) =>
+            JSON.stringify({
+              id: g.id,
+              variant: g.odd ? "chess960" : "standard",
+              speed: g.speed,
+              lastMoveAt: g.end,
+              pgn: text(g.id),
+              players: { white: { user: { name: "Arden" } }, black: {} },
+            }),
+          )
+          .join("\n"),
+      );
+    const month = (g: { end: number }) =>
+      new Date(g.end).toISOString().slice(0, 7).replace("-", "/");
+    return u.pathname.endsWith("archives")
+      ? answer({ archives: [...new Set(list.map((g) => "/" + month(g)))] })
+      : answer({
+          games: list
+            .filter((g) => u.pathname.endsWith(month(g)))
+            .map((g) =>
+              record(g.id, new Date(g.end).toISOString(), {
+                pgn: text(g.id),
+                time_class: g.speed,
+                rules: g.odd ? "chess960" : "chess",
+              }),
+            ),
+        });
+  });
+  const me = {
+    account: {
+      site,
+      name: "Arden",
+      speeds: ["bullet", "blitz", "rapid", "daily"],
+      gaps: [],
+    } as Account | undefined,
+    items: [] as Study[],
+    list,
+    asked,
+    play,
+    /** Runs when a site was asked, before its answer is used. */
+    meanwhile: () => {},
+    /** One check. Says how many games came. */
+    async check(older = false) {
+      const before = me.items.length;
+      me.more = await look(
+        {
+          account: () => me.account,
+          items: () => me.items,
+          dropped: () => new Set<string>(),
+          async ask(a, range) {
+            assert.ok(range.max <= 100, "The window allows no more");
+            const games = await net.games(a.site, a.name, range);
+            me.meanwhile();
+            return games;
+          },
+          keep(account, added) {
+            me.account = account;
+            me.items = [...added, ...me.items];
+          },
+        },
+        older,
+      );
+      return me.items.length - before;
+    },
+    more: false,
+    /** Games that never came in, by number. */
+    missing: () => {
+      const have = new Set(me.items.map((s) => s.source!.id));
+      assert.equal(have.size, me.items.length, "No game twice");
+      return list.filter((g) => !have.has(g.id) && !g.odd).map((g) => g.id);
+    },
+    /** Saves the account and reads it again, as a start of the app does. */
+    restart(change: object = {}) {
+      me.account = readAccounts(
+        JSON.stringify([{ ...me.account, ...change }]),
+      )[0];
+    },
+  };
+  return me;
+}
+for (const site of ["chess.com", "lichess"] as const)
+  test("nothing is lost after a long time away from " + site, async () => {
+    const me = player(site, 30);
+    assert.equal(await me.check(), 20);
+    assert.equal(await me.check(true), 10);
+    assert.equal(me.more, false);
+    me.play(120);
+    assert.equal(await me.check(), 120);
+    assert.deepEqual(me.missing(), []);
+    assert.deepEqual(me.account!.gaps, []);
+    // With nothing left to fetch, a check is as short as ever.
+    me.asked.length = 0;
+    assert.equal(await me.check(), 0);
+    assert.equal(me.asked.length, site === "lichess" ? 1 : 2);
+    // More than one check should ask for. The newest come first, and the
+    // next checks bring the rest, also after a restart.
+    me.play(500, "bullet", HOUR);
+    const [first, last] = [me.list.at(-1)!, me.list[150]];
+    me.asked.length = 0;
+    const came = await me.check();
+    assert.ok(came >= 340 && came <= 350, String(came));
+    assert.equal(me.items.filter((s) => s.source!.id === first.id).length, 1);
+    assert.ok(me.missing().includes(last.id));
+    assert.ok(me.asked.length <= 12, String(me.asked.length));
+    me.restart();
+    me.play(60);
+    await me.check();
+    assert.deepEqual(me.missing(), []);
+    assert.deepEqual(me.account!.gaps, []);
+  });
+test("months with few games are read as far back as the last look", async () => {
+  const me = player("chess.com", 20);
+  await me.check();
+  me.play(10, "blitz", 30 * 24 * HOUR);
+  assert.equal(await me.check(), 10);
+  assert.deepEqual(me.missing(), []);
+});
+test("variants among the new games on Lichess hide none of the others", async () => {
+  const me = player("lichess", 20);
+  await me.check();
+  me.play(70);
+  for (const g of me.list.slice(-30)) g.odd = +g.id.slice(1) % 3 === 0;
+  await me.check();
+  assert.deepEqual(me.missing(), []);
+  // A row of variants does not end the older games either.
+  const old = player("lichess", 60);
+  for (const g of old.list.slice(-40)) g.odd = true;
+  assert.equal(await old.check(), 0);
+  assert.equal(await old.check(true), 20);
+});
+test("months of nothing but variants on Chess.com are read only once", async () => {
+  const me = player("chess.com", 30),
+    month = 30 * 24 * HOUR;
+  me.play(9, "blitz", month);
+  for (const g of me.list.slice(-9)) g.odd = true;
+  // The first look goes four months back, and older games are behind them.
+  assert.equal(await me.check(), 0);
+  assert.equal(await me.check(true), 20);
+  assert.equal(await me.check(true), 10);
+  assert.deepEqual(me.missing(), []);
+  me.play(9, "blitz", month);
+  for (const g of me.list.slice(-9)) g.odd = true;
+  assert.equal(await me.check(), 0);
+  me.asked.length = 0;
+  assert.equal(await me.check(), 0);
+  assert.equal(me.asked.length, 2);
+});
+test("a gap an older version left is filled in", async () => {
+  const me = player("chess.com", 30);
+  await me.check();
+  await me.check(true);
+  me.play(120);
+  // What was saved back then: the newest 50, and marks around everything.
+  me.items = me.items.concat(
+    take([], me.account!, [], 1).added,
+    me.list.slice(-50).map((g) => ({
+      ...me.items[0],
+      id: g.id,
+      source: { site: "chess.com", id: g.id },
+    })),
+  );
+  me.restart({
+    newest: me.list.at(-1)!.end,
+    oldest: me.list[0].end,
+    gaps: undefined,
+  });
+  assert.equal(me.missing().length, 70);
+  assert.equal(await me.check(), 70);
+  assert.deepEqual(me.missing(), []);
+  // That look back happens once.
+  me.restart();
+  me.asked.length = 0;
+  await me.check();
+  assert.equal(me.asked.length, 2);
+});
+test("games of a kind that is off are passed over, and come when it is on", async () => {
+  const me = player("chess.com", 40);
+  me.play(60, "bullet");
+  me.account = switched(me.account!, "bullet");
+  assert.deepEqual(me.account.speeds, ["blitz", "rapid", "daily"]);
+  assert.equal(await me.check(), 0);
+  // Sixty games of bullet lie before the first one of blitz.
+  assert.equal(await me.check(true), 20);
+  assert.equal(await me.check(true), 20);
+  assert.equal(await me.check(true), 0);
+  assert.equal(me.more, false, "There are no older games");
+  me.restart();
+  me.account = switched(me.account!, "bullet");
+  assert.deepEqual(me.account.speeds, ["bullet", "blitz", "rapid", "daily"]);
+  assert.equal(await me.check(), 60);
+  assert.deepEqual(me.missing(), []);
+  // A very long row of them takes several goes, and nobody says it is over.
+  const long = player("chess.com", 20);
+  long.play(400, "bullet", HOUR);
+  long.account = switched(long.account!, "bullet");
+  assert.equal(await long.check(), 0);
+  assert.equal(await long.check(true), 0);
+  assert.equal(long.more, true);
+  assert.equal(await long.check(true), 20);
+});
+test("what is changed while a site answers stays changed", async () => {
+  const me = player("chess.com", 10);
+  me.play(10, "bullet");
+  me.meanwhile = () => {
+    me.account = switched(me.account!, "bullet");
+    me.meanwhile = () => {};
+  };
+  assert.equal(await me.check(), 10);
+  assert.deepEqual(me.account!.speeds, ["blitz", "rapid", "daily"]);
+  // Switched on while the missing games are read: all of them are read again.
+  me.play(300);
+  me.play(80, "bullet");
+  let asked = 0;
+  me.meanwhile = () => {
+    if (++asked === 2) me.account = switched(me.account!, "bullet");
+  };
+  await me.check();
+  assert.ok(me.account!.speeds.includes("bullet"));
+  await me.check();
+  await me.check();
+  assert.deepEqual(me.missing(), []);
+  assert.deepEqual(me.account!.gaps, []);
+  // Nothing comes in for an account that was disconnected.
+  me.play(5);
+  me.meanwhile = () => (me.account = undefined);
+  assert.equal(await me.check(), 0);
+  assert.equal(me.account, undefined);
 });

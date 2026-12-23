@@ -8,7 +8,9 @@ import { Online, lead } from "../src/online";
 import type { Row } from "../src/review";
 import { parseSquare } from "chessops/util";
 import {
+  another,
   catalog,
+  fresh,
   gaps,
   grade,
   isDue,
@@ -19,6 +21,7 @@ import {
   prepare,
   popularity,
   reason,
+  toReview,
   upgradeSaved,
   walk,
   when,
@@ -176,14 +179,65 @@ test("review gaps grow after clean runs and shrink after mistakes", () => {
   let p = grade(undefined, 0, now);
   assert.equal(p.box, 1);
   assert.equal(when(p, now), "Tomorrow");
-  for (let i = 0; i < 12; i++) p = grade(p, 0, now);
+  let last = now;
+  for (let i = 0; i < 12; i++) p = grade(p, 0, (last = p.due));
   assert.equal(p.box, gaps.length - 1);
-  assert.equal(isDue(p, now), false);
+  assert.equal(when(p, last), "In 80 days");
+  assert.equal(isDue(p, last), false);
   assert.equal(isDue(p, p.due), true);
-  const bad = grade(p, 5, now);
+  const bad = grade(p, 5, last);
   assert.equal(bad.box, 1);
   assert.ok(bad.due < p.due);
   assert.equal(isDue(undefined), false);
+});
+const at = (day: number, hour: number, minute = 0) =>
+  new Date(2026, 11, day, hour, minute).getTime();
+test("a repeat before its time is practice and moves nothing", () => {
+  // Six clean runs in one evening are one review, not six.
+  let p = grade(undefined, 0, at(1, 19));
+  for (let i = 1; i < 6; i++) p = grade(p, 0, at(1, 19, 5 * i));
+  assert.deepEqual(p, { box: 1, due: at(2, 0), runs: 6, clean: 6 });
+  p = grade(p, 0, at(2, 9));
+  assert.deepEqual([p.box, when(p, at(2, 9))], [2, "In 3 days"]);
+  // One slip does not put the date off either.
+  assert.deepEqual(grade(p, 1, at(4, 9)), { ...p, runs: 8 });
+  // A bad run brings it back the same day, and a clean one after it changes
+  // nothing about that.
+  const bad = grade(p, 3, at(4, 9));
+  assert.ok(isDue(bad, at(4, 14)) && !isDue(bad, at(4, 13)));
+  assert.equal(when(bad, at(4, 9)), "Later today");
+  assert.equal(grade(bad, 0, at(4, 10)).due, bad.due);
+  // A line that was only learned waits to be played from memory.
+  const learned = { ...fresh(), due: at(1, 19) };
+  assert.equal(grade(learned, 0, at(1, 19, 4)).box, 1);
+});
+test("what comes back tomorrow is there all day tomorrow", () => {
+  const p = grade(undefined, 0, at(23, 19, 10));
+  assert.equal(when(p, at(23, 19, 10)), "Tomorrow");
+  assert.equal(isDue(p, at(23, 23, 59)), false);
+  assert.equal(isDue(p, at(24, 0)), true);
+  assert.equal(when(p, at(24, 8)), "Due now");
+  // Dates saved by earlier versions fall on an hour of the day.
+  const old = { box: 2, due: at(26, 19, 10), runs: 2, clean: 2 };
+  assert.deepEqual(
+    [at(23, 20), at(25, 20), at(26, 8), at(26, 20)].map((t) => when(old, t)),
+    ["In 3 days", "Tomorrow", "Later today", "Due now"],
+  );
+  assert.equal(grade(old, 0, at(26, 20)).due, at(33, 0));
+});
+test("a line learned and then played from memory counts once", () => {
+  const learned = { ...fresh(), due: at(1, 19) },
+    known = grade(learned, 0, at(1, 19, 5));
+  assert.equal(another(undefined, true, at(1, 19)), true);
+  assert.equal(another(learned, false, at(1, 19, 5)), false);
+  assert.equal(another(learned, false, at(2, 9)), true);
+  assert.equal(another(known, false, at(2, 9)), true);
+  assert.equal(another(undefined, false, at(1, 19)), true);
+  // Home does not ask for it on top of what was done that day.
+  const due = { ...known, due: at(1, 0) };
+  assert.equal(toReview({ learned }, at(1, 19, 5)), 0);
+  assert.equal(toReview({ learned, due }, at(1, 19, 5)), 1);
+  assert.equal(toReview({ learned, known }, at(2, 9)), 2);
 });
 test("openings are named by the most specific line played", () => {
   assert.ok(all.length > 3800);
@@ -402,8 +456,8 @@ test("the coach is brief, and talks to the player it is coaching", () => {
     ).why,
     "You win the rook and give check. It’s the only move that keeps you winning.",
   );
-  // A Great move can also be the best of several good ones, after a mistake.
-  const pays = (you?: "white" | "black") =>
+  // Others can win as well, only not nearly as clearly.
+  const clear = (you?: "white" | "black") =>
     told(
       free,
       "d1a4 e8e7 a4d4 e7e8",
@@ -415,16 +469,12 @@ test("the coach is brief, and talks to the player it is coaching", () => {
       0.15,
     ).why;
   assert.equal(
-    pays("white"),
-    "You win the rook and give check. They’d just slipped, and this makes them pay.",
+    clear("white"),
+    "You win the rook and give check. No other move comes close.",
   );
   assert.equal(
-    pays("black"),
-    "They win your rook and give check. You’d just slipped, and this makes you pay.",
-  );
-  assert.equal(
-    pays(),
-    "This wins the rook and gives check. Black had just slipped, and this makes the most of it.",
+    clear(),
+    "This wins the rook and gives check. No other move comes close.",
   );
   assert.equal(
     told(INITIAL_FEN, "e2e4 e7e5", "e2e4 e7e5", "Best", 0.5, 0.5).why,

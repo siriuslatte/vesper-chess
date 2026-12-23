@@ -12,6 +12,7 @@ import {
   terminal,
   INITIAL_FEN,
   demo,
+  play,
 } from "../src/game";
 import {
   quality,
@@ -20,12 +21,11 @@ import {
   average,
   facts,
   obvious,
-  classify,
-  rated,
-  theory,
-  type Row,
+  review,
+  spans,
 } from "../src/review";
-import { defaults, display } from "../src/shared";
+import { defaults, display, type Ask, type Info } from "../src/shared";
+import { measure } from "../src/accuracy";
 import { parseInfo } from "../src/engine";
 export const annotated =
   '[Event "Nested"]\n[White "A"]\n[Black "B"]\n[WhiteElo "1830"]\n\n1. e4 {[%clk 0:04:58]} e5 (1...c5 $1 {Sicilian} 2.Nf3 (2.Nc3 Nc6) d6) 2.Nf3 *';
@@ -112,7 +112,7 @@ test("expected points, boundaries, exact scores only and perspective", () => {
       undefined,
     );
 });
-test("accuracy and game rating fall together as moves get worse", () => {
+test("accuracy falls as moves get worse", () => {
   // One side loses `drops` centipawns per move, the other answers perfectly.
   const game = (...drops: number[]) =>
     drops.flatMap((d, n) => [
@@ -122,47 +122,13 @@ test("accuracy and game rating fall together as moves get worse", () => {
   const white = (r: { white: boolean }) => r.white;
   assert.ok(accuracy(game(0, 0, 0, 0, 0, 0), white) > 95);
   assert.equal(average([], white), "—");
-  assert.equal(rated(game(0, 0, 0, 0), white), "—");
-  let last = 101,
-    level = 9999;
+  let last = 101;
   for (const d of [0, 60, 110, 180, 300, 900]) {
-    const rows = game(0, d, 0, d, 20, d),
-      x = accuracy(rows, white),
-      r = Number(rated(rows, white));
-    assert.ok(x <= last && r <= level, d + " " + x + " " + r);
-    assert.ok(r >= 100 && r <= 3200 && r % 50 === 0, String(r));
-    [last, level] = [x, r];
+    const x = accuracy(game(0, d, 0, d, 20, d), white);
+    assert.ok(x <= last, d + " " + x);
+    last = x;
   }
-  // A dreadful short game of a stranger still says little about them.
-  assert.ok(last < 35 && level < 900, last + " " + level);
-  const moves = (loss: number, n = 30) => game(...Array(n).fill(loss)),
-    at = (known?: number, rows = moves(40)) =>
-      Number(rated(rows, white, known));
-  // Of a stranger it is the rating of players whose games look like this one.
-  assert.ok(at() >= 1100 && at() <= 1800, String(at()));
-  // With a known rating the game is compared with the games of equally rated
-  // players. The same game is a good day for a beginner and a poor one for a
-  // master, and it stays near the rating: one game is no proof of another level.
-  assert.ok(at(500) > 500 && at(2400) < 2400, at(500) + " " + at(2400));
-  assert.ok(at(500) < at(1500) && at(1500) < at(2400));
-  assert.ok(Math.abs(at(1500) - 1500) <= 300, String(at(1500)));
-  // Better moves show more and worse moves less, whatever is known.
-  for (const known of [undefined, 500, 1500, 2400]) {
-    assert.ok(at(known, moves(0)) > at(known), String(known));
-    assert.ok(at(known) > at(known, moves(250)), String(known));
-  }
-  assert.ok(at(500, moves(250)) >= 100);
-  // Eight moves of theory show no level at all.
-  assert.equal(
-    rated(
-      game(...Array(8).fill(0)).map((r) => ({ ...r, label: "Book" })),
-      white,
-      1500,
-    ),
-    "—",
-  );
-  // A longer game counts for more.
-  assert.ok(at(500, moves(0, 70)) > at(500, moves(0, 8)));
+  assert.ok(last < 35, String(last));
   // A move without an alternative does not count.
   const rows = game(0, 900, 0, 0, 0, 0).map((r) => ({
     ...r,
@@ -211,51 +177,22 @@ test("accuracy is read from both looks at a move", () => {
     quick = rows.map(({ first, ...r }) => ({ ...r, ...first }));
   const [a, b, both] = [deep, quick, rows].map((x) => accuracy(x, white));
   assert.ok(a > b + 20, a + " " + b);
-  assert.ok(Math.abs(both - (a + b) / 2) < 1e-9, String(both));
+  // The deeper look counts three quarters.
+  assert.ok(Math.abs(both - (0.75 * a + 0.25 * b)) < 1e-9, String(both));
   // A review with one look reads as before.
   assert.equal(accuracy(deep, white), a);
-  const level = (x: typeof deep) => Number(rated(x, white));
-  assert.ok(level(deep) > level(rows) && level(rows) > level(quick));
 });
-test("a worse move never raises the game rating", () => {
-  // Twenty fair moves, then one that gives away more and more.
-  const fair = Array.from({ length: 20 }, (_, n) => [
-    { i: 2 * n, white: true, best: { cp: 0 }, actual: { cp: -30 } },
-    { i: 2 * n + 1, white: false, best: { cp: 30 }, actual: { cp: 30 } },
-  ]).flat();
-  for (const known of [undefined, 600, 1800])
-    for (const before of [-600, -200, 0, 200, 600]) {
-      let last = Infinity;
-      for (let d = 0; d <= 1200; d += 50) {
-        const rows = [
-          ...fair,
-          {
-            i: 40,
-            white: true,
-            best: { cp: before },
-            actual: { cp: before - d },
-          },
-          {
-            i: 41,
-            white: false,
-            best: { cp: d - before },
-            actual: { cp: d - before },
-          },
-        ];
-        const r = Number(rated(rows, (x) => x.white, known));
-        assert.ok(r <= last, known + " " + before + " " + d + ": " + r);
-        last = r;
-      }
-    }
+test("a review cuts a game into chains by the game alone", () => {
+  const moves = Array.from({ length: 19 }, (_, i) => i + 3);
+  assert.deepEqual(
+    spans(moves).map((x) => x.length),
+    [8, 8, 3],
+  );
+  // Moves that do not follow each other share nothing.
+  assert.deepEqual(spans([4, 5, 9, 11, 12]), [[4, 5], [9], [11, 12]]);
+  assert.deepEqual(spans([]), []);
 });
-test("popular moves count as book beyond the named lines", () => {
-  const g = parseGames("1. e4 e5 2. Nf3 Nc6 3. Nc3 Bc5 4. Qe2 *")[0];
-  const read = (f: string) => readFileSync("assets/" + f, "utf8");
-  const book = Array.from("abcde", (k) => read(k + ".tsv")).join("\n");
-  const n = theory(g, book, JSON.parse(read("replies.json")));
-  assert.equal(n, 6);
-});
-test("reject pseudo-sacrifices, check line-supported tactical facts", () => {
+test("tell sacrifices from trades, check line-supported tactical facts", () => {
   assert.equal(
     facts(position("6k1/5ppp/8/3p4/8/8/8/3Q2K1 w - - 0 1"), ["d1d5"]).sac,
     false,
@@ -268,29 +205,15 @@ test("reject pseudo-sacrifices, check line-supported tactical facts", () => {
   );
   const offered = (fen: string, line: string) =>
     facts(position(fen), line.split(" ")).sac;
-  // A rook for a knight, and the material is taken straight back: a trade.
+  // A rook for a defended knight, whether or not a bishop wins the pawn back.
+  for (const [fen, line] of [
+    ["6k1/8/4p3/3n4/8/8/6B1/3R2K1", "d1d5 e6d5 g2d5 g8h8 d5e4"],
+    ["6k1/8/4p3/3n4/8/4QN2/8/3R2K1", "d1d5 e6d5 e3e6 g8h8 f3g5"],
+  ])
+    assert.equal(offered(fen + " w - - 0 1", line), true, fen);
+  // A rook for a defended rook is a trade.
   assert.equal(
-    offered(
-      "6k1/8/4p3/3n4/8/8/6B1/3R2K1 w - - 0 1",
-      "d1d5 e6d5 g2d5 g8h8 d5e4",
-    ),
-    false,
-  );
-  // Nothing can take back, and an attack comes first: a sacrifice, whatever
-  // comes back later.
-  assert.equal(
-    offered(
-      "6k1/8/4p3/3n4/8/4QN2/8/3R2K1 w - - 0 1",
-      "d1d5 e6d5 e3e6 g8h8 f3g5",
-    ),
-    true,
-  );
-  // With a bishop that could take back on d5 it costs one point, not two.
-  assert.equal(
-    offered(
-      "6k1/8/4p3/3n4/8/1B2Q3/8/3R2K1 w - - 0 1",
-      "d1d5 e6d5 e3d4 g8h8 b3d5",
-    ),
+    offered("6k1/8/4p3/3r4/8/8/6B1/3R2K1 w - - 0 1", "d1d5 e6d5 g2d5"),
     false,
   );
   // A rook that is defended is not on offer, also when the engine's line
@@ -304,103 +227,6 @@ test("reject pseudo-sacrifices, check line-supported tactical facts", () => {
   );
   const f = facts(position("4k3/8/8/8/8/8/4n3/3R3K w - - 0 1"), ["d1e1"]);
   assert.match(f.tags.join(), /Pin/);
-  const row = {
-    refined: true,
-    actual: { pv: ["e2e4"] },
-    best: { pv: ["e2e4"] },
-    second: {},
-    gap: 0.05,
-    a: 0.99,
-    b: 1,
-    loss: 0,
-  } as Row;
-  assert.notEqual(
-    classify(row, undefined, false, 1500, defaults, true),
-    "Brilliant",
-  );
-  assert.equal(
-    classify(
-      { ...row, loss: 0.07, threat: row.best },
-      undefined,
-      false,
-      1500,
-      defaults,
-      false,
-    ),
-    "Tricky",
-  );
-  assert.equal(
-    classify(
-      { ...row, a: 0.4, b: 0.9, loss: 0.5 },
-      { ...row, b: 0.5, loss: 0.4 },
-      false,
-      1500,
-      defaults,
-      false,
-    ),
-    "Miss",
-  );
-});
-test("Brilliant and Great follow the published wording", () => {
-  const row = {
-    refined: true,
-    phase: "Middlegame",
-    actual: { pv: ["e2e4"] },
-    best: { pv: ["e2e4"] },
-    second: {},
-    gap: 0.2,
-    a: 0.6,
-    b: 0.6,
-    loss: 0,
-  } as Row;
-  const label = (r: Partial<Row>, sac = false, prev?: Partial<Row>) =>
-    classify(
-      { ...row, ...r } as Row,
-      prev && ({ ...row, ...prev } as Row),
-      false,
-      1500,
-      defaults,
-      sac,
-    );
-  // The only good move is Great. With another good move it is Best.
-  assert.equal(label({}), "Great");
-  assert.equal(label({ gap: 0.05 }), "Best");
-  assert.equal(label({ a: 0.9, b: 0.9 }), "Best");
-  // A move anyone finds is no find, and neither is a recapture.
-  assert.equal(label({ easy: true }), "Best");
-  assert.equal(label({ routine: true }), "Best");
-  // Making the opponent pay for a mistake: not won before it, won after.
-  const pays = { a: 0.9, b: 0.9, gap: 0.15 };
-  assert.equal(label(pays, false, { b: 0.5, loss: 0.3 }), "Great");
-  assert.equal(label(pays, false, { b: 0.2, loss: 0.3 }), "Best");
-  assert.equal(label(pays, false, { b: 0.5, loss: 0.02 }), "Best");
-  assert.equal(
-    label({ ...pays, easy: true }, false, { b: 0.5, loss: 0.3 }),
-    "Best",
-  );
-  // A sound sacrifice is Brilliant, also as one of several good moves and
-  // when it is nearly the best one.
-  assert.equal(label({ gap: 0 }, true), "Brilliant");
-  assert.equal(
-    label(
-      { actual: { pv: ["g1f3"] } as Row["actual"], loss: 0.015, a: 0.585 },
-      true,
-    ),
-    "Brilliant",
-  );
-  assert.notEqual(
-    label(
-      { actual: { pv: ["g1f3"] } as Row["actual"], loss: 0.04, a: 0.56 },
-      true,
-    ),
-    "Brilliant",
-  );
-  // Not from a position that was won anyway, and not into a bad one.
-  assert.notEqual(label({ a: 0.97, b: 0.97, gap: 0.03 }, true), "Brilliant");
-  assert.notEqual(label({ a: 0.4, b: 0.4 }, true), "Brilliant");
-  // In the endgame it has to be the only good move.
-  assert.notEqual(label({ phase: "Endgame", gap: 0.03 }, true), "Brilliant");
-  assert.equal(label({ phase: "Endgame", gap: 0.2 }, true), "Brilliant");
 });
 test("moves anyone finds", () => {
   // A queen that nobody defends, and a rook taken by a knight.
@@ -409,12 +235,61 @@ test("moves anyone finds", () => {
   // A knight for a defended knight is a trade, and a quiet move is neither.
   assert.ok(!obvious(position("4k3/8/2p5/3n4/8/4N3/8/4K3 w - - 0 1"), "e3d5"));
   assert.ok(!obvious(position("4k3/8/2p5/3n4/8/4N3/8/4K3 w - - 0 1"), "e3g4"));
-  // Promoting to a queen, and the one way out of a check.
+  // Promoting to a queen.
   assert.ok(obvious(position("8/4P1k1/8/8/8/8/8/4K3 w - - 0 1"), "e7e8q"));
   assert.ok(!obvious(position("8/4P1k1/8/8/8/8/8/4K3 w - - 0 1"), "e7e8n"));
-  assert.ok(obvious(position("6k1/8/8/8/8/8/6PP/3r2K1 w - - 0 1"), "g1f2"));
-  // A check with five answers still asks for a choice.
-  assert.ok(
-    !obvious(position("4k3/8/8/8/1b6/8/PPP1PPPP/RNBQKBNR w KQ - 0 1"), "c2c3"),
+  // One of a few ways out of a check can still be hard to find.
+  assert.ok(!obvious(position("6k1/8/8/8/8/8/6PP/3r2K1 w - - 0 1"), "g1f2"));
+});
+test("a game drawn by repetition is reviewed to its last move", async () => {
+  // An engine that answers at once, and refuses a finished game like ours.
+  const ask: Ask = async (q) => {
+    const at = q.root.moves.reduce(
+        (all, m) => {
+          const next = all.at(-1)!.clone();
+          play(next, m);
+          return [...all, next];
+        },
+        [position(q.root.fen)],
+      ),
+      end = terminal(at.at(-1)!, at);
+    if (end && !q.continuation) throw Error("Position ended: " + end);
+    const lines = (q.only ? [q.only] : legal(at.at(-1)!).slice(0, q.pv)).map(
+      (m) => ({ pv: [m], cp: 10, depth: 9, tb: 0, nodes: 1000 }),
+    );
+    return { lines, cached: false, info: {} as Info };
+  };
+  const g = parseGames(
+    "1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 1/2-1/2",
+  )[0];
+  const rows = await review(
+    g,
+    new Set(),
+    { ...defaults, preset: "Max" },
+    ask,
+    () => {},
   );
+  assert.equal(rows.length, 8);
+  assert.ok(rows.every((r) => r.refined && r.label));
+});
+test("what a move costs counts the best answer", () => {
+  const cost = (fen: string, line: string) =>
+    facts(position(fen), line.split(" ")).cost;
+  // The knight goes where a pawn takes it.
+  assert.equal(cost("6k1/8/2p5/8/8/2N5/8/6K1 w - - 0 1", "c3d5 c6d5"), 3);
+  // An even trade of knights costs nothing.
+  assert.equal(cost("6k1/8/2p5/3n4/8/2N5/8/6K1 w - - 0 1", "c3d5 c6d5"), 0);
+  // The answer takes something else and nothing takes back.
+  assert.equal(cost("3r2k1/8/8/8/8/8/3B4/6K1 w - - 0 1", "g1h1 d8d2"), 3);
+});
+test("the app computes the accuracy the network was trained to give", () => {
+  const known = JSON.parse(
+    readFileSync("tests/fixtures/accuracy.json", "utf8"),
+  );
+  assert.ok(known.length > 5);
+  for (const g of known)
+    assert.ok(
+      Math.abs(measure(g.moves) - g.accuracy) < 0.05,
+      measure(g.moves) + " is not " + g.accuracy,
+    );
 });

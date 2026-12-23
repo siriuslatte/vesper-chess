@@ -29,7 +29,8 @@ const tag = (g: RecordGame, k: string) => {
 };
 const plain = (s: string) => s.trim().toLowerCase();
 const parsed = new Map<string, RecordGame>();
-function gameOf(s: Study) {
+/** The moves and tags of a saved game, read once. */
+export function gameOf(s: Study) {
   let g = parsed.get(s.pgn);
   if (!g) parsed.set(s.pgn, (g = parseGames(s.pgn)[0]));
   return g;
@@ -79,6 +80,14 @@ export function sideOf(s: Study, me: string): "white" | "black" | undefined {
     if (plain(tag(g, "Black")) === plain(me)) return "black";
   } catch {}
 }
+/**
+ * A bot game that was taken up from a position. Its result and the moves up to
+ * there say nothing about the student.
+ */
+export const takenUp = (s: Study) => s.match?.from !== undefined;
+/** The part of a review the two players of a game played themselves. */
+export const ownRows = (s: Study, rows: Row[]) =>
+  s.match?.from ? rows.filter((r) => r.i >= s.match!.from!) : rows;
 /** The rating a game states for one of its players, if it does. */
 export function statedRating(s: Study, side: "white" | "black") {
   try {
@@ -120,7 +129,7 @@ export function slips(items: Study[], me: string): Slip[] {
   for (const s of [...items].sort((a, b) => b.date - a.date)) {
     if (s.example || !s.report?.complete) continue;
     const side = sideOf(s, me),
-      rows = s.report.rows.filter(
+      rows = ownRows(s, s.report.rows).filter(
         (r) => costly(r) && (!side || r.white === (side === "white")),
       );
     if (!rows.length) continue;
@@ -153,6 +162,13 @@ export function slips(items: Study[], me: string): Slip[] {
     if (out.length >= 400) break;
   }
   return out;
+}
+/** Just these exercises, in this order, however old their games are. */
+export function chosen(items: Study[], me: string, ids: string[]): Slip[] {
+  const games = new Set(ids.map((id) => id.slice(0, id.lastIndexOf(":")))),
+    // One game at a time, since slips() stops after a few hundred.
+    list = items.flatMap((s) => (games.has(s.id) ? slips([s], me) : []));
+  return ids.flatMap((id) => list.find((x) => x.id === id) || []);
 }
 /** Exercises whose time has come first, then the ones never tried. */
 export function dueSlips(list: Slip[], book: Book, now = Date.now()) {

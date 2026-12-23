@@ -443,7 +443,7 @@
   height: 21px;
 }
 .bot-sides button:last-child .piece {
-  filter: brightness(1.4);
+  filter: brightness(1.9);
 }
 .bot-sides button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--green) 10%, var(--play-panel));
@@ -483,10 +483,10 @@
   flex-direction: column;
 }
 .bot-actions .primary {
-  height: clamp(43px, 6.4vh, 59px);
+  height: 46px;
   font-weight: 700;
-  font-size: 18px;
-  gap: 11px;
+  font-size: 16px;
+  gap: 9px;
 }
 .bot-game {
   --desk: clamp(340px, 30vw, 490px);
@@ -593,7 +593,7 @@
 }
 .you-icon {
   background: #969b8b;
-  border-radius: 50%;
+  border-radius: 8px;
   display: grid;
   place-items: center;
 }
@@ -662,12 +662,23 @@
   position: relative;
 }
 .bot-speech blockquote {
+  position: relative;
+  margin: 0;
   font-size: 15px;
   color: #edf1ea;
   background: var(--play-raised);
-  border: 1px solid var(--line);
   padding: 11px 15px;
   border-radius: 12px;
+}
+/* It points up to the portrait. */
+.bot-speech blockquote:before {
+  content: "";
+  position: absolute;
+  left: 26px;
+  top: -8px;
+  border: 8px solid transparent;
+  border-bottom-color: var(--play-raised);
+  border-top: 0;
 }
 .bot-status {
   flex-wrap: wrap;
@@ -686,13 +697,20 @@
   font-weight: 600;
   color: var(--tone);
 }
+.bot-status h2 span {
+  font-size: 16px;
+  letter-spacing: -0.2px;
+  color: var(--muted);
+}
+/* As wide as the panel, so the scroll bar stands beside the rows. */
 .bot-log {
   overflow: auto;
+  scrollbar-gutter: stable;
   min-height: 0;
   flex: 1;
-  padding: 9px;
-  background: var(--play-deep);
-  border-radius: 10px;
+  margin-inline: calc(-1 * var(--p));
+  padding: 8px calc(var(--p) - 7px) 0 var(--p);
+  border-top: 1px solid var(--line);
 }
 .bot-log p {
   padding: 10px;
@@ -701,7 +719,7 @@
 }
 .bot-log > div {
   display: grid;
-  grid-template-columns: 17% 1fr 1fr;
+  grid-template-columns: 38px 1fr 1fr;
   padding: 9px 10px;
   align-items: center;
   border-radius: 6px;
@@ -711,8 +729,15 @@
   background: #ffffff06;
 }
 .bot-log > div:last-child {
-  color: var(--green);
   background: var(--play-raised);
+}
+.bot-log b[data-last] {
+  color: var(--green);
+}
+/* Moves that were on the board before the game began. */
+.bot-log b[data-given] {
+  color: var(--muted);
+  font-weight: 500;
 }
 .bot-actions {
   gap: 9px;
@@ -726,6 +751,9 @@
 }
 
 @media (max-width: 1200px) {
+  .bot-banner {
+    gap: 8px;
+  }
   .bot-page {
     grid-template-columns: minmax(0, 1fr) 310px;
     --edge: 14px;
@@ -800,6 +828,9 @@
   }
   .bot-sides button {
     padding-block: 5px;
+  }
+  .bot-log > div {
+    padding-block: 6px;
   }
 }
 /* A new line from the opponent slides in. An old one steps back. */

@@ -1,14 +1,19 @@
 import { app, BrowserWindow, ipcMain, dialog, session, shell } from "electron";
 import { join } from "node:path";
 import { cpus } from "node:os";
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { z } from "zod";
 import { Pool, pathsAt } from "./engine";
 import { BotSession } from "./bot-engine";
 import { parseGames, position } from "./game";
-import { review, theory } from "./review";
-import { home, testing, updates } from "./home";
+import { review } from "./review";
+import { knownPositions, theory } from "./theory";
+import { home, log, releaseHost, testing, updates } from "./home";
+import { Releases } from "./releases";
+import { isPage } from "./caller";
+import * as backups from "./backup-files";
 import { Online, linkTo, sites } from "./online";
 import type { Config, Paths } from "./shared";
 // An update runs from its own folder, next to its own interface and data.
@@ -27,6 +32,9 @@ const replies = data("replies"),
 const book = Array.from("abcde", (k) =>
   readFileSync(join(base, "assets", k + ".tsv"), "utf8").trim(),
 ).join("\n");
+let positions: Set<string> | undefined;
+/** The opening book is worked out when the first review needs it. */
+const known = () => (positions ??= knownPositions(book, data("theory")));
 const settingsFile = join(home, "paths.json");
 const pathSchema = z.string().regex(/^[a-zA-Z]:\\[^\r\n\x00]+$/);
 let paths = { ...bundled };
@@ -95,7 +103,7 @@ else
         : {},
     );
     // The desktop tests work in a window that stays off the screen and never
-    // takes the focus, so they can run while the PC is in use.
+    // takes the focus or makes a sound, so they can run while the PC is in use.
     const unseen = process.argv.includes("--vesper-test");
     const win = new BrowserWindow({
       width: 1410,
@@ -114,16 +122,16 @@ else
         backgroundThrottling: !unseen,
       },
     });
-    if (unseen) win.showInactive();
+    if (unseen) {
+      win.showInactive();
+      win.webContents.setAudioMuted(true);
+    }
     win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     function handle(name: string, fn: (...args: any[]) => unknown) {
       ipcMain.handle(name, (e, ...args) => {
-        if (
-          e.sender !== win.webContents ||
-          e.senderFrame?.url !== pathToFileURL(index).href
-        )
+        if (e.sender !== win.webContents || !isPage(index, e.senderFrame?.url))
           throw Error("Invalid caller");
         return fn(...args);
       });
@@ -131,14 +139,32 @@ else
     const gpu = (await app.getGPUInfo("complete").catch(() => ({}))) as {
       gpuDevice?: { deviceString: string }[];
     };
-    function check() {
+    // A copy without an update folder asks the releases of its repository,
+    // over HTTPS only, wherever GitHub sends it for the files.
+    const far = session.fromPartition("updates", { cache: false });
+    far.setUserAgent("app-updater/1.0", "en");
+    far.webRequest.onBeforeRequest(({ url }, fn) =>
+      fn({
+        cancel: !url.startsWith(releaseHost ? releaseHost + "/" : "https:"),
+      }),
+    );
+    const releases = updates.repository
+      ? new Releases(updates, (url, init) => far.fetch(url, init), releaseHost)
+      : undefined;
+    let trouble = "";
+    async function check(asked = false) {
       try {
-        const found = updates.pull(version);
+        const pulled = updates.pull(version, asked),
+          found = pulled
+            ? { version: pulled }
+            : await releases?.check(version, asked);
         if (found && !win.isDestroyed()) win.webContents.send("update", found);
         return found;
       } catch (e) {
-        // The folder may be mid-copy. The next check tries again.
-        console.error(e);
+        // The folder may be mid-copy, or there is no network. The app goes on
+        // as it is and the next check tries again.
+        if (String(e) !== trouble) log((trouble = String(e)));
+        if (asked) throw Error("Could not look for updates. Try again later.");
       }
     }
     // Go back by itself if a new version never gets its window working.
@@ -149,17 +175,22 @@ else
           app.exit();
         }, 25000)
       : undefined;
+    let soon: NodeJS.Timeout | undefined;
     handle("ready", () => {
       clearTimeout(trial);
-      setTimeout(check, 1000);
+      clearTimeout(soon);
+      soon = setTimeout(check, releases ? 5000 : 1000);
       return updates.confirm(version);
     });
-    handle("checkUpdate", () => check());
+    handle("checkUpdate", () => check(true));
+    handle("openRelease", () => {
+      if (releases) return shell.openExternal(releases.page);
+    });
     handle("restart", () => {
       app.relaunch();
       app.quit();
     });
-    const watch = setInterval(check, 20000);
+    const watch = setInterval(check, releases ? 6 * 3600000 : 20000);
     win.on("closed", () => {
       clearInterval(watch);
       clearTimeout(trial);
@@ -228,17 +259,81 @@ else
       );
       return true;
     });
+    // Backups. The window packs and unpacks them. It never learns a path, and
+    // a file is only written where the person has just said so.
+    const safety = join(home, "backups"),
+      filters = [{ name: "Vesper backup", extensions: ["vesper"] }],
+      packed = z
+        .instanceof(Uint8Array)
+        .refine(
+          (b) => b.length <= backups.LIMIT && b[0] === 0x1f && b[1] === 0x8b,
+          "Not a backup",
+        );
+    // The window only gets a name for the place it may write to, once.
+    const places = new Map<string, string>();
+    handle("backupPlace", async () => {
+      const choice = await dialog.showSaveDialog(win, {
+        title: "Save a backup",
+        defaultPath: "Vesper " + backups.dayOf(new Date()) + ".vesper",
+        filters,
+      });
+      if (choice.canceled || !choice.filePath) return;
+      if (!/\.vesper$/i.test(choice.filePath))
+        throw Error("Choose a .vesper filename.");
+      const place = randomUUID();
+      places.set(place, choice.filePath);
+      return place;
+    });
+    handle("backupWrite", async (place, bytes) => {
+      const file = places.get(place);
+      places.delete(place);
+      if (!file) throw Error("Choose where to save the backup.");
+      await backups.write(file, packed.parse(bytes));
+    });
+    handle("backupOpen", async () => {
+      const choice = await dialog.showOpenDialog(win, {
+        title: "Restore a backup",
+        properties: ["openFile"],
+        filters,
+      });
+      if (!choice.canceled && choice.filePaths[0])
+        return backups.load(choice.filePaths[0]);
+    });
+    handle("backupKeep", (bytes, undo) =>
+      backups.keep(
+        safety,
+        packed.parse(bytes),
+        new Date(),
+        z.boolean().parse(undo),
+      ),
+    );
+    handle("backupUsed", () => backups.used(safety));
+    handle("backupKept", async () => (await backups.newest(safety))?.made);
+    handle("backupLast", async () => {
+      const copy = await backups.newest(safety);
+      return copy && backups.load(copy.file);
+    });
+    handle("reload", () => {
+      cancel?.abort();
+      quiet?.abort();
+      opponent.close();
+      session.defaultSession.flushStorageData();
+      win.webContents.reload();
+    });
     handle("search", (q, c) =>
       pool.search(query.parse(q), config.parse(c), true),
     );
-    handle("botMove", (id, moves, time) =>
-      opponent.think(
+    handle("botMove", (id, moves, time, fen) => {
+      const from = z.string().max(110).optional().parse(fen);
+      if (from !== undefined) position(from);
+      return opponent.think(
         z.string().max(16).parse(id),
         z.array(move).max(1024).parse(moves),
         undefined,
         z.number().int().min(40).max(1100).optional().parse(time),
-      ),
-    );
+        from,
+      );
+    });
     handle("openingMoves", (moves) =>
       online.moves(z.array(move).max(80).parse(moves)),
     );
@@ -303,13 +398,15 @@ else
       try {
         return await review(
           g,
-          theory(g, book, replies),
+          theory(g, known()),
           c,
           (q) => pool.search(q, c, false, job.signal),
           (row, stage, done) => {
             if (!job.signal.aborted && !win.isDestroyed())
               win.webContents.send("progress", id, row, stage, done);
           },
+          (engine, id, work) =>
+            pool.chain(engine, id, work, c, { signal: job.signal }),
         );
       } finally {
         job.abort();
@@ -327,10 +424,15 @@ else
       try {
         return await review(
           g,
-          theory(g, book, replies),
+          theory(g, known()),
           c,
           (q) => pool.search(q, c, false, job.signal, true),
           () => {},
+          (engine, id, work) =>
+            pool.chain(engine, id, work, c, {
+              signal: job.signal,
+              gentle: true,
+            }),
         );
       } finally {
         job.abort();
@@ -342,7 +444,8 @@ else
       win.restore();
       win.focus();
     });
-    await win.loadFile(index);
+    // Unlike loadFile, this also finds a folder with a % in its name.
+    await win.loadURL(pathToFileURL(index).href);
   });
 app.on("window-all-closed", () => app.quit());
 app.on("before-quit", () => {

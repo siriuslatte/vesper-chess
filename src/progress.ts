@@ -1,12 +1,15 @@
 // What the student did each day, how the games are going, and what to train
 // next. All of it is worked out from what is already saved on this computer.
-import { accuracy, rated } from "./accuracy";
+import { accuracy, rated, sideAccuracy } from "./accuracy";
+import { parseGames } from "./game";
+import { termsOf } from "./level";
 import { lessons } from "./endings";
-import { sideOf, statedRating, usualRating } from "./mistakes";
+import { sideOf, takenUp } from "./mistakes";
 import { dayOf, themeOf, type Kept } from "./tactics";
 import type { Book } from "./training";
 import type { Row } from "./review";
 import type { Study } from "./store";
+import { invite, inWords, practice, weaknesses } from "./weakness";
 export type Day = {
   puzzles: number;
   fixes: number;
@@ -14,15 +17,25 @@ export type Day = {
   openings: number;
   /** Reviews of own games that were looked at. */
   reviews: number;
+  /** Rounds of the other exercises: board vision, master games. */
+  drills: number;
 };
 export type Log = Record<string, Day>;
-const kinds = ["puzzles", "fixes", "endgames", "openings", "reviews"] as const;
+const kinds = [
+  "puzzles",
+  "fixes",
+  "endgames",
+  "openings",
+  "reviews",
+  "drills",
+] as const;
 export const empty = (): Day => ({
   puzzles: 0,
   fixes: 0,
   endgames: 0,
   openings: 0,
   reviews: 0,
+  drills: 0,
 });
 export function readLog(text: string | null): Log {
   const out: Log = {};
@@ -65,6 +78,19 @@ export function note(kind: keyof Day, n = 1) {
     );
   } catch {}
 }
+/** The day and the hour, all that Home has to know of the time. */
+export const clock = (now = Date.now()) =>
+  dayOf(now) + " " + new Date(now).getHours();
+/** Tells the time every minute, and when the window comes back to the front. */
+export function ticking(tell: (now: string) => void) {
+  const look = () => tell(clock()),
+    timer = setInterval(look, 60000);
+  window.addEventListener("focus", look);
+  return () => {
+    clearInterval(timer);
+    window.removeEventListener("focus", look);
+  };
+}
 /** Days in a row with some training, counting back from today. */
 export function streak(active: Iterable<string>, now = Date.now()) {
   const days = new Set(active),
@@ -92,19 +118,29 @@ export type Played = {
   id: string;
   date: number;
   white: boolean;
-  accuracy: number;
-  /** The level shown in this one game, when it has enough moves to say. */
-  rating?: number;
+  /**
+   * How well this one game was played, and the level it shows when it has
+   * enough moves to say. Both take some work, so they are read only when
+   * someone asks.
+   */
+  readonly accuracy: number;
+  readonly rating?: number;
   /** 1 for a win, 0 for a loss, 0.5 for a draw. */
   score?: number;
   rows: Row[];
+  /** The first position, when it is not the usual one. */
+  fen?: string;
 };
+/** How a saved game was played. A bot's clock says nothing about its moves. */
+export function termsFor(s: Study) {
+  const terms = termsOf(parseGames(s.pgn)[0]);
+  return s.match ? { fen: terms.fen, ratings: terms.ratings } : terms;
+}
 /** The student's own reviewed games, oldest first. */
 export function played(items: Study[], me: string): Played[] {
-  const out: Played[] = [],
-    usual = usualRating(items, me);
+  const out: Played[] = [];
   for (const s of items) {
-    if (s.example || !s.report?.complete) continue;
+    if (s.example || takenUp(s) || !s.report?.complete) continue;
     const side = sideOf(s, me);
     if (!side) continue;
     const white = side === "white",
@@ -113,24 +149,18 @@ export function played(items: Study[], me: string): Played[] {
     if (rows.filter((r) => mine(r) && !r.forced).length < 5) continue;
     const result =
       s.match?.result || s.pgn.match(/\[Result "([^"]+)"\]/)?.[1] || "";
+    // The level takes far longer to work out than the accuracy, and most pages
+    // show it for a few games only.
     out.push({
       id: s.id,
       date: s.date,
       white,
-      accuracy: accuracy(rows, mine),
-      rating:
-        Number(
-          rated(
-            rows,
-            mine,
-            statedRating(s, side) ??
-              usual ??
-              // People are paired with their equals. A bot is no such pairing.
-              (s.match
-                ? undefined
-                : statedRating(s, white ? "black" : "white")),
-          ),
-        ) || undefined,
+      get accuracy() {
+        return sideAccuracy(rows, white);
+      },
+      get rating() {
+        return rated(rows, white, () => termsFor(s));
+      },
       score:
         result === "1/2-1/2"
           ? 0.5
@@ -140,6 +170,7 @@ export function played(items: Study[], me: string): Played[] {
               ? +!white
               : undefined,
       rows,
+      fen: s.pgn.match(/\[FEN "([^"]+)"\]/)?.[1],
     });
   }
   return out.sort((a, b) => a.date - b.date);
@@ -152,7 +183,7 @@ export function form(games: Played[], last = 10) {
   return {
     games: recent.length,
     accuracy: mean(recent.map((g) => g.accuracy)),
-    rating: mean(recent.flatMap((g) => (g.rating ? [g.rating] : []))),
+    rating: mean(recent.flatMap((g) => g.rating ?? [])),
   };
 }
 export const phases = ["Opening", "Middlegame", "Endgame"] as const;
@@ -168,35 +199,43 @@ export function byPhase(games: Played[], last = 20) {
     return { phase, games: list.length, accuracy: mean(list) };
   });
 }
+/** The pages of the Progress room. */
+export type InsightTab = "trends" | "openings" | "time" | "week";
 export type Target =
-  | { room: "puzzles"; mode: "rated" | "mistakes" | "again" }
+  | {
+      room: "puzzles";
+      mode: "rated" | "mistakes" | "again" | "rush" | "vision" | "guess";
+      /** Just these mistakes, by the ids slips() gives them, due or not. */
+      only?: string[];
+    }
+  | { room: "insights"; tab: InsightTab }
   | { room: "puzzles"; theme: string }
   | { room: "endgames"; lesson?: string }
   | { room: "openings" }
   | { room: "bots" }
   | { room: "review"; id: string }
   | { room: "library"; tab: "new" | "all" };
-export type Advice = { title: string; text: string; cta: string; go: Target };
+export type Advice = {
+  title: string;
+  text: string;
+  cta: string;
+  go: Target;
+  /** The part of the game it is about, if it is about one. */
+  phase?: string;
+};
 /** The one thing that would help most right now. */
 export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
   const recent = games.slice(-20),
     own = recent.flatMap((g) => g.rows.filter((r) => r.white === g.white));
+  const [worst] = weaknesses(games);
+  if (worst)
+    return {
+      title: worst.name,
+      text: inWords(worst),
+      cta: invite(worst),
+      go: practice(worst),
+    };
   if (recent.length >= 3) {
-    const mates = own.filter(
-      (r) => r.loss > 0.05 && r.tags.some((t) => t.startsWith("Missed mate")),
-    ).length;
-    if (mates >= 3)
-      return {
-        title: "Finish the game",
-        text:
-          "You let " +
-          mates +
-          " forced mates go in your last " +
-          recent.length +
-          " games. Mating patterns are quick to learn.",
-        cta: "Mate puzzles",
-        go: { room: "puzzles", theme: "mateIn2" },
-      };
     const parts = byPhase(games).filter(
         (p) => p.games >= 3 && p.accuracy !== undefined,
       ),
@@ -222,6 +261,7 @@ export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
       if (weak.phase === "Endgame")
         return {
           title: "Your endgames cost the most",
+          phase: weak.phase,
           text,
           cta: "Train endgames",
           go: { room: "endgames" },
@@ -229,12 +269,14 @@ export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
       if (weak.phase === "Opening")
         return {
           title: "Your openings cost the most",
+          phase: weak.phase,
           text,
           cta: "Train openings",
           go: { room: "openings" },
         };
       return {
         title: "Your middlegames cost the most",
+        phase: weak.phase,
         text,
         cta: "Solve puzzles",
         go: { room: "puzzles", mode: "rated" },
@@ -248,29 +290,29 @@ export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
         text:
           "About " +
           blunders.toFixed(1) +
-          " blunders a game. Most of them leave a piece hanging, so look at what your move stops defending.",
+          " blunders a game. Before you let go of a piece, look at what they can take.",
         cta: slips ? "Fix my mistakes" : "Hanging pieces",
         go: slips
           ? { room: "puzzles", mode: "mistakes" }
           : { room: "puzzles", theme: "hangingPiece" },
       };
   }
-  const worst = Object.entries(puzzles.themes)
+  const weakest = Object.entries(puzzles.themes)
     .map(([id, [won, lost]]) => ({ id, won, all: won + lost }))
     .filter((t) => t.all >= 6 && t.won / t.all < 0.5 && themeOf(t.id))
     .sort((a, b) => a.won / a.all - b.won / b.all)[0];
-  if (worst)
+  if (weakest)
     return {
-      title: themeOf(worst.id)!.name + " needs work",
+      title: themeOf(weakest.id)!.name + " needs work",
       text:
         "You solved " +
-        worst.won +
+        weakest.won +
         " of " +
-        worst.all +
+        weakest.all +
         " puzzles with this idea. " +
-        themeOf(worst.id)!.about,
+        themeOf(weakest.id)!.about,
       cta: "Train it",
-      go: { room: "puzzles", theme: worst.id },
+      go: { room: "puzzles", theme: weakest.id },
     };
   if (slips)
     return {

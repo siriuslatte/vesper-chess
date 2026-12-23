@@ -1,148 +1,35 @@
-import { useState } from "react";
-import { Icon } from "./art";
+import { Icon, type Theme } from "./art";
 import { Guide } from "./coach";
 import { Badge, colorOf } from "./badge";
-import { average, ep, labels, notable, rated, type Row } from "./review";
+import { average, ep, labels, rated, type Row } from "./review";
+import type { Terms } from "./level";
 import { moodOf, verdicts } from "./voice";
 import "./review.css";
 import { mainTrace, sans, type RecordGame } from "./game";
 import { explain, type Story } from "./explain";
 import { display, type Line } from "./shared";
+import type { Study } from "./store";
+import { dayOf } from "./tactics";
+import { Ways } from "./ways";
 import type { Chess } from "chessops/chess";
 export const tag = (g: RecordGame, s: string) =>
   g.headers.get(s) === "?" ? "" : g.headers.get(s) || "";
+/** "Nov 22, 2026", or as much of the date as the PGN of a pasted game knows. */
+export function dateOf(g: RecordGame, s: Study) {
+  const date =
+    s.match || s.source ? dayOf(s.date).replaceAll("-", ".") : tag(g, "Date");
+  return /^\d{4}\.\d\d\.\d\d$/.test(date)
+    ? new Date(date.replaceAll(".", "-") + "T12:00").toLocaleDateString("en", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : date.replaceAll(".??", "");
+}
 export const nameOf = (g: RecordGame, w: boolean) =>
   tag(g, w ? "White" : "Black") || (w ? "White" : "Black");
 export const num = (p: Chess) =>
   p.fullmoves + (p.turn === "white" ? "." : "...");
-export function Graph({
-  rows,
-  total,
-  cursor,
-  jump,
-}: {
-  rows: Row[];
-  total: number;
-  cursor: number;
-  jump: (i: number) => void;
-}) {
-  const [hover, set] = useState(-1);
-  const x = (n: number) => Math.max(0, Math.min(100, (n * 100) / total));
-  const y = (line: Line, w: boolean) =>
-    50 -
-    (w ? 1 : -1) *
-      46 *
-      (line.mate ? Math.sign(line.mate) : Math.tanh((line.cp || 0) / 350));
-  const points = rows.map((r, i) => [x(i + 1), y(r.actual, r.white)]),
-    at = hover >= 0 ? hover : cursor;
-  if (!rows.length) return null;
-  points.unshift([0, y(rows[0].best, rows[0].white)]);
-  const a = points[at],
-    r = rows[at - 1],
-    v = r ? display(r.actual, r.white) : display(rows[0].best, rows[0].white);
-  return (
-    <div className="timeline">
-      <div className="timeline-label">
-        <b>Evaluation</b>
-        <span>
-          {a ? (
-            <>
-              <strong>{v}</strong>{" "}
-              <small>· {at ? `Ply ${at} of ${total}` : "Start"}</small>
-            </>
-          ) : (
-            <small>Awaiting review for this move</small>
-          )}
-        </span>
-      </div>
-      <div
-        className="chart"
-        role="slider"
-        tabIndex={0}
-        aria-label="Evaluation timeline"
-        aria-valuemin={0}
-        aria-valuemax={rows.length}
-        aria-valuenow={Math.min(cursor, rows.length)}
-        onKeyDown={(e) => {
-          const target: Record<string, number> = {
-            ArrowLeft: cursor - 1,
-            ArrowRight: cursor + 1,
-            ArrowDown: cursor - 1,
-            ArrowUp: cursor + 1,
-            Home: 0,
-            End: rows.length,
-          };
-          if (!Object.hasOwn(target, e.key)) return;
-          e.preventDefault();
-          e.stopPropagation();
-          set(-1);
-          jump(Math.max(0, Math.min(rows.length, target[e.key])));
-        }}
-        onMouseLeave={() => set(-1)}
-        onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          set(
-            Math.min(
-              rows.length,
-              Math.max(
-                0,
-                Math.round((total * (e.clientX - rect.x)) / rect.width),
-              ),
-            ),
-          );
-        }}
-        onClick={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          jump(
-            Math.min(
-              rows.length,
-              Math.round(((e.clientX - box.x) * total) / box.width),
-            ),
-          );
-        }}
-      >
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-          <polygon
-            points={
-              points.map((t) => t.join(",")).join(" ") +
-              " " +
-              x(rows.length) +
-              ",100 0,100"
-            }
-            className="chart-fill"
-          />
-          <path
-            d="M0 50H100"
-            stroke="var(--line-bright)"
-            strokeWidth="1"
-            strokeDasharray="1 1"
-          />
-          <polyline
-            points={points.map((t) => t.join(",")).join(" ")}
-            stroke="var(--green)"
-            vectorEffect="non-scaling-stroke"
-            strokeWidth="2"
-            fill="none"
-          />
-        </svg>
-        {rows.map(
-          (r, i) =>
-            notable.includes(r.label) && (
-              <i
-                key={i}
-                style={{
-                  left: x(i + 1) + "%",
-                  top: points[i + 1][1] + "%",
-                  background: colorOf(r.label),
-                }}
-              />
-            ),
-        )}
-        {a && <div className="cursor" style={{ left: a[0] + "%" }} />}
-      </div>
-    </div>
-  );
-}
 /** The first thoughts of the coach, as far as they fit in a summary. */
 function short(text: string, limit = 130) {
   let out = "";
@@ -215,14 +102,14 @@ export function Overview({
   rows,
   complete,
   theirs,
-  known,
+  terms,
   choose,
 }: {
   g: RecordGame;
   rows: Row[];
   complete: boolean;
-  /** The rating of White and of Black, where it is known. */
-  known?: (number | undefined)[];
+  /** How the game was played, for the game rating. */
+  terms: () => Terms;
   /** Accuracy of White and Black on the site the game was played on. */
   theirs?: [number, number];
   choose: (label: string) => void;
@@ -259,7 +146,10 @@ export function Overview({
             (x) => x.filter((r) => r.label === l).length,
           );
           const count = (n: number) => (
-            <strong className={n ? "" : "none"} style={{ color: colorOf(l) }}>
+            <strong
+              className={n ? "" : "none"}
+              style={n ? { color: colorOf(l) } : undefined}
+            >
               {n}
             </strong>
           );
@@ -279,11 +169,9 @@ export function Overview({
         {pair(
           "Game rating",
           own((r, white) =>
-            complete
-              ? rated(r, (x) => x.white === white, known?.[white ? 0 : 1])
-              : "…",
+            complete ? String(rated(r, white, terms) ?? "—") : "…",
           ),
-          "The level each player showed in this one game: their own rating, moved by how well they played.",
+          "Like on Chess.com: from both ratings and the accuracy. A game without ratings is judged by its moves.",
         )}
       </div>
     </>
@@ -309,6 +197,10 @@ export type Playback = {
   moves: string[];
   step: number;
   auto: boolean;
+  /** How the engine rates the line, and whether White is to move in it. */
+  score?: readonly [Line, boolean];
+  /** The suggestions the line was picked from, to go on to another one. */
+  ideas?: Line[];
 };
 type CoachPosition = {
   r: Row;
@@ -323,7 +215,8 @@ export function CoachActions({
   retry,
   next,
 }: CoachPosition & { retry: () => void; next?: () => void }) {
-  const reply = sans(p, r.actual.pv)[1];
+  const reply = sans(p, r.actual.pv)[1],
+    answer = r.threat || reply?.match(/[x+#]/) ? "Threat" : "Reply";
   return (
     <div className="row actions coach-actions">
       {r.loss > 0.02 && (
@@ -335,12 +228,10 @@ export function CoachActions({
       {(r.threat || (reply && r.loss > 0.02)) && (
         <button
           onClick={() =>
-            r.threat
-              ? browse("Threat", r.threat.pv, 1)
-              : browse("Reply", r.actual.pv.slice(1), 1)
+            browse(answer, r.threat ? r.threat.pv : r.actual.pv.slice(1), 1)
           }
         >
-          {r.threat || reply?.match(/[x+#]/) ? "Show threat" : "Show reply"}
+          {answer}
         </button>
       )}
       <button onClick={() => browse("Best line", r.best.pv)}>Best line</button>
@@ -359,9 +250,13 @@ export function Coach({
   browse,
   story,
   lastBook,
+  theme,
+  flip,
 }: CoachPosition & {
   story: Story;
   lastBook: boolean;
+  theme: Theme;
+  flip: boolean;
 }) {
   const actual = sans(p, r.actual.pv),
     best = sans(p, r.best.pv),
@@ -389,15 +284,6 @@ export function Coach({
           <p>{story.why}</p>
         </div>
       </div>
-      {r.acceptance && (
-        <button
-          className="line"
-          onClick={() => browse("If they take", r.acceptance!)}
-        >
-          If they take · {sans(p, r.acceptance).slice(0, 5).join(" ")}
-          <Icon name="play" />
-        </button>
-      )}
       {story.better && (
         <button
           className="better"
@@ -408,6 +294,7 @@ export function Coach({
           <Icon name="play" size={14} />
         </button>
       )}
+      <Ways {...{ r, p, browse, theme, flip }} />
       <details className="evidence">
         <summary>Engine details</summary>
         <div className="compare">

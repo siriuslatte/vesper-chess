@@ -6,6 +6,8 @@ import { parseSquare } from "chessops/util";
 import { Piece, type Theme } from "./art";
 import { legal, sq } from "./game";
 import { slides } from "./slides";
+import { listener, pieces } from "./hear";
+import { sound } from "./sound";
 import { arrow } from "./arrow";
 import { Badge } from "./badge";
 type Props = {
@@ -16,9 +18,20 @@ type Props = {
   last?: string;
   badge?: string;
   marks?: string[];
+  /** The better move first, or "" for none, then those of a threat. */
   arrows?: string[];
   move?: (m: string) => void;
   edit?: (s: number) => void;
+  /**
+   * Moves lined up while it is not the player's turn. The grid shows them as
+   * played already. `options` are the ones that can follow.
+   */
+  ahead?: {
+    moves: string[];
+    options: string[];
+    add: (m: string) => void;
+    clear: () => void;
+  };
 };
 export function Board({
   grid,
@@ -31,6 +44,7 @@ export function Board({
   arrows = [],
   move,
   edit,
+  ahead,
 }: Props) {
   const [selected, select] = useState(""),
     [draw, setDraw] = useState<string[]>([]),
@@ -45,16 +59,30 @@ export function Board({
   const root = useRef<HTMLDivElement>(null),
     shown = useRef<Map<number, string>>(undefined),
     dropped = useRef("");
-  const placement = makeBoardFen(grid);
+  const placement = makeBoardFen(grid),
+    // Without the moves lined up.
+    real = ahead && pos;
+  const [listen] = useState(listener);
+  useLayoutEffect(() => {
+    const noise = listen(grid, real?.board ?? grid, last, !!pos?.isCheck());
+    if (noise && !edit) sound(noise.kind, noise.soft);
+  }, [placement, real]);
   useLayoutEffect(() => {
     const before = shown.current,
       skip = dropped.current;
-    shown.current = new Map(
-      [...grid].map(([n, piece]) => [n, makePiece(piece)]),
-    );
+    shown.current = pieces(grid);
     dropped.current = "";
     if (!before || edit || !root.current) return;
-    select("");
+    // In a game with premoves a piece stays in the hand while the opponent
+    // moves, unless it is gone.
+    const stays = (s: string) =>
+      ahead &&
+      before.get(parseSquare(s)!) === shown.current!.get(parseSquare(s)!);
+    if (!selected || !stays(selected)) select("");
+    if (ahead && drag && !stays(drag.s)) {
+      start.current.s = "";
+      setDrag(undefined);
+    }
     setDraw([]);
     promote([]);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -85,7 +113,10 @@ export function Board({
     if (f < 0 || y < 0 || f > 7 || y > 7) return -1;
     return flip ? 7 - f + 8 * y : f + 8 * (7 - y);
   }
-  const all = pos && move ? legal(pos) : [];
+  const all = pos && move ? legal(pos) : ahead?.options || [],
+    lined = new Set(
+      ahead?.moves.flatMap((m) => [m.slice(0, 2), m.slice(2, 4)]),
+    );
   const hints = all.filter((m) => m.startsWith(selected) && selected);
   const xy = (s: string): [number, number] => {
     const n = parseSquare(s)!;
@@ -97,7 +128,7 @@ export function Board({
   function send(from: string, to: string) {
     const match = all.filter((m) => m.startsWith(from + to));
     if (match.length > 1) promote(match);
-    else if (match.length) move?.(match[0]);
+    else if (match.length) (move || ahead?.add)?.(match[0]);
     select("");
   }
   return (
@@ -136,6 +167,11 @@ export function Board({
           edit(n);
           return;
         }
+        if (a.button === 2 && ahead?.moves.length) {
+          ahead.clear();
+          select("");
+          return;
+        }
         if (a.button === 2) {
           const item = from === s ? s : from + s;
           setDraw(
@@ -151,8 +187,11 @@ export function Board({
           send(from, s);
         } else if (selected && hints.some((m) => m.slice(2, 4) === s))
           send(selected, s);
-        else
-          select(selected !== s && all.some((m) => m.startsWith(s)) ? s : "");
+        else {
+          const own = all.some((m) => m.startsWith(s));
+          if (!own && ahead?.moves.length) ahead.clear();
+          select(selected !== s && own ? s : "");
+        }
       }}
     >
       {Array.from({ length: 64 }, (_, i) => {
@@ -169,13 +208,15 @@ export function Board({
         const wash =
           s === (drag?.s ?? selected)
             ? flat("#4ba8a394")
-            : marks.includes(s) || draw.includes(s)
-              ? flat("#e174578c")
-              : pos?.isCheck() && pos.board.kingOf(pos.turn) === n
-                ? "radial-gradient(circle, #e3534c 22%, #e3534c80 58%, #e3534c26 80%)"
-                : last?.startsWith(s) || isLast
-                  ? flat("#edb84d80")
-                  : "";
+            : lined.has(s)
+              ? flat("#b8433fb3")
+              : marks.includes(s) || draw.includes(s)
+                ? flat("#e174578c")
+                : pos?.isCheck() && pos.board.kingOf(pos.turn) === n
+                  ? "radial-gradient(circle, #e3534c 22%, #e3534c80 58%, #e3534c26 80%)"
+                  : last?.startsWith(s) || isLast
+                    ? flat("#edb84d80")
+                    : "";
         const own = piece && all.some((m) => m.startsWith(s));
         return (
           <div
@@ -218,6 +259,7 @@ export function Board({
       })}
       <svg className="arrows" viewBox="0 0 8 8">
         {[...arrows, ...draw.filter((m) => m.length === 4)].map((m, i) => {
+          if (!m) return null;
           return (
             <path
               key={i}
@@ -264,11 +306,14 @@ export function Diagram({
   theme,
   flip,
   last,
+  marks = [],
 }: {
   p: Chess;
   theme: Theme;
   flip: boolean;
   last?: string;
+  /** Squares the position is about. */
+  marks?: string[];
 }) {
   return (
     <div className="diagram" aria-hidden>
@@ -280,8 +325,9 @@ export function Diagram({
             key={n}
             style={{
               backgroundColor: (n + (n >> 3)) % 2 ? theme.light : theme.dark,
-              backgroundImage:
-                last?.startsWith(sq(n)) || last?.slice(2, 4) === sq(n)
+              backgroundImage: marks.includes(sq(n))
+                ? "linear-gradient(#e17457b3,#e17457b3)"
+                : last?.startsWith(sq(n)) || last?.slice(2, 4) === sq(n)
                   ? "linear-gradient(#edb84d80,#edb84d80)"
                   : undefined,
             }}

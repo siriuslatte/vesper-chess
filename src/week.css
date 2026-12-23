@@ -1,0 +1,507 @@
+/* One week of the Progress room. */
+.week-page {
+  display: grid;
+  grid-template-rows: auto auto minmax(min-content, 1fr);
+  gap: 13px;
+  min-height: 100%;
+}
+.week-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.train .week-head h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.week-head .outline {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.week-turn {
+  display: flex;
+  gap: 5px;
+}
+.week-turn button {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.week-trained {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.week-day {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 9px;
+  min-height: clamp(96px, 12vh, 128px);
+  padding: 10px 12px 11px;
+  border-top: 3px solid transparent;
+}
+.week-day + .week-day {
+  border-left: 1px solid var(--line);
+}
+.week-day.trained {
+  border-top-color: #86a972;
+}
+.week-day.today {
+  background: #243027;
+}
+.week-day p {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.week-day p b {
+  font-size: 16px;
+  color: #dfe5da;
+}
+.week-day.today p b {
+  color: var(--green);
+}
+.week-day.ahead {
+  opacity: 0.45;
+}
+.week-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.week-marks button {
+  width: 30px;
+  height: 25px;
+  padding: 0;
+  border-radius: 6px;
+  background: var(--surface);
+  color: #edf1ea;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition:
+    transform 0.14s,
+    filter 0.14s;
+}
+.week-marks button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.15);
+}
+.week-marks .won {
+  background: var(--trends-won);
+  color: #16210f;
+}
+.week-marks .drawn {
+  background: var(--trends-drawn);
+  color: #101614;
+}
+.week-marks .lost {
+  background: #382725;
+  color: #eda093;
+  box-shadow: inset 0 0 0 2px var(--trends-lost);
+}
+.week-marks small {
+  margin-left: 2px;
+  font-weight: 700;
+}
+.week-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  gap: 4px 9px;
+}
+.week-done span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #cbd4cd;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.week-done .room-icon {
+  width: 17px;
+  height: 17px;
+}
+.week-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(min-content, 1.6fr) minmax(min-content, 1fr);
+  gap: 13px;
+}
+.week-cards > .card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.week-figures {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+}
+.week-figures b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 23px;
+  line-height: 1.25;
+}
+.week-figures .spark {
+  flex: 1;
+  width: auto;
+  min-width: 40px;
+  max-width: 130px;
+  height: 36px;
+  margin-left: auto;
+}
+.week-games .trends-tally {
+  margin-top: 9px;
+}
+.week-trend {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  flex: 1;
+  min-height: 62px;
+  margin: 14px -6px -4px;
+}
+.week-trend button {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 3px;
+  padding: 3px 2px;
+  font-weight: 600;
+}
+.week-trend span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+}
+.week-trend i {
+  flex: none;
+  width: 26px;
+  min-height: 3px;
+  border-radius: 4px 4px 1px 1px;
+  background: #4d5d4a;
+}
+.week-trend b {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.week-trend small {
+  font-size: 11px;
+}
+.week-trend .now i {
+  background: linear-gradient(#d3eba7, #9bc375);
+}
+.week-trend .now b,
+.week-trend .now small {
+  color: #edf1ea;
+}
+.week-look {
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  text-align: left;
+  white-space: normal;
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.week-look:hover {
+  transform: translateY(-2px);
+  border-color: var(--green);
+  background: var(--panel);
+}
+.week-look > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 1;
+}
+.week-board {
+  position: relative;
+  flex: none;
+  width: clamp(120px, min(24vh, 52%), 264px);
+  overflow: hidden;
+  border-radius: 6px;
+}
+.week-board svg:not(.piece) {
+  position: absolute;
+  inset: 0;
+}
+.week-board .week-played,
+.week-board .week-better {
+  stroke: #ffffff80;
+  stroke-width: 0.025;
+  stroke-linejoin: round;
+  opacity: 0.92;
+}
+.week-board .week-played {
+  fill: #dd7a5f;
+}
+/* Blue, as everywhere on a board: green would drown in the squares. */
+.week-board .week-better {
+  fill: #5b9bd5;
+}
+.week-facts {
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+}
+.week-facts strong {
+  font-size: 25px;
+  line-height: 1.1;
+}
+.week-facts small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.week-foe {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin-top: 5px;
+  font-size: 14.5px;
+}
+.week-foe span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.week-foe i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.week-foe .won {
+  background: var(--trends-won);
+}
+.week-foe .drawn {
+  background: var(--trends-drawn);
+}
+.week-foe .lost {
+  box-shadow: inset 0 0 0 2px var(--trends-lost);
+}
+.week-move {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.week-move .badge {
+  width: 24px;
+  height: 24px;
+}
+.week-move.week-better {
+  color: var(--green);
+}
+.week-cards > .week-say {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+}
+.week-say > div:last-child {
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  text-align: center;
+}
+.week-say.week-wide {
+  grid-column: span 2;
+}
+.week-say.week-alone {
+  grid-column: 1 / -1;
+}
+.week-say .guide {
+  width: 84px;
+  height: 84px;
+}
+.week-say b {
+  max-width: 340px;
+  font-size: 16px;
+  text-wrap: balance;
+}
+.week-solved {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1;
+  min-height: 44px;
+  margin-top: 8px;
+}
+.week-solved > div {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 3px;
+}
+.week-solved span {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 100%;
+  max-width: 26px;
+  height: 100%;
+  border-bottom: 2px solid #33403b;
+}
+.week-solved i {
+  flex: none;
+  min-height: 3px;
+  border-radius: 3px;
+  background: var(--trends-won);
+}
+.week-solved .lost {
+  background: var(--trends-lost);
+}
+.week-solved small {
+  font-size: 11px;
+}
+.week-none {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-block: auto;
+}
+.week-none .room-icon {
+  width: clamp(46px, 8vh, 84px);
+  height: clamp(46px, 8vh, 84px);
+}
+.week-work > div {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  margin: auto -8px;
+}
+.week-work button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 7px 2px;
+}
+.week-work .room-icon {
+  width: clamp(27px, 3.6vh, 38px);
+  height: clamp(27px, 3.6vh, 38px);
+}
+.week-work b {
+  font-size: 17px;
+}
+.week-work small {
+  font-size: 11.5px;
+}
+.week-work .none b,
+.week-work .none .room-icon {
+  opacity: 0.5;
+}
+.week-tip > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-block: auto;
+}
+.week-tip > div > div {
+  display: grid;
+  justify-items: start;
+  gap: 11px;
+}
+.week-tip .guide {
+  flex: none;
+  width: clamp(66px, 10vh, 104px);
+  height: clamp(66px, 10vh, 104px);
+}
+.week-tip b {
+  font-size: 16.5px;
+}
+.week-tip .primary {
+  padding-block: 9px;
+}
+/* Bigger boards and days where there is room for them. */
+@media (min-height: 860px) and (min-width: 1181px) {
+  .week-look .week-board {
+    width: min(28vh, 62%);
+  }
+  .week-marks button {
+    width: 34px;
+    height: 28px;
+    font-size: 13.5px;
+  }
+  .week-done .room-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+/* The smallest window shows the whole week too. */
+@media (max-height: 780px) {
+  .week-page,
+  .week-cards {
+    gap: 10px;
+  }
+  .week-cards > .card {
+    padding-block: 11px 12px;
+  }
+  .week-cards > .card h2 {
+    margin-bottom: 6px;
+  }
+  .week-trend {
+    min-height: 57px;
+  }
+  .week-days .week-day {
+    min-height: 0;
+    padding-block: 8px;
+    gap: 7px;
+  }
+}
+@media (max-height: 700px) {
+  .week-page,
+  .week-cards {
+    gap: 8px;
+  }
+  .week-cards > .card {
+    padding-block: 8px 9px;
+  }
+  .week-cards > .card h2 {
+    margin-bottom: 3px;
+  }
+  .week-trend {
+    min-height: 44px;
+  }
+  .week-days .week-day {
+    padding-block: 6px;
+    gap: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .week-look,
+  .week-marks button {
+    transition: none;
+  }
+}

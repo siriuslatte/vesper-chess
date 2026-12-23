@@ -165,7 +165,7 @@ test("the library filters by source, result, side, speed and state", () => {
     ],
   );
   assert.equal(cards[0].moves, 3);
-  assert.ok(cards[0].accuracy![0] < cards[1].accuracy![0]);
+  assert.ok(cards[0].accuracy!(true) < cards[1].accuracy!(true));
   // A pasted game belongs to the student once the name is known.
   assert.equal(describe(items[4], "", "eli").outcome, "won");
   const ids = (v: Partial<typeof everything>) =>

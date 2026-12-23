@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import {
   best,
   ended,
@@ -13,11 +14,18 @@ import {
 } from "../src/endings";
 import { position } from "../src/game";
 import { costly, dueSlips, owner, sideOf, slips } from "../src/mistakes";
-import { Online, fromGame, puzzleOf, type Table } from "../src/online";
+import {
+  Online,
+  fromGame,
+  puzzleOf,
+  type Puzzle,
+  type Table,
+} from "../src/online";
 import {
   activeDays,
   advice,
   byPhase,
+  clock,
   empty,
   form,
   noted,
@@ -25,6 +33,7 @@ import {
   played,
   readLog,
   streak,
+  ticking,
 } from "../src/progress";
 import type { Row } from "../src/review";
 import type { Study } from "../src/store";
@@ -173,6 +182,23 @@ test("the puzzle rating moves fast at first and remembers what went wrong", () =
   for (const t of themes) assert.match(t.about, /^[A-Z].*\.$/, t.id);
   assert.equal(themeOf("fork")!.name, "Fork");
 });
+test("a missed puzzle is there at any hour of the next day", () => {
+  const at = (day: number, hour: number, minute = 0) =>
+    new Date(2026, 11, day, hour, minute).getTime();
+  let k = record(fresh(), mate, false, at(23, 19, 10));
+  assert.equal(waiting(k, at(23, 23, 59)).length, 0);
+  assert.equal(waiting(k, at(24, 7)).length, 1);
+  // Too many missed in one day: the first of them make room for the last.
+  for (let i = 0; i < 150; i++)
+    k = record(k, { ...fork, id: "p" + i }, false, at(23, 20));
+  assert.equal(Object.keys(k.again).length, 150);
+  assert.ok(!k.again[mate.id] && k.again.p0 && k.again.p149);
+  // Dates of earlier versions fall later on the day. They do not push out
+  // what was missed after them.
+  for (const a of Object.values(k.again)) a.progress.due = at(24, 19, 10);
+  k = record(k, mate, false, at(23, 21));
+  assert.ok(k.again[mate.id] && !k.again.p0 && k.again.p1);
+});
 const answer = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 test("puzzles come from the big set, a hundred at one level", async () => {
@@ -222,26 +248,90 @@ test("a hundred puzzles are fetched once and handed out a few at a time", async 
     {},
     () => 0.5,
   );
-  const first = await net.puzzles(1500),
-    second = await net.puzzles(1512),
-    third = await net.puzzles(1490);
-  assert.deepEqual(
-    [first.length, second.length, third.length, requests],
-    [25, 25, 10, 1],
-  );
-  assert.equal(
-    new Set([...first, ...second, ...third].map((p) => p.id)).size,
-    60,
-  );
+  const all: Puzzle[] = [];
+  for (let i = 0; i < 12; i++) {
+    const some = await net.puzzles([1500, 1512, 1490][i % 3]);
+    assert.equal(some.length, 5);
+    all.push(...some);
+  }
+  assert.equal(requests, 1);
+  assert.equal(new Set(all.map((p) => p.id)).size, 60);
   // How sure the rating is comes along.
-  const unsure = [...first, ...second, ...third].find((p) => p.id === "p0-0")!;
-  assert.equal(unsure.rd, 412);
-  assert.equal(first.find((p) => p.id !== "p0-0")!.rd, 78);
+  assert.equal(all.find((p) => p.id === "p0-0")!.rd, 412);
+  assert.equal(all.find((p) => p.id !== "p0-0")!.rd, 78);
   // Used up, or at another level, the set is asked again.
-  assert.equal((await net.puzzles(1500)).length, 25);
+  assert.equal((await net.puzzles(1500)).length, 5);
   assert.equal(requests, 2);
-  assert.equal((await net.puzzles(1900)).length, 25);
+  assert.equal((await net.puzzles(1900)).length, 5);
   assert.equal(requests, 3);
+});
+test("without a connection the puzzles of a level close by are used up", async () => {
+  let gone = false;
+  const net = new Online(
+    async () => {
+      if (gone) throw Error("offline");
+      return answer({
+        num_rows_total: 12,
+        rows: Array.from({ length: 12 }, (_, i) => ({
+          row: { ...set[0], PuzzleId: "near" + i },
+        })),
+      });
+    },
+    {},
+    () => 0.5,
+  );
+  const seen = (await net.puzzles(1500)).map((p) => p.id);
+  gone = true;
+  // Another theme and a level far away are no help.
+  await assert.rejects(net.puzzles(1500, "fork"));
+  await assert.rejects(net.puzzles(2200));
+  seen.push(...(await net.puzzles(1650)).map((p) => p.id));
+  seen.push(...(await net.puzzles(1700)).map((p) => p.id));
+  assert.equal(new Set(seen).size, 12);
+  assert.equal(seen.length, 12);
+  await assert.rejects(net.puzzles(1500));
+});
+test("the puzzles follow a rating that is still finding its place", async () => {
+  // A set with 40 puzzles on every rating, named so that the pages of two
+  // levels next to each other overlap.
+  const net = new Online(
+    async (url) => {
+      const where = new URL(url).searchParams.get("where")!,
+        [lo, hi] = [...where.matchAll(/"Rating"[>=<]+(\d+)/g)].map(
+          (m) => +m[1],
+        );
+      return answer({
+        num_rows_total: 9999,
+        rows: Array.from({ length: 100 }, (_, i) => {
+          const Rating = lo + ((i * 7) % (hi - lo));
+          return {
+            row: { ...set[0], PuzzleId: "p" + Rating, Rating, Themes: [] },
+          };
+        }),
+      });
+    },
+    {},
+    () => 0.5,
+  );
+  // Someone far below the first level misses one puzzle after the other. As
+  // in the puzzle room, more are asked for when the last one is on the board.
+  let k = fresh();
+  const seen = new Set<string>(),
+    queue: Puzzle[] = [];
+  for (let at = 0; at < 25; at++) {
+    while (queue.length - at <= 1) {
+      const some = (await net.puzzles(k.rating)).filter((p) => !seen.has(p.id));
+      for (const p of some) seen.add(p.id);
+      queue.push(...some);
+    }
+    assert.ok(
+      Math.abs(queue[at].rating - k.rating) < 240,
+      "Puzzle " + at + ": " + queue[at].rating + " for " + k.rating,
+    );
+    k = record(k, queue[at], false, NOW);
+  }
+  assert.ok(k.rating < 800, String(k.rating));
+  assert.equal(new Set(queue.map((p) => p.id)).size, queue.length);
 });
 test("a theme with too few puzzles in the set is asked from Lichess", async () => {
   const asked: URL[] = [];
@@ -538,6 +628,41 @@ test("the student is found by name, and only their mistakes come back", () => {
     ["a:2", "b:5"],
   );
 });
+test("every kind of work is written down by the room it is done in", () => {
+  const rooms = readdirSync("src")
+    .filter((f) => f.endsWith(".tsx"))
+    .map((f) => readFileSync("src/" + f, "utf8"));
+  for (const kind of Object.keys(empty()))
+    assert.ok(
+      rooms.some((text) => text.includes('note("' + kind + '")')),
+      kind,
+    );
+});
+test("Home hears of a new day while it stays open", (t) => {
+  t.mock.timers.enable({
+    apis: ["setInterval", "Date"],
+    now: new Date(2026, 11, 23, 23, 58, 30),
+  });
+  const front = new EventTarget(),
+    told = [clock()];
+  Object.assign(globalThis, { window: front });
+  t.after(() => Reflect.deleteProperty(globalThis, "window"));
+  const stop = ticking((now) => {
+    if (now !== told.at(-1)) told.push(now);
+  });
+  t.mock.timers.tick(60000);
+  assert.deepEqual(told, ["2026-12-23 23"]);
+  t.mock.timers.tick(60000);
+  assert.deepEqual(told, ["2026-12-23 23", "2026-12-24 0"]);
+  // The PC slept until the same hour of the next day.
+  t.mock.timers.setTime(new Date(2026, 11, 25, 0, 10).getTime());
+  front.dispatchEvent(new Event("focus"));
+  assert.equal(told.at(-1), "2026-12-25 0");
+  stop();
+  t.mock.timers.setTime(new Date(2026, 11, 26, 9).getTime());
+  front.dispatchEvent(new Event("focus"));
+  assert.equal(told.length, 3);
+});
 test("days of work make a streak and today's plan", () => {
   let log = noted({}, "puzzles", 3, NOW);
   log = noted(log, "puzzles", 1, NOW);
@@ -579,7 +704,14 @@ test("days of work make a streak and today's plan", () => {
   );
   assert.match(first[1].title, /first opening line/);
   const busy = plan({
-    today: { puzzles: 14, fixes: 2, endgames: 1, openings: 1, reviews: 2 },
+    today: {
+      ...empty(),
+      puzzles: 14,
+      fixes: 2,
+      endgames: 1,
+      openings: 1,
+      reviews: 2,
+    },
     slips: 9,
     lines: 6,
     dueLines: 1,
@@ -633,22 +765,6 @@ test("advice follows the weakest part of the student's own games", () => {
   assert.match(tip.text, /endgame accuracy is \d+, against \d+ in the opening/);
   // Black's games are not the student's here.
   assert.equal(played([game("x", "A", "B", rows)], "").length, 0);
-  // The level of a game is judged by the student's rating. Where the game
-  // states only the opponent's, that one says where both stand, unless the
-  // opponent is a bot.
-  const rated = (pgn: string, over = {}) =>
-    played(
-      [{ ...game("r", "You", "Them", rows, { own: "White", ...over }), pgn }],
-      "",
-    )[0].rating!;
-  const moves = "\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0",
-    own = rated('[WhiteElo "1800"]' + moves),
-    theirs = rated('[BlackElo "1800"]' + moves),
-    none = rated('[White "You"]' + moves),
-    bot = rated('[BlackElo "1800"]' + moves, { match, own: undefined });
-  assert.equal(theirs, own);
-  assert.equal(bot, none);
-  assert.notEqual(own, none);
   // With no games, puzzles say where the trouble is.
   const weak = { ...fresh(), themes: { fork: [1, 7], pin: [6, 1] } };
   assert.deepEqual(advice([], weak as never, 0).go, {

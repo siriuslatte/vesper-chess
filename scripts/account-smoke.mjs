@@ -305,7 +305,7 @@ try {
   console.log("New reviews, filters, the archive and deleting passed");
   // The accounts window: older games, kinds of games, new ones.
   await button("Home").click();
-  await page.locator(".linked").getByTitle("Accounts").click();
+  await form.getByTitle("Accounts").click();
   const box = page.locator(".accounts");
   await box.locator(".account").waitFor();
   assert.match(
@@ -324,9 +324,11 @@ try {
     }),
     game("g-newer", "2026-12-21T10:00:00Z", "Arden", "Late"),
   );
-  await button("Check for new games").click();
+  // Home has a button of that name too, behind this window.
+  const look = box.getByRole("button", { name: "Check for new games" });
+  await look.click();
   await toast("1 new game imported");
-  await button("Check for new games").click();
+  await look.click();
   await toast("No new games");
   const kept = JSON.parse(
     await page.evaluate(() => localStorage.getItem("accounts")),

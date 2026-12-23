@@ -7,6 +7,7 @@ import { join, dirname, basename } from "node:path";
 import { cpus, constants, setPriority } from "node:os";
 import { legal, replay, terminal, INITIAL_FEN, sans } from "./game";
 import type {
+  Ask,
   Query,
   Line,
   Paths,
@@ -193,7 +194,17 @@ export class Uci {
         );
     }
   }
-  async go(q: Query, p = replay(q.root).p, retry = true): Promise<Line[]> {
+  /**
+   * One search. It starts with an empty memory, so its result never depends on
+   * what the same worker searched before, unless it is told to `keep` what it
+   * learned: see Pool.chain().
+   */
+  async go(
+    q: Query,
+    p = replay(q.root).p,
+    keep = false,
+    retry = true,
+  ): Promise<Line[]> {
     const { root, only, budget } = q;
     const count = only || !this.options.has("MultiPV") ? 1 : q.pv;
     const group = new Map<number, Line[]>();
@@ -203,9 +214,13 @@ export class Uci {
       // constrained search. Keep NN evaluations with all seven history plies.
       // Stockfish also starts clean, so a score never depends on which
       // positions the same worker happened to search before.
-      this.tuned && this.options.has("ClearTree")
-        ? "setoption name ClearTree"
-        : "ucinewgame",
+      ...(keep
+        ? []
+        : [
+            this.tuned && this.options.has("ClearTree")
+              ? "setoption name ClearTree"
+              : "ucinewgame",
+          ]),
       ...(this.options.has("MultiPV")
         ? ["setoption name MultiPV value " + count]
         : []),
@@ -252,7 +267,7 @@ export class Uci {
     if (!rows?.length && retry) {
       // A worker can change its final choice on an incomplete iteration.
       // Repeat the full root budget once before falling back to older exact PVs.
-      return this.go(q, p, false);
+      return this.go(q, p, keep, false);
     }
     if (!rows?.length && !only) {
       for (const batch of [...group.values()].reverse()) {
@@ -305,9 +320,25 @@ class SearchQueue {
     }
   }
 }
+/** How a job may use the pool. */
+type Terms = {
+  /** The user is waiting for it: it never queues behind a review. */
+  interactive?: boolean;
+  signal?: AbortSignal;
+  /**
+   * Low priority: it uses the processor when nothing else wants it, so reviews
+   * in the background never slow down a game or another program.
+   */
+  gentle?: boolean;
+};
 export class Pool {
   private instances = new Map<string, Uci>();
-  private lanes = { sf: new SearchQueue(), lc: new SearchQueue() };
+  // Reviews hold a worker for a while, so what the user waits for has its own.
+  private lanes = {
+    front: new SearchQueue(),
+    sf: new SearchQueue(),
+    lc: new SearchQueue(),
+  };
   private stopped = false;
   constructor(
     public paths: Paths,
@@ -319,115 +350,181 @@ export class Pool {
     this.stopped = true;
     for (const u of this.instances.values()) u.close();
   }
-  /**
-   * A gentle search runs at low priority: it uses the processor when nothing
-   * else wants it, so reviews in the background never slow down a game or
-   * another program.
-   */
+  /** What a result depends on besides the question: the engine and its setup. */
+  private async setup(engine: Engine, c: Config) {
+    const gpu = engine === "lc",
+      exe = this.paths[engine],
+      net = gpu ? this.paths.net : this.paths.nn;
+    if (!existsSync(exe))
+      throw Error(
+        "Missing " +
+          (gpu ? "Lc0" : "Stockfish") +
+          ". Select the executable in Settings or run setup.",
+      );
+    if ((gpu || net) && !existsSync(net))
+      throw Error(
+        "Network file missing. Select a compatible network in Settings.",
+      );
+    const build = await fingerprint(exe);
+    const tuned = gpu && build === shippedLc0;
+    const key = digest([
+      exe,
+      build,
+      net,
+      await fingerprint(net),
+      await fingerprint(this.paths.tb),
+      gpu ? c.backend : "CPU",
+      gpu ? 150000 : 0,
+      tuned ? cudaOptions : 1,
+      c.hash,
+      "uci-6",
+    ]);
+    return { exe, gpu, tuned, key };
+  }
+  /** Runs a job with one engine process that nobody else uses meanwhile. */
+  private lease<T>(
+    engine: Engine,
+    c: Config,
+    { interactive = false, signal, gentle = false }: Terms,
+    job: (worker: () => Promise<Uci>, key: string, slot: string) => Promise<T>,
+  ) {
+    return new Promise<T>((resolve, reject) => {
+      const lane = engine === "sf" && interactive ? "front" : engine,
+        width = engine === "sf" ? parallel(c.threads) : 1;
+      this.lanes[lane].add(interactive, width, async (slot) => {
+        const stop = () => {
+          if (this.stopped || signal?.aborted) throw Error("Canceled");
+        };
+        const name = lane + slot;
+        let used: Uci | undefined;
+        const abort = () => used?.close("Canceled");
+        try {
+          stop();
+          const { exe, gpu, tuned, key } = await this.setup(engine, c);
+          stop();
+          // A chain that is on the disk already never starts the process.
+          const worker = async () => {
+            stop();
+            if (used) return used;
+            let u = this.instances.get(name);
+            if (!u || u.key !== key || u.closed) {
+              u?.close();
+              u = new Uci(key, exe, gpu, tuned);
+              this.instances.set(name, u);
+              try {
+                await u.init(c, this.paths);
+              } catch (e) {
+                u.close();
+                throw e;
+              }
+            }
+            stop();
+            try {
+              if (u.proc.pid)
+                setPriority(
+                  u.proc.pid,
+                  gentle
+                    ? constants.priority.PRIORITY_BELOW_NORMAL
+                    : constants.priority.PRIORITY_NORMAL,
+                );
+            } catch {}
+            signal?.addEventListener("abort", abort, { once: true });
+            return (used = u);
+          };
+          resolve(await job(worker, key, name));
+        } catch (e) {
+          reject(e);
+        } finally {
+          signal?.removeEventListener("abort", abort);
+        }
+      });
+    });
+  }
+  private async read<T>(file: string) {
+    if (!this.dir || !existsSync(file)) return;
+    try {
+      return JSON.parse(await readFile(file, "utf8")) as T;
+    } catch {}
+  }
+  private async write(file: string, slot: string, data: unknown) {
+    if (!this.dir) return;
+    const part = file + "." + slot + ".tmp";
+    await writeFile(part, JSON.stringify(data));
+    await rename(part, file);
+  }
+  private file(key: string, q: Query) {
+    const about = [q.root.fen, q.root.moves, q.pv, q.budget, q.only];
+    return join(this.dir, digest(["standard", key, ...about]) + ".json");
+  }
+  /** Throws unless the question has an answer. */
+  private check(q: Query) {
+    const { p, history } = replay(q.root),
+      end = terminal(p, history);
+    // Players may go on after a draw nobody claimed or noticed, but not
+    // without a legal move.
+    if (end && !(q.continuation && legal(p).length))
+      throw Error("Position ended: " + end);
+    if (q.only && !legal(p).includes(q.only))
+      throw Error("Invalid constrained move");
+    return p;
+  }
+  /** One search that depends on nothing but its question. */
   search(
     q: Query,
     c: Config,
     interactive = false,
     signal?: AbortSignal,
     gentle = false,
-  ) {
-    return new Promise<Search>((resolve, reject) => {
-      const width = q.engine === "sf" ? parallel(c.threads) : 1;
-      this.lanes[q.engine].add(interactive, width, async (slot) => {
-        try {
-          if (this.stopped || signal?.aborted) throw Error("Canceled");
-          const { p, history } = replay(q.root);
-          if (terminal(p, history) && (!q.continuation || p.isEnd()))
-            throw Error("Position ended: " + terminal(p, history));
-          if (q.only && !legal(p).includes(q.only))
-            throw Error("Invalid constrained move");
-          const gpu = q.engine === "lc",
-            exe = this.paths[q.engine],
-            net = gpu ? this.paths.net : this.paths.nn;
-          if (!existsSync(exe))
-            throw Error(
-              "Missing " +
-                (gpu ? "Lc0" : "Stockfish") +
-                ". Select the executable in Settings or run setup.",
-            );
-          if ((gpu || net) && !existsSync(net))
-            throw Error(
-              "Network file missing. Select a compatible network in Settings.",
-            );
-          const build = await fingerprint(exe);
-          const tuned = gpu && build === shippedLc0;
-          const key = digest([
-            exe,
-            build,
-            net,
-            await fingerprint(net),
-            await fingerprint(this.paths.tb),
-            gpu ? c.backend : "CPU",
-            gpu ? 150000 : 0,
-            tuned ? cudaOptions : 1,
-            c.hash,
-            "uci-6",
-          ]);
-          if (this.stopped || signal?.aborted) throw Error("Canceled");
-          const worker = q.engine + slot;
-          let u = this.instances.get(worker);
-          if (!u || u.key !== key || u.closed) {
-            u?.close();
-            u = new Uci(key, exe, gpu, tuned);
-            this.instances.set(worker, u);
-            try {
-              await u.init(c, this.paths);
-            } catch (e) {
-              u.close();
-              throw e;
-            }
-          }
-          const file = join(
-            this.dir,
-            digest([
-              "standard",
-              key,
-              q.root.fen,
-              q.root.moves,
-              q.pv,
-              q.budget,
-              q.only,
-            ]) + ".json",
-          );
-          if (this.dir && existsSync(file)) {
-            try {
-              const lines = JSON.parse(await readFile(file, "utf8"));
-              resolve({ lines, info: u.info, cached: true });
-              return;
-            } catch {}
-          }
-          if (signal?.aborted) throw Error("Canceled");
-          try {
-            if (u.proc.pid)
-              setPriority(
-                u.proc.pid,
-                gentle
-                  ? constants.priority.PRIORITY_BELOW_NORMAL
-                  : constants.priority.PRIORITY_NORMAL,
-              );
-          } catch {}
-          const abort = () => u.close("Canceled");
-          signal?.addEventListener("abort", abort, { once: true });
-          try {
-            const lines = await u.go(q, p);
-            if (this.dir) {
-              const part = file + "." + slot + ".tmp";
-              await writeFile(part, JSON.stringify(lines));
-              await rename(part, file);
-            }
-            resolve({ lines, info: u.info, cached: false });
-          } finally {
-            signal?.removeEventListener("abort", abort);
-          }
-        } catch (e) {
-          reject(e);
-        }
-      });
+  ): Promise<Search> {
+    return this.lease(
+      q.engine,
+      c,
+      { interactive, signal, gentle },
+      async (worker, key, slot) => {
+        const p = this.check(q),
+          file = this.file(key, q),
+          kept = await this.read<Line[]>(file),
+          u = await worker(),
+          lines = kept || (await u.go(q, p));
+        if (!kept) await this.write(file, slot, lines);
+        return { lines, info: u.info, cached: !!kept };
+      },
+    );
+  }
+  /**
+   * Searches that belong together, one after the other on the same worker.
+   * Each starts with what the ones before it found out, which makes it far
+   * better for the same effort when the positions are neighbors. The first
+   * one starts with an empty memory, so the whole chain repeats exactly.
+   *
+   * `id` names the chain: everything that decides which questions it asks.
+   */
+  chain<T>(
+    engine: Engine,
+    id: unknown,
+    work: (ask: Ask) => Promise<T>,
+    c: Config,
+    terms: Terms = {},
+  ): Promise<T> {
+    return this.lease(engine, c, terms, async (worker, key, slot) => {
+      const file = join(this.dir, digest(["chain", key, id]) + ".json"),
+        kept = await this.read<Record<string, Search>>(file),
+        found: Record<string, Search> = {};
+      let started = false,
+        fresh = false;
+      const ask: Ask = async (q) => {
+        const name = digest([q.root, q.pv, q.budget, q.only]),
+          known = found[name] || kept?.[name];
+        if (known) return { ...(found[name] = known), cached: true };
+        const p = this.check(q),
+          u = await worker(),
+          lines = await u.go(q, p, started);
+        started = fresh = true;
+        return (found[name] = { lines, info: u.info, cached: false });
+      };
+      const out = await work(ask);
+      if (fresh) await this.write(file, slot, found);
+      return out;
     });
   }
 }

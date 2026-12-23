@@ -1,0 +1,227 @@
+/* The list of endgame lessons, and the panel beside one of them. The lesson
+   itself is in openings.css and train.css. */
+.endgame-room .sides button {
+  padding: 7px 13px;
+}
+/* The page keeps its width when a filter leaves nothing to scroll. The scroll
+   bar stands outside of it, so the cards end where the head ends. */
+.endgame-room .train-scroll {
+  margin-right: -13px;
+  scrollbar-gutter: stable;
+}
+.endgame-room .endgame-group h2 {
+  margin-inline: 0;
+}
+.endgame-top {
+  display: grid;
+  grid-template-columns: minmax(310px, 1.75fr) repeat(5, minmax(0, 1fr));
+  gap: 11px;
+}
+/* Under the pointer a card rises and keeps its color, unlike other buttons. */
+.endgame-room .endgame-top > button,
+.endgame-room .endgame-grid button {
+  justify-content: stretch;
+  text-align: left;
+  white-space: normal;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.endgame-room .endgame-top > button:hover:not(:disabled),
+.endgame-room .endgame-grid button:hover {
+  transform: translateY(-2px);
+  border-color: var(--green);
+}
+.endgame-room .diagram {
+  border-radius: 6px;
+  overflow: hidden;
+}
+.endgame-room .endgame-top > .endgame-next {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: center;
+  gap: 17px;
+  padding: 11px;
+  background: linear-gradient(105deg, #2e3829, var(--panel) 78%);
+  border-color: #4e5f3d;
+}
+.endgame-next > span {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+}
+.endgame-next b {
+  font-size: 18px;
+  line-height: 1.25;
+}
+.endgame-next > span > i {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: 9px;
+  background: var(--green);
+  color: #24301f;
+  font-style: normal;
+  font-weight: 700;
+}
+.endgame-kind {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  padding: 11px 13px 13px;
+}
+.endgame-kind .piece {
+  width: 50px;
+  height: 50px;
+}
+.endgame-kind b {
+  font-size: 14.5px;
+  text-align: center;
+}
+.endgame-kind small {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.endgame-kind .track {
+  justify-self: stretch;
+  margin-top: 4px;
+}
+.endgame-top > .endgame-kind[aria-pressed="true"] {
+  background: #2e3829;
+  border-color: var(--green);
+}
+.endgame-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 11px;
+}
+/* Most kinds have a multiple of six lessons. */
+@media (min-width: 1181px) {
+  .endgame-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+/* A few of them have room for larger boards. */
+.endgame-grid.few {
+  grid-template-columns: repeat(auto-fill, minmax(226px, 1fr));
+  margin-top: 14px;
+}
+.endgame-group {
+  animation: endgame-in 0.18s ease-out;
+}
+@keyframes endgame-in {
+  from {
+    opacity: 0;
+  }
+}
+.endgame-grid button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  padding: 9px 9px 11px;
+}
+.endgame-grid b {
+  align-self: start;
+  padding: 0 2px;
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+.endgame-facts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 21px;
+  padding: 0 2px;
+}
+.endgame-facts small {
+  font-weight: 700;
+}
+.endgame-facts .win {
+  color: #b1d98c;
+}
+.endgame-facts .draw {
+  color: #9dc7e0;
+}
+.endgame-facts em {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.endgame-pips {
+  display: flex;
+  gap: 3px;
+}
+.endgame-pips i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3d4642;
+}
+.endgame-pips .on {
+  background: #d9c58a;
+}
+/* What stands beside a lesson. It fills what the coach and the moves leave,
+   and endgames.tsx counts how many rows of boards fit into that. */
+.solve .lesson-body > .endgame-beside {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.endgame-others {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.endgame-others button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--deep);
+}
+.endgame-others button:hover {
+  border-color: var(--line-bright);
+}
+.endgame-others b {
+  padding: 3px 7px;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 16px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+/* In a very long lesson the first moves leave the panel, not the last ones. */
+.solve .lesson-body > .endgame-moves {
+  flex: 0 1 auto;
+  align-content: flex-end;
+  overflow: hidden;
+}
+@media (max-width: 1180px) {
+  .endgame-kind {
+    padding-inline: 8px;
+  }
+  .endgame-kind b {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .endgame-group {
+    animation: none;
+  }
+  .endgame-room .endgame-top > button,
+  .endgame-room .endgame-grid button {
+    transition: none;
+  }
+}

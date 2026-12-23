@@ -21,7 +21,7 @@ test("real NNUE review, sound and unsound queen offers, only defense, missed mat
   const run = (raw: string) =>
     review(
       parseGames(raw)[0],
-      0,
+      new Set(),
       c,
       (x) => pool.search(x, c),
       () => {},
@@ -41,8 +41,9 @@ test("real NNUE review, sound and unsound queen offers, only defense, missed mat
     );
     assert.equal(opera[0].label, "Brilliant");
     assert.equal(opera[2].label, "Best");
+    // Letting a mate go is a Miss, even when it gives the queen away.
     const [bad] = await run(tactic + "1. Qd5 *");
-    assert.equal(bad.label, "Blunder");
+    assert.equal(bad.label, "Miss");
     assert.ok(bad.tags.some((t) => t.startsWith("Missed mate")));
     const fools = await run("1. f3 e5 2. g4 Qh4# 0-1");
     assert.equal(fools[2].label, "Blunder");
@@ -60,6 +61,42 @@ test("real NNUE review, sound and unsound queen offers, only defense, missed mat
         mainTrace(parseGames(raw)[0]).root.moves.at(-1),
       );
     }
+  } finally {
+    pool.close();
+  }
+});
+test("a review survives a game with too few pieces left to mate", async () => {
+  const pool = new Pool(paths, ""),
+    quick: Config = { ...c, preset: "Quick" },
+    bishop = '[FEN "5b2/8/8/8/1PK5/8/5k2/8 b - - 0 60"]\n\n60... Bxb4 ';
+  try {
+    for (const [raw, moves] of [
+      // The last pawn falls, and the king could take back.
+      ['[FEN "8/8/8/5K2/8/8/pk6/2N5 w - - 0 60"]\n\n60. Nxa2 1/2-1/2', 1],
+      [bishop + "1/2-1/2", 1],
+      // The players went on all the same.
+      [bishop + "61. Kxb4 Ke3 1/2-1/2", 3],
+    ] as const) {
+      const rows = await review(
+        parseGames(raw)[0],
+        new Set(),
+        quick,
+        (x) => pool.search(x, quick),
+        () => {},
+        (engine, id, work) => pool.chain(engine, id, work, quick),
+      );
+      assert.equal(rows.length, moves);
+      assert.ok(rows.every((r) => r.label && r.label !== "Brilliant"));
+    }
+    // Without a legal move there is nothing to look at.
+    for (const [fen, end] of [
+      ["7k/5Q2/6K1/8/8/8/8/8 b - - 0 60", /Stalemate/],
+      ["R6k/8/6K1/8/8/8/8/8 b - - 0 60", /Checkmate/],
+    ] as const)
+      await assert.rejects(
+        pool.search({ ...q, root: { fen, moves: [] }, continuation: true }, c),
+        end,
+      );
   } finally {
     pool.close();
   }
@@ -116,10 +153,11 @@ test("reviews repeat exactly with any number of parallel searches", async () => 
         (
           await review(
             parseGames(raw)[0],
-            0,
+            new Set(),
             cfg,
             (x) => pool.search(x, cfg),
             () => {},
+            (engine, id, work) => pool.chain(engine, id, work, cfg),
           )
         ).map((r) => [r.label, r.loss, r.best, r.actual]),
       );
@@ -129,6 +167,75 @@ test("reviews repeat exactly with any number of parallel searches", async () => 
   }
   assert.deepEqual(runs[1], runs[0]);
   assert.deepEqual(runs[2], runs[0]);
+});
+test("a chain remembers, repeats exactly, and comes back from the disk", async () => {
+  const dir = mkdtempSync(tmpdir() + "\\vesper-chain-"),
+    root = (n: number) => ({
+      fen: INITIAL_FEN,
+      moves: ["e2e4", "e7e5", "g1f3", "b8c6"].slice(0, n),
+    });
+  // From the last position to the first, as a review goes.
+  const run = (pool: Pool) =>
+    pool.chain(
+      "sf",
+      "test",
+      async (ask) => {
+        const out = [];
+        for (const n of [4, 3, 2, 3])
+          out.push(await ask({ ...q, root: root(n) }));
+        return out;
+      },
+      c,
+    );
+  let pool = new Pool(paths, dir);
+  try {
+    const first = await run(pool);
+    // The same question twice in a chain is searched once.
+    assert.deepEqual(
+      first.map((x) => x.cached),
+      [false, false, false, true],
+    );
+    // The first search of a chain is like any other, the next ones know more.
+    const alone = await pool.search({ ...q, root: root(4) }, c);
+    assert.deepEqual(first[0].lines, alone.lines);
+    assert.notDeepEqual(
+      first[1].lines,
+      (await pool.search({ ...q, root: root(3) }, c)).lines,
+    );
+    const kept = await run(pool);
+    assert.ok(kept.every((x) => x.cached));
+    assert.deepEqual(
+      kept.map((x) => x.lines),
+      first.map((x) => x.lines),
+    );
+    pool.close();
+    pool = new Pool(paths, "");
+    assert.deepEqual(
+      (await run(pool)).map((x) => x.lines),
+      first.map((x) => x.lines),
+    );
+  } finally {
+    pool.close();
+  }
+});
+test("what the player waits for does not queue behind a review", async () => {
+  const pool = new Pool(paths, ""),
+    long = new AbortController();
+  try {
+    const review = pool.chain(
+      "sf",
+      "long",
+      (ask) => ask({ ...q, budget: 500000000 }),
+      c,
+      { signal: long.signal },
+    );
+    review.catch(() => {});
+    assert.ok((await pool.search(q, c, true)).lines.length);
+    long.abort();
+    await assert.rejects(review, /Canceled/);
+  } finally {
+    pool.close();
+  }
 });
 test("a small PC runs fewer searches side by side, and refuses none", () => {
   assert.equal(parallel(8, 12), 8);
@@ -146,7 +253,7 @@ test("a canceled parallel review stops and the next one still works", async () =
   try {
     const run = review(
       game,
-      0,
+      new Set(),
       cfg,
       (x) => pool.search(x, cfg, false, control.signal),
       () => {},
@@ -156,7 +263,7 @@ test("a canceled parallel review stops and the next one still works", async () =
     const quick: Config = { ...cfg, preset: "Quick" };
     const rows = await review(
       game,
-      0,
+      new Set(),
       quick,
       (x) => pool.search(x, quick),
       () => {},
@@ -198,7 +305,7 @@ test(
       assert.ok(constrained.lines[0].pv.length > 1);
       const rows = await review(
         parseGames("1. f3 e5 2. g4 Qh4# 0-1")[0],
-        0,
+        new Set(),
         cfg,
         (x) => pool.search(x, cfg),
         () => {},
@@ -235,7 +342,7 @@ test("Brilliant verifies a legal accepted line even when an equal defense declin
     let checked = false;
     const [row] = await review(
       game,
-      0,
+      new Set(),
       c,
       async (x) => {
         const search = await pool.search(x, c);

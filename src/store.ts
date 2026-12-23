@@ -1,7 +1,9 @@
 import type { Config, Mood, Paths, Query, Search } from "./shared";
 import type { Fetched, Node, Note, Puzzle, Range, Site, Table } from "./online";
+import type { Found } from "./releases";
 import type { Report, Row } from "./review";
 import { demo, makePgn, parseGames } from "./game";
+import { mended } from "./keeping";
 export type Env = {
   version: string;
   /** Whether this copy fetches newer versions by itself. */
@@ -28,11 +30,34 @@ declare global {
         id: string,
         moves: string[],
         time?: number,
+        /** Where the game began, when that was not the usual position. */
+        fen?: string,
       ): Promise<{ move: string; mood?: Mood }>;
       ready(): Promise<string | undefined>;
-      checkUpdate(): Promise<string | undefined>;
+      /** Looks for a newer version now. Fails when that is not possible. */
+      checkUpdate(): Promise<Found | undefined>;
+      /** Opens the page with the newest installer in the browser. */
+      openRelease(): Promise<void>;
       restart(): Promise<void>;
-      updated(fn: (version: string) => void): () => void;
+      /** Asks where a backup goes. Nothing when the person changed their mind. */
+      backupPlace(): Promise<string | undefined>;
+      /** Writes the backup to a place that was given, which works once. */
+      backupWrite(place: string, bytes: Uint8Array): Promise<void>;
+      /** Asks for a backup file and reads it. */
+      backupOpen(): Promise<Uint8Array<ArrayBuffer> | undefined>;
+      /**
+       * Keeps what a restore is about to replace in the app's own folder, or
+       * what an undo of one is about to replace.
+       */
+      backupKeep(bytes: Uint8Array, undo: boolean): Promise<void>;
+      /** When the newest of those copies was made. */
+      backupKept(): Promise<number | undefined>;
+      /** Takes the newest copy away, once an undo has put it back. */
+      backupUsed(): Promise<void>;
+      backupLast(): Promise<Uint8Array<ArrayBuffer> | undefined>;
+      /** Loads the window again, after a restore. */
+      reload(): Promise<void>;
+      updated(fn: (found: Found) => void): () => void;
       openingMoves(moves: string[]): Promise<Node>;
       openingNotes(sans: string[]): Promise<(Note | null)[]>;
       openPage(page: string): Promise<void>;
@@ -60,7 +85,16 @@ export type Study = {
   attempts: { i: number; move: string; ok: boolean }[];
   date: number;
   example?: boolean;
-  match?: { bot: string; side: "White" | "Black"; result: string };
+  match?: {
+    bot: string;
+    side: "White" | "Black";
+    result: string;
+    /**
+     * Half-moves that were already on the board, in a game that was taken up
+     * from a position of another one.
+     */
+    from?: number;
+  };
   /** Where a game of a connected account came from. */
   source?: {
     site: Site;
@@ -75,13 +109,26 @@ export type Study = {
   /** Put away: out of the lists, but kept. */
   archived?: boolean;
 };
-const db = new Promise<IDBDatabase>((resolve, reject) => {
+export const db = new Promise<IDBDatabase>((resolve, reject) => {
   const r = indexedDB.open("vesper", 1);
   r.onupgradeneeded = () =>
     r.result.createObjectStore("studies", { keyPath: "id" });
   r.onsuccess = () => resolve(r.result);
   r.onerror = () => reject(r.error);
 });
+let held: Promise<void> | undefined;
+/**
+ * Lets nothing more into the library while a backup takes its place. What
+ * comes in the meantime waits until the function this gives back is called.
+ */
+export function hold() {
+  let open = () => {};
+  held = new Promise((ok) => (open = ok));
+  return () => {
+    held = undefined;
+    open();
+  };
+}
 export function create(pgn: string, example = false): Study {
   return {
     id: crypto.randomUUID(),
@@ -94,6 +141,7 @@ export function create(pgn: string, example = false): Study {
   };
 }
 export async function save(s: Study) {
+  await held;
   const d = await db;
   return new Promise<void>((ok, fail) => {
     const tx = d.transaction("studies", "readwrite");
@@ -104,6 +152,7 @@ export async function save(s: Study) {
 }
 /** Removes games for good. */
 export async function remove(ids: string[]) {
+  await held;
   const d = await db;
   return new Promise<void>((ok, fail) => {
     const tx = d.transaction("studies", "readwrite");
@@ -123,6 +172,10 @@ export async function library() {
     const first = create(makePgn(parseGames(demo)[0]), true);
     await save(first);
     list.push(first);
+  }
+  for (const s of list) {
+    const value = mended(s);
+    if (value) save(Object.assign(s, value)).catch(() => {});
   }
   return list.sort((a, b) => b.date - a.date);
 }

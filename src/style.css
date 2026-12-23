@@ -39,6 +39,11 @@ summary {
   cursor: pointer;
   font-weight: 600;
 }
+/* Bolder than 600 would be 900, which is far too black. */
+button b,
+button strong {
+  font-weight: 700;
+}
 button {
   padding: 9px 12px;
   display: inline-flex;
@@ -934,28 +939,6 @@ dd {
 .player b {
   font-size: 15px;
 }
-.timeline {
-  padding: 12px var(--p) 0;
-  flex: none;
-}
-.timeline-label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  margin-bottom: 6px;
-}
-.timeline-label strong {
-  color: var(--green);
-  font-variant-numeric: tabular-nums;
-}
-.chart-fill {
-  fill: #2d3930;
-}
-.overview .chart {
-  height: clamp(45px, 6.8vh, 74px);
-}
 .insight {
   display: flex;
   align-items: center;
@@ -1037,7 +1020,6 @@ dd {
 }
 .guideStart button {
   margin: 0;
-  justify-content: space-between;
 }
 .filters > b {
   font-size: 12px;
@@ -1085,13 +1067,6 @@ dd {
   }
   .tabs button {
     padding-block: 8px;
-  }
-  .timeline {
-    padding-top: 8px;
-  }
-  .chart,
-  .overview .chart {
-    height: 40px;
   }
   .moves {
     flex-basis: 55px;
@@ -1192,6 +1167,7 @@ dd {
   padding: 10px 0;
 }
 .modal .tabs {
+  padding: 0;
   margin-bottom: 14px;
 }
 .modal label {
@@ -1270,21 +1246,16 @@ dd {
   filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
+.taken[data-dark] .piece {
+  filter: brightness(1.9) drop-shadow(0 0 0.5px #f4f3ea)
+    drop-shadow(0 0 0.5px #f4f3ea);
+}
 header .update {
   background: #eab85a;
   color: #2b210e;
 }
 header .update:hover {
   background: #f3c875;
-}
-.version {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.version button {
-  font-size: 12px;
-  color: var(--green);
 }
 @media (max-width: 1240px) {
   header .update {

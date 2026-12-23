@@ -1,6 +1,6 @@
 .library {
   height: calc(100dvh - 62px);
-  padding: clamp(12px, 2vh, 22px) clamp(14px, 2.4vw, 40px);
+  padding: clamp(12px, 2vh, 22px) clamp(14px, 2.4vw, 40px) 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -8,7 +8,15 @@
   margin: auto;
 }
 .library .sides button {
+  gap: 8px;
   padding: 8px 13px;
+}
+.library .sides small {
+  padding: 1px 7px;
+  border-radius: 20px;
+  background: var(--surface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .games {
   display: grid;
@@ -52,7 +60,7 @@
   padding: 0;
   margin: 0;
   height: auto;
-  min-height: 0;
+  min-height: 24px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -60,6 +68,7 @@
 }
 .game .player b {
   color: #eef1eb;
+  font-size: inherit;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -67,7 +76,7 @@
 .player.won b {
   font-weight: 750;
 }
-.player strong {
+.game .player strong {
   margin-left: auto;
   font-size: 14px;
   padding: 2px 8px;
@@ -93,6 +102,7 @@
   font-size: 12.5px;
 }
 .game-foot em {
+  margin: 0;
   font-style: normal;
   color: var(--muted);
 }
@@ -115,27 +125,12 @@
   flex: none;
 }
 .game .disc.black {
+  border-color: #8a9086;
   background: #141610;
 }
-/* Tabs, filters and what can be done with several games at once. */
-.shelf-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-}
-.shelf-bar .sides button {
-  gap: 8px;
-  padding: 8px 13px;
-}
-.shelf-bar .sides small {
-  padding: 1px 7px;
-  border-radius: 20px;
-  background: var(--surface);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.shelf-bar .sides .hot,
+/* How many reviews are new, filters and what can be done with several games
+   at once. */
+.library .sides .hot,
 .count {
   background: #e6a25e;
   color: #2b210e;
@@ -154,7 +149,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-left: auto;
 }
 .shelf-filters select {
   padding: 8px 10px;
@@ -187,8 +181,8 @@
 .game.fresh::after {
   content: "";
   position: absolute;
-  top: 9px;
-  right: 9px;
+  top: 5px;
+  right: 5px;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -230,6 +224,11 @@
 .game:hover .put,
 .game:focus-within .put {
   opacity: 1;
+}
+/* The date makes room for that button. */
+.game:hover .game-foot,
+.game:focus-within .game-foot {
+  padding-right: 24px;
 }
 .game .put:hover {
   color: #edf1ea;
@@ -277,6 +276,7 @@
   align-items: center;
   gap: 9px;
   flex: none;
+  margin-bottom: 16px;
   padding: 9px 10px 9px 17px;
   border: 1px solid #4e5f3d;
   border-radius: 13px;
@@ -299,4 +299,33 @@
   gap: 8px;
   padding: 8px 12px;
   font-size: 13.5px;
+}
+@media (min-width: 1700px) {
+  .library {
+    max-width: 1680px;
+  }
+  .games:not(.roomy, .large) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .games:not(.roomy, .large) .game {
+    grid-template-columns: 172px minmax(0, 1fr);
+  }
+  .game .player {
+    font-size: 17px;
+  }
+  .game-more {
+    font-size: 14px;
+  }
+  .game-foot,
+  .game-foot small {
+    font-size: 13.5px;
+  }
+  .game-tags i {
+    font-size: 12.5px;
+  }
+}
+@media (max-height: 800px) {
+  .library {
+    gap: 11px;
+  }
 }

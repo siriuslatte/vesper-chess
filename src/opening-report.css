@@ -1,0 +1,449 @@
+/* The Openings page of the Progress room. The two moves on the board have the
+   colors of their arrows in every list. */
+.repertoire {
+  --mine: #e59a78;
+  --other: #7cc0e4;
+  --board: clamp(270px, min(47vh, 31vw), 480px);
+  display: grid;
+  grid-template-columns: minmax(360px, 0.76fr) minmax(0, 1.24fr);
+  gap: 14px;
+}
+.repertoire .played {
+  color: var(--mine);
+}
+.repertoire .other {
+  color: var(--other);
+}
+.repertoire .badge {
+  width: 18px;
+  height: 18px;
+}
+.repertoire .sides[hidden],
+.repertoire-side .repertoire-depth[hidden] {
+  display: none;
+}
+.repertoire .sides button,
+.repertoire-none .sides button {
+  gap: 7px;
+}
+.repertoire .sides small,
+.repertoire-none .sides small {
+  padding: 1px 7px;
+  border-radius: 20px;
+  background: var(--surface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* The list is as tall as the board beside it and scrolls inside. */
+.repertoire-list {
+  display: flex;
+  flex-direction: column;
+  height: 0;
+  min-height: 100%;
+  padding: 14px 8px 8px 14px;
+}
+.repertoire-list > .sides {
+  flex: none;
+}
+.repertoire-columns,
+.repertoire-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px 48px 52px;
+  align-items: center;
+  gap: 6px;
+}
+.repertoire-columns {
+  flex: none;
+  padding: 10px 20px 5px 10px;
+  text-align: right;
+}
+.repertoire-columns small:first-child {
+  grid-column: 2;
+}
+.repertoire-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  /* The numbers stay under their titles when the list gets a scroll bar. */
+  scrollbar-gutter: stable;
+  padding: 2px 3px 4px 2px;
+}
+.repertoire-line {
+  grid-template-columns: 16px minmax(0, 1fr) 28px 48px 52px;
+  justify-content: stretch;
+  width: 100%;
+  padding: 7px 10px 8px 6px;
+  border-radius: 10px;
+  text-align: right;
+}
+.repertoire-line:focus-visible {
+  outline-offset: -2px;
+}
+.repertoire-line[aria-current] {
+  background: #2e3829;
+}
+.repertoire-line > svg {
+  color: var(--muted);
+  transition: transform 0.18s;
+}
+.repertoire-line[aria-expanded="false"] > svg {
+  transform: rotate(-90deg);
+}
+.repertoire-line > span:first-of-type {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+/* Names are never cut: the Queen's Gambit Accepted and the Queen's Gambit
+   Declined differ only at the end. */
+.repertoire-line b {
+  white-space: normal;
+  line-height: 1.25;
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+.repertoire-line.part {
+  padding-block: 5px 7px;
+}
+.repertoire-line.part > span:first-of-type {
+  grid-column: 2;
+}
+.repertoire-line.part b {
+  font-weight: 500;
+  font-size: 13.5px;
+}
+.repertoire-line em {
+  font-variant-numeric: tabular-nums;
+}
+.repertoire-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  transition: width 0.25s;
+}
+.repertoire-bar i {
+  flex: 1 1 0;
+  border-radius: 3px;
+}
+.repertoire-bar .won {
+  background: #9bc375;
+}
+.repertoire-bar .drawn {
+  background: #8d9a94;
+}
+.repertoire-bar .lost {
+  background: #d97f70;
+}
+.repertoire-line.part .repertoire-bar {
+  height: 4px;
+  opacity: 0.8;
+}
+/* Where the known moves end. */
+.repertoire-leaving {
+  display: grid;
+  grid-template-columns: var(--board) minmax(0, 1fr);
+  gap: 20px;
+  padding: 18px 18px 18px 20px;
+}
+.repertoire-board {
+  width: var(--board);
+}
+.repertoire-board .square {
+  cursor: default;
+}
+.repertoire-side {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  height: var(--board);
+  min-width: 0;
+}
+.repertoire-side > * {
+  flex: none;
+}
+.repertoire-side h3 {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repertoire-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin-top: -5px;
+  max-height: 38px;
+  overflow: hidden;
+  color: var(--muted);
+  line-height: 18px;
+}
+.repertoire-moves .left {
+  color: #edf1ea;
+  font-weight: 700;
+}
+.repertoire .repertoire-who {
+  gap: 6px;
+  container-type: inline-size;
+}
+@container (width < 312px) {
+  .repertoire-who span span {
+    display: none;
+  }
+}
+.repertoire .repertoire-who button {
+  flex: 1;
+  padding: 8px 10px;
+}
+.repertoire-who b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.repertoire-who i,
+.repertoire-depth i {
+  background: #a9cc82;
+}
+.repertoire-who i.foe,
+.repertoire-depth i.foe {
+  background: #6b8797;
+}
+.repertoire-who i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+}
+.repertoire-exits {
+  display: grid;
+  gap: 3px;
+}
+.repertoire-exits button {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(18px, auto);
+  justify-content: stretch;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  text-align: left;
+  font-size: 14.5px;
+}
+.repertoire-exits button[aria-pressed="true"] {
+  background: var(--deep);
+  border-color: var(--line-bright);
+}
+.repertoire-exits span,
+.repertoire-look .played,
+.repertoire-look .other {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.repertoire-exits b {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.repertoire-side .repertoire-depth {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 130px;
+  margin-top: auto;
+}
+.repertoire-depth > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.repertoire-depth span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+}
+.repertoire-depth i {
+  flex: none;
+  border-bottom: 1px solid var(--panel);
+  border-radius: 3px;
+  transition: height 0.25s;
+}
+.repertoire-depth small {
+  flex: none;
+  padding-top: 3px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.repertoire-actions {
+  display: flex;
+  gap: 8px;
+}
+.repertoire-depth[hidden] + .repertoire-actions {
+  margin-top: auto;
+}
+.repertoire-actions button {
+  flex: 1;
+  padding-block: 11px;
+}
+/* Positions that cost points. */
+.repertoire-weak {
+  grid-column: 1 / -1;
+}
+.repertoire-weak-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  margin: 4px 2px 10px;
+}
+.train .repertoire-weak-head h2 {
+  margin: 0;
+}
+.repertoire-weak-head .sides {
+  min-width: 0;
+}
+.repertoire .repertoire-weak-head .sides button {
+  padding: 7px 13px;
+}
+.repertoire-spots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.repertoire-spot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.repertoire-spot:hover {
+  transform: translateY(-2px);
+  border-color: var(--green);
+}
+.repertoire-look {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  justify-content: stretch;
+  align-items: stretch;
+  gap: 14px;
+  padding: 11px 11px 0;
+  border-radius: 13px;
+  text-align: left;
+}
+.repertoire-look:hover {
+  background: none;
+}
+.repertoire-look .diagram {
+  border-radius: 6px;
+  overflow: hidden;
+}
+.repertoire-mini {
+  position: relative;
+  align-self: start;
+}
+.repertoire-mini svg {
+  position: absolute;
+  inset: 0;
+  opacity: 0.9;
+}
+.repertoire-facts {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  padding: 3px 0;
+  min-width: 0;
+  font-size: 16px;
+}
+.repertoire-look small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.repertoire-look .often {
+  margin-top: auto;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.repertoire-do {
+  display: flex;
+  gap: 7px;
+  padding: 10px 11px 11px;
+}
+.repertoire-do button {
+  flex: 1;
+  padding: 7px 10px;
+  font-size: 13.5px;
+}
+.repertoire-more {
+  display: flex;
+  margin: 14px auto 0;
+}
+/* A page with no games yet. */
+.repertoire-none {
+  display: grid;
+  gap: 14px;
+}
+.repertoire-none .courses {
+  overflow: visible;
+}
+.repertoire-hello {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.repertoire-hello .guide {
+  width: 74px;
+  flex: none;
+}
+.repertoire-hello b {
+  flex: 1;
+  font-size: 17px;
+}
+/* The bars of the last known moves need the height of a large window. */
+@media (max-height: 859px) {
+  .repertoire-side .repertoire-depth {
+    display: none;
+  }
+  .repertoire-actions {
+    margin-top: auto;
+  }
+  .repertoire-exits button {
+    padding-block: 5px;
+  }
+}
+@media (max-width: 1240px) {
+  .repertoire-leaving {
+    gap: 18px;
+  }
+  .repertoire-side {
+    gap: 9px;
+  }
+  .repertoire-side h3 {
+    font-size: 17px;
+  }
+  .repertoire-line:not(.part) b {
+    font-size: 13.5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .repertoire-line > svg,
+  .repertoire-bar,
+  .repertoire-depth i,
+  .repertoire-spot {
+    transition: none;
+  }
+  .repertoire-spot:hover {
+    transform: none;
+  }
+}

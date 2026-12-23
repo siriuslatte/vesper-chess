@@ -1,7 +1,6 @@
 // Tests the current code and publishes it to every installed copy on this PC.
 // npm run ship -- "What changed, in a few words" [--minor]
 import { execSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -13,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { filesOf, manifestOf, parts } from "./bundle.mjs";
 import { shell } from "./shell.mjs";
 const notes = process.argv
   .slice(2)
@@ -57,6 +57,7 @@ try {
     run("node scripts/trainer-smoke.mjs");
     run("node scripts/train-smoke.mjs");
     run("node scripts/account-smoke.mjs");
+    run("node scripts/feature-smoke.mjs");
   }
 } catch (e) {
   writeFileSync("package.json", before);
@@ -65,22 +66,11 @@ try {
 const to = join(channel, version);
 rmSync(to, { recursive: true, force: true });
 mkdirSync(to, { recursive: true });
-for (const d of ["dist", "assets", "package.json"])
-  cpSync(d, join(to, d), { recursive: true });
-const files = {};
-for (const e of readdirSync(to, { recursive: true, withFileTypes: true }))
-  if (e.isFile()) {
-    const full = join(e.parentPath, e.name);
-    files[full.slice(join(to).length + 1).replaceAll("\\", "/")] = createHash(
-      "sha256",
-    )
-      .update(readFileSync(full))
-      .digest("hex");
-  }
+for (const d of parts) cpSync(d, join(to, d), { recursive: true });
 // Installed copies act on this file, so it appears last and all at once.
 writeFileSync(
   latest + ".tmp",
-  JSON.stringify({ version, notes, shell: id, files }, null, 2),
+  manifestOf(filesOf(to), { version, notes, shell: id }),
 );
 renameSync(latest + ".tmp", latest);
 const keep = readdirSync(channel)

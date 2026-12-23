@@ -1,0 +1,32 @@
+/* The version on the General page of Settings. */
+.updates {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 67px;
+  padding: 12px 16px;
+  background: var(--deep);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.updates b {
+  margin-right: auto;
+  font-size: 15px;
+}
+.updates-latest {
+  font-size: 13px;
+  color: var(--green);
+}
+.updates button:disabled svg {
+  animation: updates-look 0.9s linear infinite;
+}
+@keyframes updates-look {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .updates button:disabled svg {
+    animation: none;
+  }
+}

@@ -21,6 +21,7 @@ import type { Chess } from "chessops/chess";
 import { makeFen } from "chessops/fen";
 import { attacks, between } from "chessops/attacks";
 import { CURVE } from "./accuracy";
+import { odds } from "./odds";
 import { parseSquare, makeSquare } from "chessops/util";
 export const labels = [
   "Brilliant",
@@ -45,7 +46,7 @@ export const notable = [
   "Miss",
   "Blunder",
 ];
-export const model = "vesper-6";
+export const model = "vesper-7";
 export const colors = [
   "#26b2a4",
   "#5a8fcf",
@@ -81,7 +82,7 @@ export function quality(x: number, cuts: number[]) {
             ? "Mistake"
             : "Blunder";
 }
-export { accuracy, average, rated } from "./accuracy";
+export { accuracy, average, rated, sideAccuracy } from "./accuracy";
 export type Row = {
   i: number;
   white: boolean;
@@ -98,6 +99,8 @@ export type Row = {
   forced: boolean;
   uncertain: boolean;
   refined: boolean;
+  /** What the best answer wins on the spot, less what the move itself took. */
+  cost?: number;
   /** A plain recapture. Necessary, but not a find. */
   routine?: boolean;
   /** A move anyone finds, see obvious(). */
@@ -113,7 +116,7 @@ export type Row = {
    * The scores of the quick first look, kept when a deeper look replaces them.
    * Two looks at a position steady the accuracy and the game rating.
    */
-  first?: { best: Score; actual: Score };
+  first?: { best: Score; actual: Score; found?: boolean };
   info: Info;
 };
 type Score = { cp?: number; mate?: number };
@@ -125,37 +128,34 @@ export type Report = {
   model: string;
   config: Config;
 };
-/** Moves that follow well-known paths, named or simply popular. */
-export function theory(
-  g: RecordGame,
-  book: string,
-  replies: Record<string, [string, number, number][]>,
-) {
-  const { history, nodes, root } = mainTrace(g);
-  let n = opening(g, book).count;
-  if (root.fen === INITIAL_FEN)
-    for (; n < nodes.length && n < 14; n++) {
-      const known = replies[makeFen(history[n].toSetup(), { epd: true })];
-      if (!known) break;
-      const total = known.reduce((s, r) => s + r[1], 0),
-        san = nodes[n].data.san.replace(/[+#]/g, ""),
-        played = known.find((r) => r[0] === san)?.[1] || 0;
-      if (played < 100 || played / total < 0.1) break;
-    }
-  return n;
+type Entry = { eco: string; title: string; arr: string[] };
+let entries: { book: string; list: Entry[] } | undefined;
+/** The lines of the book, read once. A library asks for thousands of games. */
+function entriesOf(book: string) {
+  if (entries?.book === book) return entries.list;
+  const list = book
+    .trim()
+    .split("\n")
+    .slice(1)
+    .map((row) => row.split("\t"))
+    .filter(([, , line]) => line)
+    .map(([eco, title, line]) => ({
+      eco,
+      title,
+      arr: line
+        .replace(/\d+\. /g, "")
+        .trim()
+        .split(" "),
+    }));
+  entries = { book, list };
+  return list;
 }
 export function opening(g: RecordGame, book: string) {
   let name = "",
     count = 0;
   if ((g.headers.get("FEN") || INITIAL_FEN) === INITIAL_FEN) {
     const moves = [...g.moves.mainline()].map((x) => x.san);
-    for (const row of book.trim().split("\n").slice(1)) {
-      const [eco, title, line] = row.split("\t");
-      if (!line) continue;
-      const arr = line
-        .replace(/\d+\. /g, "")
-        .trim()
-        .split(" ");
+    for (const { eco, title, arr } of entriesOf(book)) {
       let i = 0;
       while (i < arr.length && arr[i] === moves[i]) i++;
       count = Math.max(count, i);
@@ -203,22 +203,81 @@ function trade(p: Chess, s: number): number {
   play(next, taker);
   return victim - Math.max(0, trade(next, s));
 }
-// Candidate captures must be legal even for a pinned or checked defender.
-// First look at the least expensive attacker, including king captures.
-function acceptance(before: Chess, m: string) {
+/** The dearest loss a move allows, beyond what the move itself wins. */
+function exposed(before: Chess, m: string, limit: number) {
+  const p = before.clone(),
+    white = p.turn === "white";
+  play(p, m);
+  const won = balance(p, white) - balance(before, white);
+  return [...p.board[before.turn]].some((s) => trade(p, s) - won > limit);
+}
+/**
+ * Pieces the other side can win after a move, the most expensive one first:
+ * the piece that moved, or one that was left to be taken elsewhere. These are
+ * the pieces behind the Brilliant moves on Chess.com, measured on 1,253 of them.
+ *
+ * The piece that moved has to be worth two points more than what it took, and
+ * taking it has to pay. Winning a pawn back on that square does not undo the
+ * offer. A piece elsewhere counts once, when it is first left there, costs two
+ * points beyond what the move wins, and could have been kept. It is a trade,
+ * not an offer, when the player threatens to win as much in return. A way out
+ * of check offers nothing. Neither does a check: it has to be answered before
+ * anything else can be taken, and what it leaves is on offer a move later.
+ */
+function offers(before: Chess, m: string, earlier?: Chess) {
+  if (before.isCheck()) return [];
+  const p = before.clone(),
+    white = p.turn === "white",
+    moved = dest(m),
+    san = play(p, m),
+    won = balance(p, white) - balance(before, white),
+    own = value(p, moved),
+    price = trade(p, moved);
+  const list: { on: number; cost: number }[] = [];
+  if (!san.startsWith("O") && m.length === 4 && own >= 3 && own < 100)
+    if (own - won >= 2 && price >= 2 && price - won >= 1)
+      list.push({ on: moved, cost: price - won });
+  if (p.isCheck()) return list;
+  const next = p.clone();
+  next.turn = before.turn;
+  const threat = Math.max(
+    0,
+    ...[...p.board[p.turn]].map((s) => trade(next, s)),
+  );
+  const left = [...p.board[before.turn]]
+    .filter((s) => s !== moved && value(p, s) >= 3 && value(p, s) < 100)
+    .map((on) => ({ on, cost: trade(p, on) - won }))
+    .filter(
+      ({ on, cost }) =>
+        cost >= 2 &&
+        cost > threat &&
+        !(
+          earlier &&
+          !earlier.isCheck() &&
+          earlier.board.getColor(on) === before.turn &&
+          trade(earlier, on) >= 2
+        ) &&
+        legal(before).some((x) => !exposed(before, x, cost / 2)),
+    );
+  return [...list, ...left].sort((a, b) => b.cost - a.cost);
+}
+/**
+ * The capture to look at when the engine's reply leaves the offer alone. It has
+ * to be legal even for a pinned or checked defender, and comes from the least
+ * expensive attacker, including the king.
+ */
+export function acceptance(
+  before: Chess,
+  m: string,
+  reply?: string,
+  earlier?: Chess,
+) {
+  const list = offers(before, m, earlier);
+  if (!list.length || (reply && list[0].on === dest(reply))) return;
   const p = before.clone();
-  const s = dest(m);
-  const san = play(p, m);
-  if (
-    san.startsWith("O") ||
-    m.length !== 4 ||
-    value(p, s) < 3 ||
-    value(p, s) === 100 ||
-    trade(p, s) - value(before, s) < 2
-  )
-    return;
+  play(p, m);
   return legal(p)
-    .filter((reply) => dest(reply) === s)
+    .filter((r) => dest(r) === list[0].on)
     .sort(
       (a, b) =>
         value(p, parseSquare(a.slice(0, 2))!) -
@@ -226,14 +285,33 @@ function acceptance(before: Chess, m: string) {
     )[0];
 }
 /**
+ * What happens when the other side takes a sacrifice that its best defense
+ * declines. The coach shows it. This separate line never supplies the move's
+ * score. `root` is the position after the move, `before` the one it was
+ * played in.
+ */
+export async function taking(
+  root: Root,
+  before: Chess,
+  r: Row,
+  ask: Ask,
+  earlier?: Chess,
+) {
+  const [m, reply] = r.actual.pv;
+  if (r.a < 0.475 || r.uncertain || m !== r.best.pv[0]) return;
+  const only = acceptance(before, m, reply, earlier);
+  if (!only) return;
+  const { engine, budget } = r,
+    [line] = (await ask({ root, engine, budget, pv: 1, only })).lines;
+  if (line?.pv[0] === only) return [m, ...line.pv];
+}
+/**
  * A move anyone finds: it takes a piece that is worth more than the taker or
- * that nobody can take back, it promotes to a queen, or it is one of very few
- * ways out of a check. Being the only good move does not make such a move a
- * find.
+ * that nobody can take back, or it promotes to a queen. Being the only good
+ * move does not make such a move a find.
  */
 export function obvious(before: Chess, m: string) {
   if (m[4] === "q") return true;
-  if (before.isCheck() && legal(before).length <= 3) return true;
   const to = dest(m),
     taken = value(before, to);
   if (!taken) return false;
@@ -242,7 +320,7 @@ export function obvious(before: Chess, m: string) {
   play(after, m);
   return !legal(after).some((reply) => dest(reply) === to);
 }
-export function facts(before: Chess, pv: string[]) {
+export function facts(before: Chess, pv: string[], earlier?: Chess) {
   const p = before.clone(),
     white = p.turn === "white",
     s = dest(pv[0]),
@@ -281,9 +359,16 @@ export function facts(before: Chess, pv: string[]) {
         }
     }
   }
-  let sac = false;
+  const sac = offers(before, pv[0], earlier).length > 0;
+  let cost = 0;
   if (pv[1]) {
-    const t = dest(pv[1]);
+    const t = dest(pv[1]),
+      hit = value(p, t);
+    if (hit && hit < 100) {
+      const next = p.clone();
+      play(next, pv[1]);
+      cost = hit - Math.max(0, trade(next, t)) - value(before, s);
+    }
     if (
       !san.includes("x") &&
       value(p, t) >= 3 &&
@@ -293,27 +378,8 @@ export function facts(before: Chess, pv: string[]) {
       tags.push(
         "Undefended " + p.board.getRole(t) + " falls on " + makeSquare(t),
       );
-    // A sacrifice is a piece that can be taken for a gain of two points or
-    // more, however the taking back on that square goes.
-    const offer =
-      t === s &&
-      value(p, t) >= 3 &&
-      piece.role !== "king" &&
-      !san.startsWith("O") &&
-      trade(p, s) - value(before, s) >= 2;
-    play(p, pv[1]);
-    const deficit = () => initial - balance(p, white) >= 2;
-    if (offer && deficit() && pv[2]) {
-      // It is one for as long as the player does not take the material
-      // straight back. Winning it back later is what a sacrifice is for.
-      play(p, pv[2]);
-      sac = deficit();
-      for (const m of pv.slice(3, 5)) play(p, m);
-      // The line has to be known for five plies, or to end in mate.
-      if (pv.length < 5 && !p.isCheckmate()) sac = false;
-    }
   }
-  return { tags, marks, sac, san };
+  return { tags, marks, sac, san, cost };
 }
 function exact(p: Chess, history: Chess[], l: Line): Line {
   const after = p.clone();
@@ -388,87 +454,121 @@ export function classify(
   c: Config,
   sac: boolean,
 ) {
-  const scale =
-    1 + Math.max(-0.25, Math.min(0.25, (rating - 1500) / 4000)) * c.sensitivity;
-  if (book && r.loss <= 0.1 && !r.best.mate) return "Book";
+  // What a score is worth depends on the player, and with it what the move
+  // gave away.
+  const level = 1500 + (rating - 1500) * c.sensitivity,
+    worth = (l: Line) => odds(l, level),
+    lost = (x: Row) => Math.max(0, worth(x.best) - worth(x.actual)),
+    loss = lost(r),
+    gap = r.second ? worth(r.best) - worth(r.second) : 0;
+  if (book && loss <= 0.15 && !r.best.mate) return "Book";
   if (r.forced) return "Best";
   if (!r.uncertain && r.refined) {
-    const top = r.actual.pv[0] === r.best.pv[0],
-      // What the player had without this move: the best of the other moves.
-      other = top ? r.b - r.gap : r.b;
-    // Brilliant is a sound sacrifice that is the best move or nearly so, from
-    // a position that was not won anyway, into one that is not bad. In the
-    // opening and middlegame it may be one of several good moves. In the
-    // endgame it has to be the only one.
+    const top = r.actual.pv[0] === r.best.pv[0];
+    // Brilliant is a sound sacrifice that is the best move and does not end in
+    // a bad position. Whether the game was won without it plays no part, on
+    // Chess.com neither. In the endgame it has to be the only good move.
     if (
       sac &&
+      top &&
       r.second &&
-      r.loss <= 0.02 &&
       r.a >= 0.475 &&
-      other < 0.88 &&
-      (r.phase !== "Endgame" || (top && r.gap >= 0.11 * scale))
+      (r.phase !== "Endgame" || gap >= 0.12)
     )
       return "Brilliant";
-    // Great means finding the one move that changes the outcome: the only
-    // good move, or the move that makes the opponent pay for a mistake and
-    // turns a game that was not won into a won one. A move anyone finds is
-    // simply Best.
+    // Great means finding the only good move: every other one gives away a
+    // tenth of a point, and with that a game that is not clearly won any more.
+    // A move anyone finds is simply Best, except for a beginner.
     if (
       top &&
       r.second &&
       !r.routine &&
-      !r.easy &&
+      (!r.easy || level < 1000) &&
       r.actual.mate !== 1 &&
-      r.gap >= 0.11 * scale &&
-      ((r.a >= 0.45 && other < 0.625) ||
-        (prev &&
-          !prev.uncertain &&
-          prev.loss >= 0.1 &&
-          1 - prev.b < 0.625 &&
-          r.a >= 0.625))
+      gap >= 0.1 &&
+      worth(r.actual) >= 0.35 &&
+      worth(r.second) < 0.75
     )
       return "Great";
-    if (
-      prev &&
-      !prev.uncertain &&
-      prev.loss >= 0.1 &&
-      r.b >= 0.625 &&
-      r.loss >= 0.1 &&
-      r.a < 0.59 &&
-      1 - prev.b < 0.59
-    )
-      return "Miss";
-    // Letting a forced mate go, or walking into one, weighs more than the score
-    // alone shows when the game already leaned that way.
-    const mating = (l: Line) => (l.mate && l.mate > 0 ? l.mate : 99);
-    if (mating(r.best) <= 6 && !r.actual.mate && r.loss > 0.02 && r.loss <= 0.2)
-      return "Miss";
-    if (
-      r.actual.mate &&
-      r.actual.mate < 0 &&
-      r.actual.mate >= -6 &&
-      !(r.best.mate && r.best.mate < 0) &&
-      r.loss > 0.02 &&
-      r.loss <= 0.1
-    )
-      return "Mistake";
+    const decided = mating(r);
+    if (decided) return decided;
     if (r.threat && r.loss > 0.02 && r.loss <= 0.1) return "Tricky";
   }
-  return r.loss === 0 && r.best.pv[0] !== r.actual.pv[0]
-    ? "Excellent"
-    : quality(r.loss, c.cuts);
+  if (loss === 0 && r.best.pv[0] !== r.actual.pv[0]) return "Excellent";
+  const label = quality(loss, c.cuts);
+  if (label !== "Mistake" && label !== "Blunder") return label;
+  // A Blunder loses material on the spot or runs into mate. Any other large
+  // loss is a Mistake.
+  const costly = (r.cost || 0) >= 1 || (!!r.actual.mate && r.actual.mate < 0),
+    blunder = label === "Blunder" && (costly || loss > 0.7);
+  // A Miss lets the opponent's error go unpunished.
+  if (
+    !blunder &&
+    r.refined &&
+    !r.uncertain &&
+    prev &&
+    !prev.uncertain &&
+    lost(prev) >= 0.1 &&
+    worth(r.best) >= 0.35
+  )
+    return "Miss";
+  return blunder ? "Blunder" : "Mistake";
 }
+/**
+ * Mates have rules of their own, because a score says little next to one. They
+ * are the ones Chess.com's labels follow without an exception in a thousand
+ * public games. How long the mate is counts, and whether the game was decided
+ * without it.
+ */
+function mating(r: Row) {
+  const had = r.best.mate && r.best.mate > 0 ? r.best.mate : 0,
+    gets = r.actual.mate && r.actual.mate < 0 ? -r.actual.mate : 0;
+  if (had && !(r.actual.mate && r.actual.mate > 0))
+    return had > 2 && (r.actual.cp || 0) > 180 && !gets ? "Good" : "Miss";
+  if (gets && !r.best.mate && (r.best.cp || 0) < -180)
+    return gets <= 3
+      ? "Mistake"
+      : (r.best.cp || 0) <= -650
+        ? "Good"
+        : "Inaccuracy";
+}
+/** Moves that follow each other, in parts of no more than SPAN. */
+export function spans(moves: number[]) {
+  const out: number[][] = [];
+  for (const i of moves) {
+    const part = out.at(-1);
+    if (part && part.at(-1) === i - 1 && part.length < SPAN) part.push(i);
+    else out.push([i]);
+  }
+  return out;
+}
+/** Where the piece stands that a Brilliant move offers, as its line shows. */
+export const given = (r: Row) =>
+  r.label === "Brilliant"
+    ? (r.acceptance || r.actual.pv)[1]?.slice(2, 4)
+    : undefined;
 export const isKey = (x: Row) =>
   x.loss > 0.05 ||
   ["Brilliant", "Great", "Tricky"].includes(x.label) ||
   x.tags.some((t) => t.includes("mate"));
+/**
+ * Runs searches one after the other on one engine that remembers the ones
+ * before, see Pool.chain(). Without it every search stands alone.
+ */
+export type Chain = <T>(
+  engine: Engine,
+  id: unknown,
+  work: (ask: Ask) => Promise<T>,
+) => Promise<T>;
+/** Moves in a row that share one engine memory in the deeper look. */
+const SPAN = 8;
 export async function review(
   game: RecordGame,
-  book: number,
+  book: ReadonlySet<number>,
   c: Config,
   ask: Ask,
   emit: (row: Row, stage: string, done: number) => void,
-  first = () => {},
+  chain: Chain = (_engine, _id, work) => work(ask),
 ) {
   const { root, history } = mainTrace(game),
     rows: Row[] = [],
@@ -478,20 +578,21 @@ export async function review(
     Number(game.headers.get(p.turn === "white" ? "WhiteElo" : "BlackElo")) ||
     1500;
   const pre = (i: number) => ({ fen: root.fen, moves: root.moves.slice(0, i) });
-  // Every engine request for a move is independent of the other moves, so
-  // gathering can overlap. Labels need the previous move and come later.
-  async function gather(i: number, engine: Engine, deep: boolean) {
+  // What the engine says about a move does not depend on the labels of other
+  // moves, so gathering can overlap. Labels need the previous move and come
+  // later.
+  async function gather(i: number, engine: Engine, deep: boolean, by = ask) {
     const budget = presets[c.preset][engine][+deep],
       m = root.moves[i];
-    const { p, ...v } = await compare(pre(i), m, engine, budget, ask, {
+    const { p, ...v } = await compare(pre(i), m, engine, budget, by, {
       p: history[i],
       history: history.slice(0, i + 1),
     });
-    const f = facts(p, v.actual.pv);
-    const offer =
-      !v.forced && v.loss <= 0.02 && v.a >= 0.475 && !f.sac
-        ? acceptance(p, m)
-        : undefined;
+    const earlier = history[i - 1],
+      f = facts(p, v.actual.pv, earlier),
+      over = terminal(history[i + 1], history.slice(0, i + 2));
+    // Nobody takes a piece any more once the game is over.
+    if (over) f.sac = false;
     const white = p.turn === "white";
     const phase =
       p.board.occupied.size() <= 12
@@ -510,6 +611,7 @@ export async function review(
       phase,
       tags: f.tags,
       marks: f.marks,
+      cost: f.cost,
       routine:
         i > 0 &&
         f.san.includes("x") &&
@@ -520,14 +622,9 @@ export async function review(
     if (v.best.mate && v.best.mate > 0 && !(v.actual.mate && v.actual.mate > 0))
       row.tags.push("Missed mate in " + v.best.mate);
     if (v.forced) row.tags.push("Only legal move");
-    if (
-      deep &&
-      v.loss > 0.02 &&
-      v.loss <= 0.1 &&
-      !terminal(history[i + 1], history.slice(0, i + 2))
-    ) {
+    if (deep && v.loss > 0.02 && v.loss <= 0.1 && !over) {
       const [reply, alt] = (
-        await ask({ root: pre(i + 1), engine, budget, pv: 2 })
+        await by({ root: pre(i + 1), engine, budget, pv: 2 })
       ).lines;
       const after = history[i + 1];
       // A quiet trap: one good answer, and a natural looking one that fails.
@@ -551,49 +648,21 @@ export async function review(
         row.tags.push("Only one defense avoids a sharp drop");
       }
     }
-    // If the best defense declines an offer, verify what happens on taking.
-    // This separate opponent-root line never supplies the move's score.
-    if (
-      deep &&
-      offer &&
-      v.actual.pv[1] &&
-      dest(offer) !== dest(v.actual.pv[1]) &&
-      !v.uncertain &&
-      (v.actual.pv[0] === v.best.pv[0] ? v.b - v.gap : v.b) < 0.88 &&
-      !terminal(history[i + 1], history.slice(0, i + 2))
-    ) {
-      const [taken] = (
-        await ask({ root: pre(i + 1), engine, budget, pv: 1, only: offer })
-      ).lines;
-      const line = [m, ...taken.pv];
-      if (
-        taken.pv[0] === offer &&
-        ep(taken, engine) <= 0.525 &&
-        (taken.depth >= (engine === "sf" ? 5 : 3) || !!taken.mate) &&
-        facts(p, line).sac
-      ) {
-        row.acceptance = line;
-      }
-    }
-    return { row, p, m, f, offer };
+    const taken =
+      deep && f.sac && (await taking(pre(i + 1), p, row, by, earlier));
+    if (taken) row.acceptance = taken;
+    return { row, p, m, f };
   }
   function finish(
-    { row, p, m, f, offer }: Awaited<ReturnType<typeof gather>>,
+    { row, p, m, f }: Awaited<ReturnType<typeof gather>>,
     prev: Row | undefined,
   ) {
     const { i, white, refined: deep } = row,
       v = row;
-    row.label = classify(
-      row,
-      prev,
-      i < book,
-      rate(p),
-      c,
-      f.sac || !!row.acceptance,
-    );
+    row.label = classify(row, prev, book.has(i), rate(p), c, f.sac);
     if (row.label === "Brilliant") {
       row.tags = row.tags.filter((t) => !t.startsWith("Undefended "));
-      row.tags.push("Sound sacrifice on " + m.slice(2, 4));
+      row.tags.push("Sound sacrifice on " + given(row));
     } else delete row.acceptance;
     if (!row.uncertain && v.loss <= 0.02) {
       if (f.san.startsWith("O-")) row.skill = "Castling";
@@ -612,7 +681,6 @@ export async function review(
         v.loss > 0.01 ||
         v.gap > 0.04 ||
         f.sac ||
-        offer ||
         v.actual.mate ||
         v.best.mate ||
         f.tags.length ||
@@ -623,11 +691,44 @@ export async function review(
     }
     return row;
   }
+  type Gathered = Awaited<ReturnType<typeof gather>>;
   // Stockfish has several workers, so queue all of its moves at once. Lc0 has
   // one, and its network cache makes the request order part of the result.
-  function schedule(moves: number[], engine: Engine, deep: boolean) {
+  function schedule(
+    moves: number[],
+    engine: Engine,
+    deep: boolean,
+    tick = (_: number) => {},
+  ) {
     if (engine === "lc") return (i: number) => gather(i, engine, deep);
-    const jobs = new Map(moves.map((i) => [i, gather(i, engine, deep)]));
+    const jobs = new Map<number, Promise<Gathered>>();
+    if (!deep) for (const i of moves) jobs.set(i, gather(i, engine, deep));
+    else
+      for (const part of spans(moves)) {
+        // From the last move to the first: by the time a move is judged, the
+        // engine has already seen where it leads. The position after the last
+        // one starts the chain, so that move is no exception.
+        const budget = presets[c.preset][engine][1],
+          end = part.at(-1)! + 1,
+          found = new Map<number, Gathered>(),
+          whole = chain(
+            engine,
+            ["review-1", pre(end), part, budget],
+            async (by) => {
+              if (!terminal(history[end], history.slice(0, end + 1)))
+                await by({ root: pre(end), engine, budget, pv: 2 });
+              for (const i of [...part].reverse()) {
+                found.set(i, await gather(i, engine, deep, by));
+                tick(i);
+              }
+            },
+          );
+        for (const i of part)
+          jobs.set(
+            i,
+            whole.then(() => found.get(i)!),
+          );
+      }
     // A canceled review stops at the first failure. Ignore the others.
     for (const job of jobs.values()) job.catch(() => {});
     return (i: number) => jobs.get(i)!;
@@ -639,23 +740,35 @@ export async function review(
     // The first pass is quick next to the second, so it moves the bar less.
     emit(rows[i], "First look", (0.15 * (i + 1)) / all.length);
   }
-  first();
   const revisit = all.filter(
       (i) =>
-        critical.has(i) || (c.preset === "Max" && i >= book && !rows[i].forced),
+        critical.has(i) ||
+        (c.preset === "Max" && rows[i].label !== "Book" && !rows[i].forced),
     ),
-    deep = schedule(revisit, primary, true),
+    settled = new Set<number>(),
+    share = () => 0.15 + (0.85 * settled.size) / revisit.length,
+    // The moves of a chain are done long before the last one is in.
+    tick = (i: number) => {
+      settled.add(i);
+      emit(rows[i], "Looking deeper", share());
+    },
+    deep = schedule(revisit, primary, true, tick),
     verify =
       c.mode === "hybrid" ? schedule(revisit, "sf", true) : () => undefined;
-  for (const [n, i] of revisit.entries()) {
+  for (const i of revisit) {
     // Independent CPU and GPU searches can overlap. Join before proceeding
     // to preserve previous-move context separately for each engine.
     const [main, check] = await Promise.all([deep(i), verify(i)]);
     const row = finish(main, rows[i - 1]);
     if (check) row.verification = finish(check, rows[i - 1]?.verification);
-    row.first = { best: score(rows[i].best), actual: score(rows[i].actual) };
+    row.first = {
+      best: score(rows[i].best),
+      actual: score(rows[i].actual),
+      found: rows[i].best.pv[0] === rows[i].actual.pv[0],
+    };
     rows[i] = row;
-    emit(row, "Looking deeper", 0.15 + (0.85 * (n + 1)) / revisit.length);
+    settled.add(i);
+    emit(row, "Looking deeper", share());
   }
   return rows;
 }

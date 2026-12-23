@@ -7,26 +7,36 @@ import {
   useState,
   type Ref,
 } from "react";
-import { makeOutcome } from "chessops/pgn";
 import { Board } from "./board";
 import { makePiece } from "chessops/fen";
 import { Badge, colorOf } from "./badge";
 import { RoomIcon } from "./rooms";
 import { Library } from "./library";
 import { Today } from "./today";
+import { Insights } from "./insights";
 import { Accounts, useAccounts } from "./accounts";
 import { Puzzles } from "./puzzles";
 import { Endgames } from "./endgames";
-import { owner, usualRating } from "./mistakes";
+import { owner, ownRows } from "./mistakes";
 import type { Target } from "./progress";
+import type { Found } from "./releases";
 import { Icon, Logo, Piece, Skin, upgradeTheme, type Theme } from "./art";
 import { create, library, remove, save, type Study, type Env } from "./store";
+import { settle } from "./backup-store";
 import { unseen, useReviews } from "./inbox";
+import {
+  engines,
+  grows,
+  moved,
+  onOpening,
+  reviewed,
+  versionOf,
+  versions,
+} from "./keeping";
 import type { View } from "./shelf";
 import { demo } from "./game";
-import { note } from "./progress";
+import { note, termsFor } from "./progress";
 import {
-  branch,
   makePgn,
   parseGames,
   mainTrace,
@@ -38,10 +48,12 @@ import {
   INITIAL_FEN,
   position,
   play,
+  replay,
   type RecordGame,
+  type Root,
 } from "./game";
 import {
-  average,
+  given,
   isKey,
   labels,
   notable,
@@ -60,20 +72,33 @@ import {
   type Config,
 } from "./shared";
 import {
-  Graph,
   Summary,
   Overview,
   Phases,
   Coach,
   CoachActions,
+  dateOf,
   nameOf,
   num,
   tag,
   type Playback,
 } from "./panels";
+import { Timeline } from "./timeline";
+import { balance, numberAt, signed } from "./moments";
+import { moodOf, verdicts } from "./voice";
+import {
+  Finish,
+  Openers,
+  Stations,
+  Suggestions,
+  Talk,
+  Tries,
+  Ways,
+} from "./ways";
 import "./style.css";
 import "./workspace.css";
-import { BotRoom, BotIcon, sparring } from "./bots";
+import { BotRoom, BotIcon, running, sparring } from "./bots";
+import { HereSheet } from "./here-sheet";
 import { Openings, type Entry } from "./openings";
 import { explain } from "./explain";
 import { bookNote, catalog, named } from "./training";
@@ -97,12 +122,16 @@ function load<T>(k: string, def: T): T {
     return def;
   }
 }
+/** Written notes. Clock times and arrows are commands for a viewer. */
+const notes = (comments: string[] = []) =>
+  comments.map((v) => v.replace(/\[%[^\]]*\]/g, "").trim()).filter(Boolean);
 const err = (e: unknown) =>
   String(e)
     .replace(/^.*?Error: /, "")
     .replace(/^Error: /, "");
 
-function App({ initial, env }: { initial: Study[]; env: Env }) {
+type Start = { initial: Study[]; env: Env; restored: boolean };
+function App({ initial, env, restored }: Start) {
   const [items, setItems] = useState(initial);
   // Every day starts with the plan for it.
   const [room, enter] = useState<Room>("home");
@@ -122,8 +151,12 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
   const showOverview = useRef<() => void>(null);
   const [id, setId] = useState(localStorage.getItem("recent") || initial[0].id),
     [modal, show] = useState(""),
-    [message, tell] = useState("");
+    [message, tell] = useState(() => {
+      const n = initial.filter((x) => !x.example).length;
+      return restored ? "Restored " + n + (n === 1 ? " game" : " games") : "";
+    });
   const [editorFen, setEditorFen] = useState(INITIAL_FEN);
+  const [spot, setSpot] = useState<Root>();
   const [start, setStart] = useState<number>(),
     [raw, paste] = useState(""),
     [picker, pick] = useState<RecordGame[]>([]);
@@ -135,7 +168,7 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
     ),
     [opt, setOpt] = useState<Options>(() => load("options", appearance));
   const [environment, setEnv] = useState(env);
-  const [update, offer] = useState("");
+  const [update, offer] = useState<Found>();
   const [visit, setVisit] = useState(0);
   // Games of a connected account arrive on their own.
   const linked = useAccounts(
@@ -150,7 +183,6 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
     () => owner(items, chosen || linked.accounts[0]?.name),
     [items, chosen, linked.accounts],
   );
-  const usual = useMemo(() => usualRating(items, me), [items, me]);
   /** Opens a room with something to do in it. */
   function go(to: Target) {
     if (to.room === "review") {
@@ -189,7 +221,7 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
     busy: () => front.current,
     open: () => (room === "review" ? s.id : undefined),
     done: (game, report) => {
-      Object.assign(game, { report, fresh: true });
+      Object.assign(game, reviewed(game, report), { fresh: true });
       setItems((a) => a.slice());
       save(game).catch((e) => tell(err(e)));
     },
@@ -410,6 +442,18 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               Endgames
             </button>
             <button
+              className={room === "insights" ? "current" : ""}
+              title="Progress"
+              onClick={() => {
+                setAim(undefined);
+                setVisit(visit + 1);
+                destination("insights");
+              }}
+            >
+              <RoomIcon name="insights" />
+              Progress
+            </button>
+            <button
               className={room === "library" ? "current" : ""}
               title={
                 news.length
@@ -437,11 +481,19 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
           {update && (
             <button
               className="update"
-              title={"Version " + update + " is ready. Your games are saved."}
-              onClick={() => window.desk.restart()}
+              title={
+                "Version " +
+                update.version +
+                (update.page ? " is out." : " is ready. Your games are saved.")
+              }
+              onClick={() =>
+                update.page ? window.desk.openRelease() : window.desk.restart()
+              }
             >
               <Icon name="download" />
-              Restart to update
+              {update.page
+                ? "Get version " + update.version
+                : "Restart to update"}
             </button>
           )}
           <button
@@ -525,6 +577,22 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
             skin={theme}
             start={aim?.room === "endgames" ? aim.lesson : undefined}
           />
+        ) : room === "insights" ? (
+          <Insights
+            key={visit}
+            {...{ items, me, theme, go }}
+            book={environment.book}
+            start={aim?.room === "insights" ? aim.tab : undefined}
+            open={(id, ply) => {
+              const item = items.find((x) => x.id === id);
+              // The review shows the position after the move at this place.
+              if (item) open(item, ply ? ply - 1 : undefined, true);
+            }}
+            train={(line) => {
+              setEntry(line);
+              destination("openings");
+            }}
+          />
         ) : room === "library" ? (
           <Library
             key={visit}
@@ -545,8 +613,12 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               setEditorFen(fen);
               show("Position editor");
             }}
+            playFrom={(root) => {
+              setSpot(root);
+              show("Play from here");
+            }}
             key={s.id + "-" + start}
-            {...{ s, items, patch, c, theme, tell, show, start, modal, usual }}
+            {...{ s, items, patch, c, theme, tell, show, start, modal }}
             watch={watching}
             front={front}
             more={news.filter((x) => x.id !== s.id)}
@@ -573,11 +645,20 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
           >
             <section
               className={
-                "modal " + (modal === "Position editor" ? "large" : "")
+                "modal " +
+                (modal === "Position editor"
+                  ? "large"
+                  : modal === "Play from here"
+                    ? "here-modal"
+                    : "")
               }
             >
               <div className="row">
-                <h2>{modal}</h2>
+                <h2>
+                  {modal === "Play from here" && running()
+                    ? "Finish your game first"
+                    : modal}
+                </h2>
                 <button title="Close" onClick={() => show("")}>
                   <Icon name="close" />
                 </button>
@@ -664,6 +745,15 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               {modal === "Position editor" && (
                 <Editor initial={editorFen} {...{ theme, launch, tell }} />
               )}
+              {modal === "Play from here" && spot && (
+                <HereSheet
+                  root={spot}
+                  bot={s.match?.bot}
+                  theme={theme}
+                  enter={() => destination("bots")}
+                  close={() => show("")}
+                />
+              )}
               {modal === "Game details" && (
                 <>
                   <dl>
@@ -687,7 +777,7 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               )}
               {modal === "Settings" && (
                 <Settings
-                  {...{ c, opt, theme, tell }}
+                  {...{ c, opt, theme, items, tell }}
                   env={environment}
                   refresh={() => window.desk.env().then(setEnv)}
                   apply={(cfg, options, skin) => {
@@ -729,13 +819,22 @@ function looked(id: string) {
   note("reviews");
 }
 type Room =
-  "home" | "review" | "bots" | "puzzles" | "openings" | "endgames" | "library";
+  | "home"
+  | "review"
+  | "bots"
+  | "puzzles"
+  | "openings"
+  | "endgames"
+  | "insights"
+  | "library";
 const numbered = (line: string[]) =>
   line.map((san, i) => (i % 2 ? "" : i / 2 + 1 + ". ") + san).join(" ");
 type Props = {
   train: (entry: Entry) => void;
   library: () => void;
   editor: (fen: string) => void;
+  /** Takes a position to a bot, with the moves that led to it. */
+  playFrom: (root: Root) => void;
   showOverview: Ref<() => void>;
   s: Study;
   items: Study[];
@@ -754,18 +853,14 @@ type Props = {
   /** Other reviews that are ready and have not been looked at. */
   more: Study[];
   next: (s: Study) => void;
-  /** The student's rating where they play, when a game of theirs states it. */
-  usual?: number;
   modal: string;
   change: (o: Options) => void;
 };
-const engines = { sf: "Stockfish", lc: "Leela", hybrid: "Both" } as const;
-const versionOf = (x: Report) =>
-  engines[x.config.mode] + " · " + x.config.preset;
 function StudyView({
   train,
   library,
   editor,
+  playFrom,
   showOverview,
   s,
   items,
@@ -781,7 +876,6 @@ function StudyView({
   front,
   more,
   next,
-  usual,
   modal,
   change,
 }: Props) {
@@ -810,18 +904,27 @@ function StudyView({
     [retry, setRetry] = useState(start !== undefined && !watch),
     [feedback, say] = useState(""),
     [hint, setHint] = useState("");
+  // Tries made before this practice stay out of it, or they give it away.
+  const [tried, setTried] = useState(s.attempts.length);
   const [analysis, result] = useState<Search>(),
     [thinking, think] = useState(false),
     [auto, setAuto] = useState(false);
-  const [undo, setUndo] = useState<
-    { pgn: string; path: number[]; report?: Report }[]
-  >([]);
+  const [undo, setUndo] = useState<{ path: number[]; was: Partial<Study> }[]>(
+    [],
+  );
+  // A review that runs over a finished one is on show here, and takes its
+  // place in the game when it is finished as well.
+  const [draft, setDraft] = useState<Report>();
   const job = useRef(0),
     counter = useRef(0),
     active = useRef<HTMLButtonElement>(null);
   const ply = path.length,
     onMain = path.every((i) => !i),
-    rows = s.report?.rows || [],
+    shown = draft || s.report,
+    kept = versions(s, length),
+    rows = shown?.rows || [],
+    // In a game taken up from a position, what the two players did themselves.
+    own = ownRows(s, rows),
     r = onMain ? rows[ply - 1] : undefined;
   const selected = trace(g, path),
     base = retry ? path.slice(0, -1) : line?.base || path,
@@ -831,12 +934,18 @@ function StudyView({
   if (line) for (const m of line.moves.slice(0, line.step)) play(p, m);
   const last = line?.step ? line.moves[line.step - 1] : view.root.moves.at(-1);
   const end = terminal(p, view.history);
+  const spot = {
+    fen: view.root.fen,
+    moves: [...view.root.moves, ...(line?.moves.slice(0, line.step) || [])],
+  };
   // Name the opening only on the move that reaches it.
   const names = useMemo(() => catalog(env.book), [env.book]);
   // The coach talks to the player whose game this is, when that is known.
   const mine =
       s.match?.side || s.own || (opt.side !== "Both" ? opt.side : undefined),
-    you = mine ? (mine === "White" ? "white" : "black") : undefined;
+    you = mine ? (mine === "White" ? "white" : "black") : undefined,
+    // The move shown is one from before the game was taken up.
+    prior = !!r && !own.includes(r);
   const story = useMemo(() => {
     if (!r) return;
     const line = main.nodes.map((n) => n.data.san);
@@ -848,9 +957,9 @@ function StudyView({
       line[ply - 2],
       title(ply) !== title(ply - 1) ? title(ply) : undefined,
       main.root.fen === INITIAL_FEN ? bookNote(line.slice(0, ply)) : undefined,
-      you,
+      prior ? undefined : you,
     );
-  }, [r, names, you]);
+  }, [r, names, you, prior]);
   const reviewMode = tab !== "Analysis";
   // What the review found for this position, when it is on the main line.
   const stored = r?.actual || (!ply ? rows[0]?.best : undefined),
@@ -861,12 +970,12 @@ function StudyView({
   // show what the review knows of the position, or else stay where they
   // were, so the bar glides to its new place instead of dropping to the
   // middle first. A practice position shows nothing.
-  const hidden = retry || !!line,
-    coming = tab === "Analysis" && !analysis && !hidden && !end,
+  const hidden = retry || (!!line && !line.score),
+    coming = tab === "Analysis" && !analysis && !retry && !line && !end,
     known = hidden
       ? undefined
-      : data
-        ? ([data, white] as const)
+      : line?.score || data
+        ? (line?.score ?? ([data!, white] as const))
         : tab === "Analysis" && stored
           ? ([stored, storedWhite] as const)
           : undefined;
@@ -887,7 +996,17 @@ function StudyView({
       ),
     };
   else if (!coming) gauge.current = { val: "", percent: 50 };
-  const { val, percent } = gauge.current;
+  // The last word on a mate is the result.
+  if (end === "Checkmate" && !retry)
+    gauge.current =
+      p.turn === "white"
+        ? { val: "0–1", percent: 0 }
+        : { val: "1–0", percent: 100 };
+  const { val, percent } = gauge.current,
+    // The bar has room for "2.5". Its side already says who is better.
+    short = val
+      .replace(/^[+−]/, "")
+      .replace(/^\d+\.\d+$/, (n) => (Math.round(+n * 10) / 10).toFixed(1));
   const busy = !!stage;
   const [again, setAgain] = useState(false),
     [pickCfg, setPick] = useState<Partial<Config>>({});
@@ -904,16 +1023,6 @@ function StudyView({
     front.current = true;
     stageTo("Starting");
     progress(0);
-    // A finished review stays available next to the new one.
-    const before = [
-      ...(s.report ? [s.report] : []),
-      ...(s.others || []),
-    ].filter((x) => x.complete);
-    s.others = before
-      .filter(
-        (x, i) => i === before.findIndex((y) => versionOf(y) === versionOf(x)),
-      )
-      .slice(0, 5);
     tell("");
     let latest = 0;
     const off = window.desk.progress((key, row, stage, done) => {
@@ -927,26 +1036,26 @@ function StudyView({
         latest = performance.now();
         stageTo(stage);
         progress(done);
-        patch({ report: { ...report, rows: report.rows.slice() } });
+        const part = { ...report, rows: report.rows.slice() },
+          value = reviewed(s, part);
+        if (value) patch(value);
+        else setDraft(part);
       }
     });
     try {
       const finished = await window.desk.review(s.pgn, c, id);
       if (job.current === id) {
-        patch({
-          report: { ...report, rows: finished, complete: true },
-          others: (s.others || []).filter(
-            (x) => versionOf(x) !== versionOf(report),
-          ),
-        });
+        patch(reviewed(s, { ...report, rows: finished, complete: true })!);
         looked(s.id);
       }
     } catch (e) {
-      if (job.current === id && report.rows.length) patch({ report });
+      const value = report.rows.length ? reviewed(s, report) : undefined;
+      if (job.current === id && value) patch(value);
       if (job.current === id && !String(e).includes("Canceled")) tell(err(e));
     } finally {
       off();
       stageTo("");
+      setDraft(undefined);
       if (job.current === id || !job.current) front.current = false;
     }
   }
@@ -955,15 +1064,8 @@ function StudyView({
     // Opening a game is looking at its review.
     if (s.fresh) patch({ fresh: false });
     if (old?.complete && !s.example) looked(s.id);
-    // A game reviews itself when it is opened: one from an account or a bot,
-    // and one that was pasted and has not been changed since. A line the
-    // student is recording on the board is left alone.
-    const pasted = s.pgn === s.original && main.nodes.length > 0;
-    if ((s.example || s.match || s.source || pasted) && !old) run();
-    else if (old?.complete && old.model !== model && start === undefined)
-      // Labels have improved since. The engine results are saved, so this is
-      // quick and gives the same evaluations.
-      run({ ...c, mode: old.config.mode, preset: old.config.preset });
+    const first = onOpening(s, c, env.networkOK);
+    if (first && (!old || start === undefined)) run(first);
     return () => {
       job.current = 0;
       counter.current++;
@@ -1075,9 +1177,24 @@ function StudyView({
   }, [line, auto, path, opt.delay]);
   function browse(title: string, moves: string[], offset = 0) {
     setAuto(false);
+    // The evaluation of the line itself, when it is one the engine gave.
+    const ideas =
+        tab === "Analysis" ? (analysis?.lines ?? line?.ideas) : undefined,
+      // The reply is the rest of the line that was played.
+      scored = [r?.best, r?.actual, r?.second].find((l) =>
+        l?.pv.join().endsWith(moves.join()),
+      ),
+      threat = r?.threat?.pv === moves && r.threat,
+      idea = ideas?.find((l) => l.pv === moves);
     setLine({
       title,
       moves,
+      score: threat
+        ? [threat, !r!.white]
+        : scored
+          ? [scored, r!.white]
+          : idea && [idea, view.p.turn === "white"],
+      ideas,
       base: tab === "Analysis" ? path : path.slice(0, ply - 1 + offset),
       step: 1,
       auto: opt.auto,
@@ -1085,6 +1202,7 @@ function StudyView({
   }
   function begin() {
     reset();
+    setTried(s.attempts.length);
     setRetry(true);
   }
   async function move(m: string) {
@@ -1092,15 +1210,16 @@ function StudyView({
       const n = ++counter.current;
       say("Checking…");
       try {
-        const cfg = s.report!.config;
+        const cfg = shown!.config;
         const q = await compare(view.root, m, r.engine, r.budget, (x) =>
           window.desk.search(x, cfg),
         );
         if (n !== counter.current) return;
-        const ok =
-          q.loss <= 0.02 &&
-          !((q.best.mate ?? 0) > 0 && (q.actual.mate ?? 0) < 0);
-        const a = sans(view.p, q.actual.pv);
+        const had = q.best.mate ?? 0,
+          gets = q.actual.mate ?? 0,
+          // Letting a short mate go is a Miss, however far ahead one stays.
+          slow = had > 0 && had <= 2 && gets === 0,
+          ok = q.loss <= 0.02 && !slow && !(had > 0 && gets < 0);
         const told = explain(
           view.p,
           { ...r, ...q, label: quality(q.loss, cfg.cuts), threat: undefined },
@@ -1109,7 +1228,10 @@ function StudyView({
           undefined,
           view.p.turn,
         );
-        say((ok ? "Strong choice! " : "Try again. " + a[0] + ": ") + told.why);
+        say(
+          (ok ? "Strong choice! " : "Try again. ") +
+            (slow ? "There’s a mate here." : told.why),
+        );
         patch({ attempts: [...s.attempts, { i: r.i, move: m, ok }] });
       } catch (e) {
         say(err(e));
@@ -1117,34 +1239,23 @@ function StudyView({
       return;
     }
     if (line || end) return;
-    const before = selected.tree.children.length,
-      to = branch(g, path, m);
-    if (to.at(-1)! < before) {
-      go(to);
-      return;
-    }
-    const extend = onMain && ply === length;
-    if (extend && busy) {
-      selected.tree.children.pop();
+    if (busy && grows(s, g, path)) {
       tell("Pause the review before extending the main line.");
       return;
     }
-    setUndo([...undo, { pgn: s.pgn, path, report: s.report }]);
-    if (extend) {
-      const t = trace(g, to);
-      g.headers.set(
-        "Result",
-        terminal(t.p, t.history)
-          ? makeOutcome(t.p.outcome() || { winner: undefined })
-          : "*",
-      );
+    const to = moved(s, g, path, m);
+    if (to.value) {
+      setUndo([...undo, { path, was: to.was! }]);
+      patch(to.value);
+      setTab("Analysis");
     }
-    patch({ pgn: makePgn(g), report: extend ? undefined : s.report });
-    setTab("Analysis");
-    go(to);
+    go(to.path);
   }
   function matchesSide(row: Row) {
-    return opt.side === "Both" || (row.white ? "White" : "Black") === opt.side;
+    return (
+      own.includes(row) &&
+      (opt.side === "Both" || (row.white ? "White" : "Black") === opt.side)
+    );
   }
   const filtered = rows.filter(
     (x) =>
@@ -1213,7 +1324,7 @@ function StudyView({
             {rating && <span>{rating}</span>}
           </div>
           {!!taken.length && (
-            <div className="taken">
+            <div className="taken" data-dark={w || undefined}>
               {taken.map((k, i) => (
                 <Piece key={i} k={k} theme={theme} />
               ))}
@@ -1231,7 +1342,8 @@ function StudyView({
     opt.side === "Both" &&
     main.history[0].turn === "white";
   const moves = main.nodes.map((n, i) => {
-    const row = rows[i],
+    const played = i >= (s.match?.from ?? 0),
+      row = played ? rows[i] : undefined,
       p = main.history[i];
     if (
       opt.side !== "Both" &&
@@ -1250,17 +1362,22 @@ function StudyView({
         className={"move " + (onMain && ply === i + 1 ? "on" : "")}
         key={i}
         style={marked ? { color: colorOf(row!.label) } : undefined}
+        data-given={!played || undefined}
         aria-current={onMain && ply === i + 1 ? "step" : undefined}
         ref={onMain && ply === i + 1 ? active : undefined}
         onClick={() => jump(i + 1)}
       >
         <small>{paired && p.turn === "black" && i ? "" : num(p)}</small>
-        {marked && <Badge name={row!.label} />}
+        {marked ? (
+          <Badge name={row!.label} />
+        ) : (
+          !!rows.length && <i className="slot" />
+        )}
         {n.data.san}
         {n.data.nags?.map(
           (n) => ["", "!", "?", "!!", "??", "!?", "?!"][n] || "$" + n,
         )}
-        {n.data.comments?.length ? " ·" : ""}
+        {notes(n.data.comments).length ? " ·" : ""}
       </button>
     );
   });
@@ -1286,8 +1403,24 @@ function StudyView({
       </button>
     ));
   const pv = line ? sans(view.p, line.moves) : [];
+  // What the coach said stays in sight while a line of the review plays.
+  const better = line?.title === "Best line" && story?.better,
+    told =
+      line && r && story && reviewMode
+        ? {
+            mood: better ? ("happy" as const) : moodOf(r.label),
+            title: better
+              ? sans(pre, r.best.pv)[0] + " was stronger"
+              : main.nodes[r.i].data.san + " " + verdicts[r.label],
+            children: better
+              ? better.endsWith(" was more accurate.")
+                ? undefined
+                : better
+              : story.why,
+          }
+        : undefined;
   const overview =
-    !line && !retry && tab === "Overview" && !!rows.length && onMain;
+    !line && !retry && tab === "Overview" && !!own.length && onMain;
   const featured =
     reviewMode && !retry && !line && tab === "Coach" ? r : undefined;
   const resultTag = tag(g, "Result");
@@ -1296,11 +1429,23 @@ function StudyView({
     (main.root.fen === INITIAL_FEN ? "Game review" : "Custom position");
   const visibleMoves = moves.filter(Boolean);
   const momentIndex = filtered.findIndex((row) => row.i === ply - 1);
-  const reportAccuracy = [true, false].map((white) =>
-    average(rows, (row) => row.white === white),
-  );
+  // Below everything runs the course of the game: the evaluation, or the
+  // material as long as there is no review. Practice shows no more than what
+  // is on the board already.
+  const spoken = main.nodes.map(
+      (n, i) => num(main.history[i]) + " " + n.data.san,
+    ),
+    points = useMemo(() => balance(main.history), [main]),
+    graded = !!rows.length && !retry,
+    // A branch stands where it leaves the game. One that begins with the move
+    // of the game leaves it after that.
+    fork = path.findIndex((i) => i),
+    place = onMain
+      ? view.nodes.length
+      : fork + +(selected.nodes[fork].data.san === main.nodes[fork]?.data.san);
+  const strip = opt.graph && !!length;
   return (
-    <main className="review-workspace">
+    <main className={"review-workspace" + (strip ? "" : " no-strip")}>
       <div className="workspace-heading">
         <button
           className="workspace-back"
@@ -1346,7 +1491,7 @@ function StudyView({
                 title={val && "White-perspective evaluation " + val}
                 className={percent < 50 ? "negative" : ""}
               >
-                {val.length > 4 && !val.includes("M") ? val.slice(0, -1) : val}
+                {short}
               </span>
             </div>
           )}
@@ -1361,7 +1506,7 @@ function StudyView({
               retry && hint.length === 2
                 ? [hint]
                 : featured && opt.coach
-                  ? featured.marks
+                  ? [...featured.marks, given(featured) || ""]
                   : []
             }
             badge={opt.badges && !line && !retry ? r?.label : undefined}
@@ -1372,7 +1517,10 @@ function StudyView({
                   : []
                 : featured
                   ? [
-                      ...(opt.best ? [featured.best.pv[0]] : []),
+                      // The best move itself is on the board already.
+                      opt.best && featured.best.pv[0] !== featured.actual.pv[0]
+                        ? featured.best.pv[0]
+                        : "",
                       ...(opt.coach && last
                         ? featured.marks.map((t) => last.slice(2, 4) + t)
                         : []),
@@ -1384,89 +1532,103 @@ function StudyView({
           />
         </div>
         {player(!flip)}
-        {!retry && (
-          <>
-            <div className="transport">
-              <div className="transport-side">
-                <button title="Flip board (F)" onClick={() => setFlip(!flip)}>
-                  <Icon name="flip" />
-                </button>
-                <button
-                  title="Position editor"
-                  onClick={() => editor(makeFen(p.toSetup()))}
-                >
-                  <Icon name="edit" />
-                </button>
-              </div>
+        <div className="transport">
+          <div className="transport-side">
+            <button title="Flip board (F)" onClick={() => setFlip(!flip)}>
+              <Icon name="flip" />
+            </button>
+            <button
+              title="Position editor"
+              disabled={retry}
+              onClick={() => editor(makeFen(p.toSetup()))}
+            >
+              <Icon name="edit" />
+            </button>
+          </div>
+          <button
+            title="Start"
+            disabled={retry}
+            onClick={() =>
+              line ? setLine({ ...line, step: 0, auto: false }) : jump(0)
+            }
+          >
+            <Icon name="first" />
+          </button>
+          <button
+            className="ply-step"
+            title="Previous move"
+            disabled={retry}
+            onClick={() => nav(-1)}
+          >
+            <Icon name="back" size={23} />
+          </button>
+          <button
+            className="play"
+            title="Autoplay"
+            disabled={retry}
+            onClick={() =>
+              line
+                ? setLine({
+                    ...line,
+                    auto: !line.auto,
+                    step: line.step === line.moves.length ? 0 : line.step,
+                  })
+                : setAuto(!auto)
+            }
+          >
+            <Icon name={line?.auto || auto ? "pause" : "play"} />
+          </button>
+          <button
+            className="ply-step"
+            title="Next move"
+            disabled={retry}
+            onClick={() => nav(1)}
+          >
+            <Icon name="next" size={23} />
+          </button>
+          <button
+            title="End"
+            disabled={retry}
+            onClick={() =>
+              line
+                ? setLine({ ...line, step: line.moves.length, auto: false })
+                : jump(length)
+            }
+          >
+            <Icon name="last" />
+          </button>
+          <div className="transport-side end">
+            {!!undo.length && (
               <button
-                title="Start"
-                onClick={() =>
-                  line ? setLine({ ...line, step: 0, auto: false }) : jump(0)
-                }
+                title="Undo my move"
+                disabled={busy || retry}
+                onClick={() => {
+                  const last = undo.at(-1)!;
+                  patch(last.was);
+                  setUndo(undo.slice(0, -1));
+                  go(last.path);
+                }}
               >
-                <Icon name="first" />
+                <Icon name="undo" />
               </button>
-              <button
-                className="step"
-                title="Previous move"
-                onClick={() => nav(-1)}
-              >
-                <Icon name="back" size={23} />
-              </button>
-              <button
-                className="play"
-                title="Autoplay"
-                disabled={retry}
-                onClick={() =>
-                  line
-                    ? setLine({
-                        ...line,
-                        auto: !line.auto,
-                        step: line.step === line.moves.length ? 0 : line.step,
-                      })
-                    : setAuto(!auto)
-                }
-              >
-                <Icon name={line?.auto || auto ? "pause" : "play"} />
-              </button>
-              <button className="step" title="Next move" onClick={() => nav(1)}>
-                <Icon name="next" size={23} />
-              </button>
-              <button
-                title="End"
-                onClick={() =>
-                  line
-                    ? setLine({ ...line, step: line.moves.length, auto: false })
-                    : jump(length)
-                }
-              >
-                <Icon name="last" />
-              </button>
-              <div className="transport-side end">
-                {!!undo.length && (
-                  <button
-                    title="Undo my move"
-                    disabled={busy || retry}
-                    onClick={() => {
-                      const last = undo.at(-1)!;
-                      patch({ pgn: last.pgn, report: last.report });
-                      setUndo(undo.slice(0, -1));
-                      go(last.path);
-                    }}
-                  >
-                    <Icon name="undo" />
-                  </button>
-                )}
-                <button
-                  title="Review settings"
-                  onClick={() => show("Settings")}
-                >
-                  <Icon name="sliders" />
-                </button>
-              </div>
-            </div>
-          </>
-        )}
+            )}
+            <button
+              title="Play from here"
+              disabled={!!end || retry}
+              onClick={() =>
+                // A line can also end in a third repetition.
+                terminal(p, replay(spot).history)
+                  ? tell("This position is already a draw.")
+                  : playFrom(spot)
+              }
+            >
+              <BotIcon />
+            </button>
+            <button title="Review settings" onClick={() => show("Settings")}>
+              <Icon name="sliders" />
+            </button>
+          </div>
+        </div>
       </div>
       <section
         className={"report " + (retry || line ? "study" : tab.toLowerCase())}
@@ -1504,7 +1666,8 @@ function StudyView({
         <div className="content">
           {line ? (
             <>
-              <div className="wrap">
+              {told && <Talk {...told} />}
+              <div className="wrap review-moves">
                 {pv.map((m, i) => (
                   <button
                     key={i}
@@ -1513,69 +1676,75 @@ function StudyView({
                       setLine({ ...line, step: i + 1, auto: false })
                     }
                   >
+                    <small>{numberAt(view.p, i)}</small>
                     {m}
                   </button>
                 ))}
               </div>
-              <button className="primary wide" onClick={reset}>
-                Return to position
-              </button>
+              {/* What there is to compare it with stays one click away. */}
+              {line.ideas ? (
+                <Suggestions
+                  {...{ browse, theme, flip }}
+                  p={view.p}
+                  white={view.p.turn === "white"}
+                  lines={line.ideas}
+                  count={c.pv}
+                  playing={line.moves}
+                />
+              ) : (
+                told && (
+                  <Ways
+                    {...{ browse, theme, flip }}
+                    r={r!}
+                    p={pre}
+                    playing={line.moves}
+                  />
+                )
+              )}
             </>
           ) : retry && r ? (
-            <>
-              <h2>Find a stronger move</h2>
-              <p>
-                {r.white ? "White" : "Black"} to play · Move {p.fullmoves}
-              </p>
-              <p>{feedback || "Play it on the board."}</p>
-              <div className="row">
-                <button
-                  className="outline"
-                  onClick={() => setHint(r.best.pv[0].slice(0, 2))}
-                >
-                  Hint
-                </button>
-                <button
-                  className="outline"
-                  onClick={() => {
-                    setHint(r.best.pv[0]);
-                    say("Best move · " + sans(p, r.best.pv)[0]);
-                  }}
-                >
-                  Solution
-                </button>
-                <button className="primary" onClick={reset}>
-                  Return to review
-                </button>
-              </div>
-            </>
+            <div className="review-focus">
+              <Talk
+                mood={
+                  feedback.startsWith("Strong")
+                    ? "wow"
+                    : feedback.startsWith("Try")
+                      ? "oops"
+                      : "calm"
+                }
+                title="Find a stronger move"
+              >
+                {feedback}
+              </Talk>
+              <Tries
+                list={s.attempts
+                  .slice(tried)
+                  .filter((x) => x.i === r.i)
+                  .map((x) => ({ name: sans(p, [x.move])[0], ok: x.ok }))}
+              />
+            </div>
           ) : tab === "Analysis" ? (
             <>
-              <div className="row">
+              <div className="row review-turn">
                 <h2>
-                  {end ||
-                    p.turn[0].toUpperCase() +
-                      p.turn.slice(1) +
-                      " to move" +
-                      (p.isCheck() ? " · Check" : "")}
+                  {end ? (
+                    "Game over"
+                  ) : (
+                    <>
+                      <span
+                        className="review-side"
+                        style={{ background: theme.dark }}
+                      >
+                        <Piece
+                          k={p.turn === "white" ? "K" : "k"}
+                          theme={theme}
+                        />
+                      </span>
+                      {p.turn[0].toUpperCase() + p.turn.slice(1)} to move
+                      {p.isCheck() && " · Check"}
+                    </>
+                  )}
                 </h2>
-                <button title="Settings" onClick={() => show("Settings")}>
-                  <Icon name="sliders" />
-                </button>
-              </div>
-              {thinking && <p>Analyzing position…</p>}
-              {analysis?.lines.map((l, i) => (
-                <button
-                  className="variation"
-                  key={i}
-                  title={"Depth " + l.depth}
-                  onClick={() => browse("Engine line", l.pv)}
-                >
-                  <b>{display(l, white)}</b>{" "}
-                  {sans(p, l.pv).slice(0, 10).join(" ")}
-                </button>
-              ))}
-              <div className="row">
                 <button
                   className="outline"
                   onClick={() =>
@@ -1585,23 +1754,71 @@ function StudyView({
                   Copy FEN
                 </button>
               </div>
+              {end ? (
+                <>
+                  <Finish {...{ p, end, theme }} />
+                  {onMain && ply > 3 && (
+                    <Stations
+                      {...{ theme, flip, jump }}
+                      keys={own.filter(isKey)}
+                      most={3}
+                      history={main.history}
+                      names={spoken}
+                      last={main.root.moves}
+                    />
+                  )}
+                </>
+              ) : (
+                <Suggestions
+                  {...{ p, white, browse, theme, flip }}
+                  lines={analysis?.lines}
+                  count={c.pv}
+                />
+              )}
             </>
           ) : !rows.length ? (
-            <div className="empty">
-              <Icon name="review" size={32} />
-              <h2>{length ? "Review this game" : "Record a line"}</h2>
-              {!length && <p>Play on the board, or import a game.</p>}
-              {!!length && !busy && (
-                <button className="primary wide" onClick={() => run()}>
-                  Run review
+            <>
+              <Talk
+                mood={busy ? "calm" : "happy"}
+                title={
+                  busy
+                    ? "Let me play through it"
+                    : length
+                      ? "Shall we look at this one?"
+                      : "Your move"
+                }
+              >
+                {busy
+                  ? "I start with a quick look at every move, then I go deeper."
+                  : length
+                    ? "I will show you where it turned."
+                    : "Play on the board, or bring in a game."}
+              </Talk>
+              {!!length && (
+                <Stations
+                  {...{ theme, flip, jump }}
+                  history={main.history}
+                  names={spoken}
+                  last={main.root.moves}
+                />
+              )}
+              {!length && main.root.fen === INITIAL_FEN && (
+                <Openers {...{ theme, flip, move }} />
+              )}
+              {!busy && (
+                <button
+                  className="primary wide"
+                  onClick={() => (length ? run() : show("Import PGN"))}
+                >
+                  {length ? "Run review" : "Import a game"}
                 </button>
               )}
-            </div>
+            </>
           ) : tab === "Overview" ? (
             <>
-              {!!s.others?.length && !busy && s.report?.complete && (
+              {kept.length > 1 && !busy && s.report?.complete && (
                 <div className="versions" aria-label="Reviews of this game">
-                  {[s.report, ...s.others]
+                  {kept
                     .sort((a, b) => versionOf(a).localeCompare(versionOf(b)))
                     .map((x) => (
                       <button
@@ -1621,49 +1838,69 @@ function StudyView({
                     ))}
                 </div>
               )}
-              <Summary g={g} rows={rows} jump={jump} you={you} />
+              {!!own.length && (
+                <Summary g={g} rows={own} jump={jump} you={you} />
+              )}
               <Overview
                 g={g}
-                rows={rows}
-                complete={!!s.report?.complete}
+                rows={own}
+                complete={!!shown?.complete}
                 theirs={s.source?.accuracy}
-                known={[true, false].map(
-                  (w) =>
-                    Number(tag(g, w ? "WhiteElo" : "BlackElo")) ||
-                    // A bot game states no rating for the student.
-                    (you === (w ? "white" : "black") ? usual : undefined) ||
-                    // People are paired with their equals, so the rating of
-                    // one player says where the other stands. A bot is no
-                    // such pairing.
-                    (s.match
-                      ? undefined
-                      : Number(tag(g, w ? "BlackElo" : "WhiteElo")) ||
-                        undefined),
-                )}
+                terms={() => termsFor(s)}
                 choose={(l) => {
                   setFilter(l);
                   const sameSide = rows.find(
                     (x) => x.label === l && matchesSide(x),
                   );
                   if (!sameSide) change({ ...opt, side: "Both" });
-                  jump((sameSide || rows.find((x) => x.label === l)!).i + 1);
+                  jump((sameSide || own.find((x) => x.label === l)!).i + 1);
                 }}
               />
             </>
           ) : r ? (
             <Coach
-              {...{ r, p: pre, browse }}
+              {...{ r, p: pre, browse, theme, flip }}
               story={story!}
               lastBook={
                 r.label === "Book" && !!rows[ply] && rows[ply].label !== "Book"
               }
             />
           ) : (
-            <p>
-              {onMain
-                ? "Select a reviewed move."
-                : "Explore this branch in Analysis."}
-            </p>
+            <>
+              <Talk
+                mood="calm"
+                title={
+                  !onMain
+                    ? "This is a line of your own"
+                    : ply
+                      ? "I have not seen this move yet"
+                      : "Ready when you are"
+                }
+              />
+              {onMain && (
+                <Stations
+                  {...{ theme, flip, jump }}
+                  keys={own.filter(isKey)}
+                  history={main.history}
+                  names={spoken}
+                  last={main.root.moves}
+                />
+              )}
+              {!(onMain && ply && busy) && (
+                <button
+                  className="primary wide"
+                  onClick={() =>
+                    !onMain ? setTab("Analysis") : ply ? run() : jump(1)
+                  }
+                >
+                  {!onMain
+                    ? "Analyze this line"
+                    : ply
+                      ? "Resume review"
+                      : "First move"}
+                </button>
+              )}
+            </>
           )}
           {!line && !retry && (
             <>
@@ -1694,24 +1931,46 @@ function StudyView({
                     )}
                   </div>
                 )}
-              {(ply
-                ? [
-                    ...(selected.nodes.at(-1)?.data.startingComments || []),
-                    ...(selected.nodes.at(-1)?.data.comments || []),
-                  ]
-                : g.comments || []
-              )
-                // Clock times and arrows are commands for a viewer, not notes.
-                .map((v) => v.replace(/\[%[^\]]*\]/g, "").trim())
-                .filter(Boolean)
-                .map((v, i) => (
-                  <p className="source" key={i}>
-                    Source · {v}
-                  </p>
-                ))}
+              {notes(
+                ply
+                  ? [
+                      ...(selected.nodes.at(-1)?.data.startingComments || []),
+                      ...(selected.nodes.at(-1)?.data.comments || []),
+                    ]
+                  : g.comments,
+              ).map((v, i) => (
+                <p className="source" key={i}>
+                  Source · {v}
+                </p>
+              ))}
             </>
           )}
         </div>
+        {line && (
+          <div className="guideStart">
+            <button className="primary wide" onClick={reset}>
+              Return to position
+            </button>
+          </div>
+        )}
+        {retry && r && (
+          <div className="row actions coach-actions">
+            <button onClick={() => setHint(r.best.pv[0].slice(0, 2))}>
+              Hint
+            </button>
+            <button
+              onClick={() => {
+                setHint(r.best.pv[0]);
+                say("The best move is " + sans(p, r.best.pv)[0] + ".");
+              }}
+            >
+              Solution
+            </button>
+            <button className="primary" onClick={reset}>
+              Return to review
+            </button>
+          </div>
+        )}
         {featured && (
           <CoachActions
             r={featured}
@@ -1779,7 +2038,7 @@ function StudyView({
                 : env.cpu
             }
           >
-            <i />
+            <i className={thinking || busy ? "review-thinks" : ""} />
             {info?.name || "Stockfish"}
           </span>
           {!busy &&
@@ -1841,18 +2100,31 @@ function StudyView({
                 {!visibleMoves.length && !!length && (
                   <small>No moves match these filters.</small>
                 )}
+                {/* A score sheet that waits for its first move. */}
+                {!length &&
+                  Array.from({ length: 10 }, (_, i) => (
+                    <span className="review-blank" key={i} aria-hidden>
+                      {i + 1}.
+                    </span>
+                  ))}
               </div>
             </>
           ) : (
             <div className="game-info">
               <dl>
-                {["White", "Black", "Event", "Date", "Result"].map((field) => (
-                  <div key={field}>
-                    <dt>{field}</dt>
-                    <dd>{tag(g, field) || "—"}</dd>
-                  </div>
-                ))}
-                <Phases rows={rows} />
+                {[
+                  ["Event", tag(g, "Event")],
+                  ["Date", dateOf(g, s)],
+                ].map(
+                  ([field, value]) =>
+                    /[^?.*]/.test(value) && (
+                      <div key={field}>
+                        <dt>{field}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    ),
+                )}
+                <Phases rows={own} />
               </dl>
               {main.root.fen === INITIAL_FEN && length > 2 && (
                 <button
@@ -1876,85 +2148,75 @@ function StudyView({
             </div>
           )}
         </section>
-        <section className="moments-card">
-          <h3>Critical moments</h3>
-          <div className="moment-nav">
-            <button
-              title="Previous key moment"
-              disabled={!filtered.length}
-              onClick={() => keyMoment(-1)}
-            >
-              <Icon name="back" size={15} />
-            </button>
-            <strong>
-              {momentIndex < 0 ? "–" : momentIndex + 1} / {filtered.length}
-            </strong>
-            <button
-              title="Next key moment"
-              disabled={!filtered.length}
-              onClick={() => keyMoment(1)}
-            >
-              <Icon name="next" size={15} />
-            </button>
-          </div>
-
-          <div className="moment-track">
-            {filtered.map((row) => (
-              <button
-                key={row.i}
-                className={row.i === ply - 1 ? "on" : ""}
-                title={
-                  num(main.history[row.i]) +
-                  " " +
-                  main.nodes[row.i].data.san +
-                  " · " +
-                  row.label
-                }
-                onClick={() => jump(row.i + 1)}
-              >
-                <Badge name={row.label} />
+        {!!filtered.length && (
+          <section className="moments-card">
+            <h3>Critical moments</h3>
+            <div className="moment-nav">
+              <button title="Previous key moment" onClick={() => keyMoment(-1)}>
+                <Icon name="back" size={15} />
               </button>
-            ))}
-          </div>
-        </section>
-      </aside>
-      <section className="review-strip" aria-label="Game statistics">
-        <div
-          className="strip-accuracy"
-          title={
-            rows.length && !s.report?.complete
-              ? "Provisional accuracy"
-              : "Accuracy"
-          }
-        >
-          <small>Accuracy</small>
-          {reportAccuracy.map((score, i) => (
-            <strong key={i} title={i ? "Black accuracy" : "White accuracy"}>
-              <Piece k={i ? "p" : "P"} />
-              {score === "—" ? score : score + "%"}
-            </strong>
-          ))}
-        </div>
-        <div className="strip-eval">
-          <small>Evaluation</small>
-          <strong>{val || "—"}</strong>
-        </div>
-        {!line && !retry && reviewMode && opt.graph && (
-          <Graph
-            rows={rows}
-            cursor={onMain ? ply : 0}
-            total={length}
-            jump={jump}
-          />
+              <strong>
+                {momentIndex < 0 ? "–" : momentIndex + 1} / {filtered.length}
+              </strong>
+              <button title="Next key moment" onClick={() => keyMoment(1)}>
+                <Icon name="next" size={15} />
+              </button>
+            </div>
+            <div className="moment-track">
+              {filtered.map((row) => (
+                <button
+                  key={row.i}
+                  className={row.i === ply - 1 ? "on" : ""}
+                  title={
+                    num(main.history[row.i]) +
+                    " " +
+                    main.nodes[row.i].data.san +
+                    " · " +
+                    row.label
+                  }
+                  onClick={() => jump(row.i + 1)}
+                >
+                  <Badge name={row.label} />
+                </button>
+              ))}
+            </div>
+          </section>
         )}
-      </section>
+      </aside>
+      {strip && (
+        <section className="review-strip" aria-label="Course of the game">
+          {(graded || !!val) && (
+            <div className="strip-eval">
+              <small>Evaluation</small>
+              <strong>{val || "—"}</strong>
+            </div>
+          )}
+          {!graded && (
+            <div className="strip-eval plain">
+              <small>Material</small>
+              <strong>{signed(points[place])}</strong>
+            </div>
+          )}
+          <Timeline
+            rows={graded ? rows : []}
+            keys={graded ? filtered : []}
+            balance={retry ? points.slice(0, place + 1) : points}
+            names={spoken}
+            cursor={place}
+            jump={retry ? undefined : jump}
+          />
+        </section>
+      )}
     </main>
   );
 }
-Promise.all([library(), window.desk.env()])
-  .then(([initial, env]) =>
+settle()
+  .then((restored) =>
+    Promise.all([library(), window.desk.env(), restored] as const),
+  )
+  .then(([initial, env, restored]) =>
     createRoot(document.getElementById("root")!).render(
-      <App {...{ initial, env }} />,
+      <App {...{ initial, env, restored }} />,
     ),
   )
   .catch((e) => (document.body.textContent = err(e)));

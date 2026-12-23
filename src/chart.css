@@ -1,0 +1,260 @@
+/* The chart of the Progress room and the small figures around it. */
+/* Won and lost, better and worse, in the colors of the library. Shapes and
+   arrows say the same once more, for who cannot tell these colors apart. */
+.insights {
+  --trends-won: #9bc375;
+  --trends-lost: #d97f70;
+  --trends-drawn: #8d9a94;
+}
+.trends-plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 9px;
+  touch-action: pan-y;
+}
+.trends-plot.hit {
+  cursor: pointer;
+}
+/* A layer of its own: thousands of points are not painted again because the
+   mark of the game under the pointer moves over them. */
+.trends-plot > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  will-change: transform;
+}
+.trends-grid path {
+  stroke: #2c3636;
+  shape-rendering: crispEdges;
+}
+.trends-grid text {
+  fill: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.trends-line {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: trends-in 0.35s ease-out;
+}
+.trends-line .halo {
+  stroke: var(--panel);
+  stroke-width: 6;
+}
+.trends-dots {
+  animation: trends-in 0.25s ease-out;
+}
+.trends-dots circle,
+.trends-here circle {
+  fill: var(--muted);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+}
+.trends-dots .won,
+.trends-here .won {
+  fill: var(--trends-won);
+}
+.trends-dots .drawn,
+.trends-here .drawn {
+  fill: var(--trends-drawn);
+}
+.trends-dots .lost,
+.trends-here .lost {
+  fill: var(--panel);
+  stroke: var(--trends-lost);
+  stroke-width: 2;
+}
+.trends-dots.many circle {
+  stroke-width: 0.6;
+  /* Plain opacity makes a layer of every point, and thousands of them then
+     slow down everything that moves above. */
+  fill-opacity: 0.7;
+  stroke-opacity: 0.7;
+}
+.trends-dots.many .lost {
+  stroke-width: 1.4;
+}
+.trends-here circle {
+  stroke-width: 2.5;
+}
+.trends-here circle:not(.lost) {
+  stroke: #edf1ea;
+}
+.trends-here .hair {
+  stroke: var(--line-bright);
+  shape-rendering: crispEdges;
+}
+.trends-tip {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 100px minmax(0, 176px);
+  align-items: center;
+  gap: 13px;
+  padding: 9px 13px 9px 9px;
+  border: 1px solid var(--line-bright);
+  border-radius: 12px;
+  background: #151b1cf2;
+  box-shadow: 0 8px 24px #0007;
+  pointer-events: none;
+  animation: trends-in 0.12s ease-out;
+}
+.trends-tip .diagram {
+  border-radius: 5px;
+  overflow: hidden;
+}
+.trends-tip > div:last-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.trends-tip strong {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.trends-tip b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.trends-tip small {
+  flex: none;
+  font-weight: 500;
+}
+/* Names on the sites can be twenty-five letters long. */
+.trends-tip b span,
+.trends-tip small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trends-tip .opening {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+.trends-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--surface);
+  color: #cbd4cd;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.trends-delta svg {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+}
+.trends-delta.trends-good {
+  background: #2e422f;
+  color: #b1d98c;
+}
+.trends-delta.trends-bad {
+  background: #472e2b;
+  color: #eda093;
+}
+.trends-tip i,
+.trends-key i,
+.trends-tally p i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.trends-tip .won,
+.trends-key .won,
+.trends-tally .won {
+  background: var(--trends-won);
+}
+.trends-tip .drawn,
+.trends-key .drawn,
+.trends-tally .drawn {
+  background: var(--trends-drawn);
+}
+.trends-tip .lost,
+.trends-key .lost,
+.trends-tally p .lost {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--trends-lost);
+}
+.trends-tally > div {
+  display: flex;
+  gap: 2px;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #33372f;
+}
+.trends-tally > div i {
+  min-width: 4px;
+  border-radius: 2px;
+}
+.trends-tally > div .lost {
+  background: var(--trends-lost);
+}
+.trends-tally p {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0 0;
+  line-height: 1.2;
+  user-select: none;
+}
+.trends-tally p > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.trends-tally p b {
+  font-size: 13px;
+  color: #dfe5da;
+  font-variant-numeric: tabular-nums;
+}
+.trends-hush {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.trends-columns {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 30px;
+}
+.trends-columns i {
+  flex: 1;
+  max-width: 12px;
+  border-radius: 2.5px 2.5px 1px 1px;
+  background: #71836a;
+}
+.trends-columns i[style*="height: 0"] {
+  height: 2px !important;
+  background: #33403b;
+}
+.trends-columns i:last-child:not([style*="height: 0"]) {
+  background: var(--green);
+}
+@keyframes trends-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trends-line,
+  .trends-dots,
+  .trends-tip {
+    animation: none;
+  }
+}

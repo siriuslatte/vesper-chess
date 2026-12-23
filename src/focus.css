@@ -1,0 +1,228 @@
+/* The problem to work on, on Home. The three positions take what room the
+   card has, by its height or by its width, whichever is less. The numbers next
+   to them are as high as a position with the line under it. */
+.card.focus {
+  background: linear-gradient(165deg, #2a2521, var(--panel) 58%);
+  border-color: #4d3f38;
+}
+.train .focus h3 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  letter-spacing: -0.6px;
+}
+.focus-other {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.focus-other button {
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--deep);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.focus-other button:hover {
+  border-color: var(--green);
+  color: #edf1ea;
+}
+.focus-body {
+  --side: min(calc((100cqw - 206px) / 3), calc(100cqh - 26px));
+  container-type: size;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 128px;
+  animation: focus-in 0.2s ease-out;
+}
+@keyframes focus-in {
+  from {
+    opacity: 0;
+  }
+}
+.focus-case {
+  display: grid;
+  justify-content: stretch;
+  gap: 6px;
+  flex: none;
+  width: var(--side);
+  padding: 0;
+  text-align: left;
+  font-weight: 500;
+}
+.focus-case:hover {
+  background: none;
+}
+.focus-case .diagram {
+  border-radius: 8px;
+  overflow: hidden;
+  transition: transform 0.16s;
+}
+.focus-case:hover .diagram {
+  transform: translateY(-2px);
+}
+.focus-case > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+}
+.focus-case b {
+  color: #edf1ea;
+}
+.focus-rate {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: calc(var(--side) + 26px);
+  min-width: 0;
+  padding: 0 0 26px 6px;
+}
+.focus-rate > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+}
+.focus-rate b {
+  font-size: 32px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.train .focus-rate em {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 9px 2px 6px;
+}
+.focus-rate .better {
+  background: #2e422f;
+  color: #b1d98c;
+}
+.focus-rate .worse {
+  background: #472e2b;
+  color: #eda093;
+}
+.focus-rate .better svg {
+  transform: rotate(90deg);
+}
+.focus-rate .worse svg {
+  transform: rotate(-90deg);
+}
+.focus-counts {
+  flex: 1;
+  display: flex;
+  align-items: end;
+  gap: 2px;
+  min-height: 30px;
+}
+.focus-counts i {
+  flex: 1;
+  max-width: 26px;
+  height: 4px;
+  border-radius: 3px;
+  background: #3a3f3b;
+}
+.focus-counts .hit {
+  background: linear-gradient(#e08b74, #a9604f);
+}
+.focus-do {
+  display: flex;
+  gap: 9px;
+  margin-top: 12px;
+}
+.focus-do .room-icon {
+  width: 22px;
+  height: 22px;
+}
+.focus-body > .guide {
+  height: 100%;
+  max-height: 170px;
+}
+/* Without the numbers there is room for the coach next to the boards. */
+.focus-body > .guide {
+  flex: 0 1 auto;
+}
+.focus-case + .guide {
+  min-width: 0;
+  margin: auto;
+}
+.focus-body:has(> .ring) {
+  justify-content: space-evenly;
+}
+.home .focus-body > .ring {
+  width: min(150px, 86cqh);
+  height: auto;
+}
+.focus-room {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  max-height: 170px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #ffffff06;
+  font-size: 14px;
+}
+.focus-room:hover {
+  border-color: var(--green);
+}
+.focus-room .room-icon {
+  width: 46px;
+  height: 46px;
+}
+.focus-bots {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  max-height: 210px;
+}
+.focus-bots .rival-portrait {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  aspect-ratio: auto;
+}
+@media (max-height: 880px) {
+  .train .focus h3 {
+    margin-bottom: 6px;
+    font-size: 19px;
+  }
+  .focus-body {
+    --side: min(calc((100cqw - 160px) / 3), calc(100cqh - 22px));
+    gap: 10px;
+    min-height: 104px;
+  }
+  .focus-case {
+    gap: 2px;
+  }
+  .focus-rate {
+    height: calc(var(--side) + 22px);
+    padding-bottom: 22px;
+  }
+  .focus-rate b {
+    font-size: 24px;
+  }
+  .focus-do {
+    margin-top: 7px;
+  }
+  .focus-do button {
+    padding-block: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-body {
+    animation: none;
+  }
+  .focus-case .diagram,
+  .focus-case:hover .diagram {
+    transform: none;
+    transition: none;
+  }
+}

@@ -1,6 +1,6 @@
 // The first page: today's training, where the student stands and what to
 // work on. Everything on it is read from what the other rooms saved.
-import { useMemo } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon, type Theme as Skin } from "./art";
 import { Diagram } from "./board";
 import { Guide } from "./coach";
@@ -9,12 +9,15 @@ import { Connect, type Linked } from "./accounts";
 import { siteName } from "./sync";
 import { Ring, Spark } from "./bits";
 import { learned, lessons, upNext } from "./endings";
-import { mainTrace, parseGames } from "./game";
-import { dueSlips, names, slips } from "./mistakes";
+import { Focus } from "./focus";
+import { INITIAL_FEN, mainTrace, parseGames, position } from "./game";
+import { begun, readMatch, sheet } from "./match";
+import { dueSlips, names, slips, usualRating } from "./mistakes";
 import {
   activeDays,
   advice,
   byPhase,
+  clock,
   empty,
   form,
   loadBook,
@@ -23,14 +26,18 @@ import {
   played,
   readLog,
   streak,
+  ticking,
+  type Day,
   type Target,
 } from "./progress";
 import { average } from "./review";
-import { rivals } from "./rivals";
+import { Portrait } from "./portraits";
+import { rivalById } from "./rivals";
 import { RoomIcon } from "./rooms";
 import type { Study } from "./store";
 import { dayOf, read } from "./tactics";
-import { isDue, type Book } from "./training";
+import { toReview, type Book } from "./training";
+import { weaknesses } from "./weakness";
 import "./train.css";
 function lines(): Book {
   try {
@@ -41,12 +48,10 @@ function lines(): Book {
 }
 /** A bot game that was left unfinished. */
 function waiting() {
-  try {
-    const m = JSON.parse(localStorage.getItem("bot.live") || "null");
-    const bot = rivals.find((b) => b.id === m?.bot);
-    if (bot && !m.end && Array.isArray(m.moves) && m.moves.length)
-      return { bot, moves: Math.ceil(m.moves.length / 2) };
-  } catch {}
+  const m = readMatch(localStorage.getItem("bot.live"));
+  // The number of the move, which a game from a set-up board counts on.
+  if (m && begun(m))
+    return { bot: rivalById(m.bot), moves: sheet(m).at(-1)!.n };
 }
 /** The newest game of the library, ready to show. */
 function latest(items: Study[]) {
@@ -78,6 +83,28 @@ const icons = {
   endgames: "endgames",
   game: "bots",
 } as const;
+/** The title of a card, with a way to the page that says more. */
+function Head({
+  title,
+  to,
+  onClick,
+  children,
+}: {
+  title: string;
+  to: string;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="home-head">
+      <h2>{title}</h2>
+      {children}
+      <button className="home-go" title={to} aria-label={to} onClick={onClick}>
+        <Icon name="arrow" size={17} />
+      </button>
+    </div>
+  );
+}
 const share = (value: number, from: number, to: number) =>
   Math.max(0, Math.min(1, (value - from) / (to - from)));
 export function Today({
@@ -97,20 +124,26 @@ export function Today({
   choose: (name: string) => void;
   go: (to: Target) => void;
   add: () => void;
-  open: (s: Study) => void;
+  /** Opens a review, at a move to look at when one is given. */
+  open: (s: Study, ply?: number, look?: boolean) => void;
   /** Connected chess accounts. */
   linked: Linked;
   /** Opens the window with the accounts and their settings. */
   manage: () => void;
 }) {
+  // Home may stay open overnight, and a new day needs a new plan.
+  const [now, tell] = useState(() => clock());
+  useEffect(() => ticking(tell), []);
   const x = useMemo(() => {
     const log = readLog(localStorage.getItem("activity")),
       day = dayOf(),
       kept = read(localStorage.getItem("puzzles")),
-      todo = dueSlips(slips(items, me), loadBook("slips")),
+      all = slips(items, me),
+      todo = dueSlips(all, loadBook("slips")),
       openings = lines(),
       endgames = loadBook("endgames"),
       games = played(items, me),
+      mine = new Set(games.map((g) => g.id)),
       news = unseen(items),
       next = upNext(endgames);
     const week = Array.from({ length: 7 }, (_, i) => {
@@ -128,12 +161,16 @@ export function Today({
     return {
       kept,
       games,
+      all,
+      // What is said about the student is not shown with games of others.
+      mine: all.filter((s) => mine.has(s.study)),
+      problems: weaknesses(games),
       week,
       steps: plan({
         today: log[day] || empty(),
         slips: todo.length,
         lines: Object.keys(openings).length,
-        dueLines: Object.values(openings).filter((p) => isDue(p)).length,
+        dueLines: toReview(openings),
         endgame: next && { id: next.id, title: next.title },
         news: news.length ? { count: news.length, id: news[0].id } : undefined,
         pending: [...items]
@@ -145,13 +182,14 @@ export function Today({
       known: lessons.filter((l) => learned(endgames[l.id])).length,
       lines: Object.keys(openings).length,
       recent: form(games),
+      real: usualRating(items, me),
       parts: byPhase(games),
       people: names(items),
       paused: waiting(),
       newest: latest(news.length ? news : items),
       news: news.length,
     };
-  }, [items, me, linked.accounts]);
+  }, [items, me, linked.accounts, now]);
   const left = x.steps.filter((s) => s.done < s.goal).length,
     hour = new Date().getHours(),
     hello =
@@ -162,22 +200,25 @@ export function Today({
           : hour < 18
             ? "Good afternoon"
             : "Good evening";
+  // The road is measured by the rating the student really has. A game rating
+  // says how one game went.
+  const level = x.real ?? x.recent.rating;
   const rows = [
     {
-      name: "Tactics",
+      name: "Puzzle rating",
       value: x.kept.played ? String(x.kept.rating) : "—",
       goal: master.tactics,
       part: x.kept.played ? share(x.kept.rating, 600, master.tactics) : 0,
       hint: "Your puzzle rating",
     },
     {
-      name: "Games",
-      value: x.recent.rating
-        ? String(Math.round(x.recent.rating / 10) * 10)
-        : "—",
+      name: x.real ? "Rating" : "Game rating",
+      value: level ? String(Math.round(level / 10) * 10) : "—",
       goal: master.games,
-      part: x.recent.rating ? share(x.recent.rating, 200, master.games) : 0,
-      hint: "The level your last reviewed games showed, on average",
+      part: level ? share(level, 200, master.games) : 0,
+      hint: x.real
+        ? "Your rating where you play"
+        : "The level your last reviewed games showed, on average",
     },
     {
       name: "Endgames",
@@ -194,17 +235,30 @@ export function Today({
       hint: "Opening lines you have learned",
     },
   ];
+  // All that makes a day count for the streak. One game fills the column.
   const work = (d: (typeof x.week)[number]) =>
-      d.puzzles + d.fixes + 3 * d.endgames + 3 * d.openings + 5 * d.games,
-    most = Math.max(10, ...x.week.map(work)),
-    sum = (k: "puzzles" | "fixes" | "endgames" | "openings" | "games") =>
-      x.week.reduce((s, d) => s + d[k], 0);
-  const totals = [
-    [sum("puzzles") + sum("fixes"), "puzzle", "puzzles"],
-    [sum("endgames"), "endgame", "endgames"],
-    [sum("openings"), "opening line", "opening lines"],
-    [sum("games"), "game", "games"],
-  ] as const;
+      d.puzzles +
+      d.fixes +
+      3 * (d.endgames + d.openings + d.reviews + d.drills) +
+      5 * d.games,
+    most = Math.max(5, ...x.week.map(work));
+  /** "12 puzzles · 1 game" */
+  const did = (days: typeof x.week) => {
+    const sum = (k: keyof Day | "games") => days.reduce((s, d) => s + d[k], 0);
+    const all = [
+      [sum("puzzles") + sum("fixes"), "puzzle", "puzzles"],
+      [sum("endgames"), "endgame", "endgames"],
+      [sum("openings"), "opening line", "opening lines"],
+      [sum("drills"), "exercise", "exercises"],
+      [sum("games"), "game", "games"],
+      [sum("reviews"), "review", "reviews"],
+    ] as const;
+    return all
+      .filter(([n]) => n)
+      .map(([n, one, many]) => n + " " + (n === 1 ? one : many))
+      .join(" · ");
+  };
+  const total = did(x.week);
   const newest = x.newest,
     rowsOf = newest?.s.report?.complete ? newest.s.report.rows : [];
   return (
@@ -236,12 +290,22 @@ export function Today({
               <RoomIcon name={icons[s.id as keyof typeof icons]} />
               <b>{s.title}</b>
               <i>
-                {s.done >= s.goal ? "Done" : s.cta}
-                {s.done < s.goal && <Icon name="arrow" size={16} />}
+                {s.done >= s.goal ? "Done" : <Icon name="arrow" size={18} />}
               </i>
             </button>
           ))}
         </div>
+        <Focus
+          {...{ skin, go }}
+          problems={x.problems}
+          tip={x.tip}
+          slips={x.tip.phase ? x.mine : x.all}
+          themes={x.kept.themes}
+          open={(id, ply) => {
+            const item = items.find((s) => s.id === id);
+            if (item) open(item, ply, true);
+          }}
+        />
         <div className="card road">
           <h2>Road to candidate master</h2>
           {rows.map((r) => (
@@ -255,53 +319,80 @@ export function Today({
             </div>
           ))}
         </div>
-        <div className="card tip">
-          <h2>Work on this</h2>
-          <b>{x.tip.title}</b>
-          <button className="primary" onClick={() => go(x.tip.go)}>
-            {x.tip.cta} <Icon name="arrow" />
-          </button>
-        </div>
         <div className="card form">
-          <h2>Your games</h2>
-          {x.games.length ? (
-            <>
-              <div className="figures">
-                <div>
-                  <b>{x.recent.accuracy!.toFixed(1)}</b>
-                  <small>Accuracy</small>
+          <Head
+            title="Your games"
+            to="See your progress"
+            onClick={() => go({ room: "insights", tab: "trends" })}
+          >
+            {linked.accounts.length ? (
+              <>
+                <button
+                  className="home-go"
+                  title="Check for new games"
+                  aria-label="Check for new games"
+                  disabled={linked.busy}
+                  onClick={() => void linked.sync()}
+                >
+                  <Icon name="flip" size={17} />
+                </button>
+                <button
+                  className="home-go"
+                  title="Accounts"
+                  aria-label="Accounts"
+                  onClick={manage}
+                >
+                  <Icon name="sliders" size={17} />
+                </button>
+              </>
+            ) : (
+              !!x.people.length && (
+                <label className="who">
+                  You play as
+                  <select
+                    aria-label="Your name in imported games"
+                    value={me}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    <option value="">Not sure</option>
+                    {x.people.slice(0, 12).map(([n]) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              )
+            )}
+          </Head>
+          <div className="figures">
+            <div>
+              <b>{x.recent.accuracy?.toFixed(1) ?? "—"}</b>
+              <small>Accuracy</small>
+            </div>
+            <div>
+              <b>
+                {x.recent.rating ? Math.round(x.recent.rating / 10) * 10 : "—"}
+              </b>
+              <small>Game rating</small>
+            </div>
+            <div>
+              <b>{x.games.length}</b>
+              <small>Reviewed</small>
+            </div>
+            {x.games.length > 2 && (
+              <Spark values={x.games.slice(-15).map((g) => g.accuracy)} />
+            )}
+          </div>
+          <div className="phases">
+            {x.parts.map((p) => (
+              <div key={p.phase}>
+                <span>{p.phase}</span>
+                <div className="track">
+                  <i style={{ width: (p.accuracy || 0) + "%" }} />
                 </div>
-                <div>
-                  <b>
-                    {x.recent.rating
-                      ? Math.round(x.recent.rating / 10) * 10
-                      : "—"}
-                  </b>
-                  <small>Game rating</small>
-                </div>
-                <div>
-                  <b>{x.games.length}</b>
-                  <small>Reviewed</small>
-                </div>
-                <Spark values={x.games.slice(-15).map((g) => g.accuracy)} />
+                <b>{p.accuracy === undefined ? "—" : Math.round(p.accuracy)}</b>
               </div>
-              <div className="phases">
-                {x.parts.map((p) => (
-                  <div key={p.phase}>
-                    <span>{p.phase}</span>
-                    <div className="track">
-                      <i style={{ width: (p.accuracy || 0) + "%" }} />
-                    </div>
-                    <b>
-                      {p.accuracy === undefined ? "—" : Math.round(p.accuracy)}
-                    </b>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            linked.accounts.length > 0 && <p>No reviewed games yet.</p>
-          )}
+            ))}
+          </div>
           {linked.accounts.length ? (
             <div className="linked">
               {linked.accounts.map((a) => (
@@ -311,47 +402,24 @@ export function Today({
                   <small>{siteName[a.site]}</small>
                 </span>
               ))}
-              <div className="spacer" />
-              <button
-                title="Check for new games"
-                disabled={linked.busy}
-                onClick={() => void linked.sync()}
-              >
-                <Icon name="flip" size={16} />
-                {linked.busy ? "Checking…" : "Check"}
-              </button>
-              <button title="Accounts" onClick={manage}>
-                <Icon name="sliders" size={16} />
-              </button>
             </div>
           ) : (
             <Connect connect={linked.connect} />
           )}
           {linked.problem && <p className="connect-error">{linked.problem}</p>}
-          {!!x.people.length && !linked.accounts.length && (
-            <label className="who">
-              You play as
-              <select
-                aria-label="Your name in imported games"
-                value={me}
-                onChange={(e) => choose(e.target.value)}
-              >
-                <option value="">Not sure</option>
-                {x.people.slice(0, 12).map(([n]) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-          )}
         </div>
         <div className="card week">
-          <h2>Last seven days</h2>
+          <Head
+            title="Last seven days"
+            to="See your week"
+            onClick={() => go({ room: "insights", tab: "week" })}
+          />
           <div className="bars">
             {x.week.map((d, i) => (
               <div
                 key={d.key}
                 className={i === 6 ? "now" : ""}
-                title={d.puzzles + d.fixes + " puzzles · " + d.games + " games"}
+                title={did([d]) || undefined}
               >
                 <i
                   style={{
@@ -362,14 +430,7 @@ export function Today({
               </div>
             ))}
           </div>
-          {totals.some(([n]) => n) && (
-            <p>
-              {totals
-                .filter(([n]) => n)
-                .map(([n, one, many]) => n + " " + (n === 1 ? one : many))
-                .join(" · ")}
-            </p>
-          )}
+          {total && <p>{total}</p>}
         </div>
         <div className="card resume">
           <h2>
@@ -383,6 +444,7 @@ export function Today({
           </h2>
           {x.paused ? (
             <div className="latest">
+              <Portrait b={x.paused.bot} />
               <div>
                 <b>Against {x.paused.bot.name}</b>
                 <small>
@@ -428,11 +490,14 @@ export function Today({
               </div>
             </div>
           ) : (
-            <>
-              <button className="outline" onClick={add}>
-                Import a game
-              </button>
-            </>
+            <div className="latest">
+              <Diagram p={position(INITIAL_FEN)} theme={skin} flip={false} />
+              <div>
+                <button className="outline" onClick={add}>
+                  Import a game
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </div>

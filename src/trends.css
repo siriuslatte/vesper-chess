@@ -1,0 +1,278 @@
+/* The overview of the Progress room. */
+.trends {
+  display: grid;
+  grid-template-rows: auto auto minmax(222px, 1fr) auto;
+  gap: 13px;
+  min-height: 100%;
+}
+@media (max-height: 700px) {
+  .trends {
+    grid-template-rows: auto auto minmax(196px, 1fr) auto;
+    gap: 10px;
+  }
+}
+.trends-switch {
+  display: flex;
+  gap: 5px;
+}
+.trends-switch button {
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+}
+.trends-switch button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: #2e3829;
+}
+.trends-bar,
+.trends-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px 18px;
+}
+.trends-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.trends-filters select {
+  max-width: 230px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.trends-filters .set {
+  border-color: var(--green);
+  color: var(--green);
+}
+.trends-filters .clear {
+  padding: 7px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.trends-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+}
+.trends-tiles .card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  padding: 11px 16px 12px;
+}
+.trends-tiles small {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.trends-tiles b {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 25px;
+  line-height: 1.25;
+}
+.trends-tiles .trends-columns {
+  justify-content: flex-end;
+}
+.trends-tiles .spark {
+  justify-self: end;
+  width: 100%;
+  max-width: 130px;
+  height: 32px;
+}
+.trends-tiles .trends-tally {
+  justify-self: end;
+  width: 100%;
+  max-width: 130px;
+  margin-top: -4px;
+}
+@media (max-width: 1180px) {
+  .trends-tiles .card {
+    padding-inline: 13px;
+  }
+  .trends-tiles b {
+    gap: 6px;
+    font-size: 23px;
+  }
+  .trends-tiles .trends-delta {
+    padding-inline: 6px;
+  }
+}
+.trends-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px 8px 12px;
+}
+.trends-key {
+  display: flex;
+  gap: 15px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.trends-key span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trends-pools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.trends-pools button {
+  gap: 8px;
+  padding: 5px 9px 5px 12px;
+  border-radius: 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.trends-pools button[aria-pressed="true"] {
+  background: var(--surface);
+  color: #edf1ea;
+}
+.trends-pools .trends-delta {
+  padding-inline: 4px;
+  background: none;
+}
+.trends-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 13px;
+}
+.trends-foot .card {
+  display: flex;
+  flex-direction: column;
+}
+.trends-parts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0 26px;
+  margin-block: auto;
+}
+.trends-parts > div {
+  display: grid;
+  align-content: start;
+  gap: 11px;
+}
+.trends-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 5px 9px;
+  font-size: 13.5px;
+}
+.trends-part span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.trends-part .piece {
+  width: 20px;
+  height: 20px;
+  margin: -3px 0;
+  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+    drop-shadow(0 0 0.5px #f4f3ea);
+}
+.trends-part .track {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.trends-part b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.trends-labels {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 5px;
+  min-height: 118px;
+  flex: 1;
+}
+.trends-labels > div {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: end;
+  gap: 4px;
+}
+.trends-labels b {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.trends-labels i {
+  width: 60%;
+  max-width: 24px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+}
+.trends-labels .badge {
+  width: 23px;
+  height: 23px;
+}
+.trends-none,
+.trends-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  flex: 1;
+  text-align: center;
+}
+.trends-blank {
+  position: relative;
+  min-height: 100%;
+  overflow: hidden;
+}
+.trends-blank > :not(svg:first-child) {
+  z-index: 1;
+}
+.trends-blank > svg:first-child {
+  position: absolute;
+  inset: 9% 0;
+  width: 100%;
+  height: 82%;
+}
+.trends-blank path {
+  vector-effect: non-scaling-stroke;
+}
+.trends-blank > svg:first-child path {
+  fill: none;
+  stroke: #283131;
+}
+.trends-blank > svg:first-child .trends-dream {
+  stroke: #46573f;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.trends-none .guide,
+.trends-blank .guide {
+  width: 92px;
+  height: 92px;
+}
+.trends-none b,
+.trends-blank b {
+  font-size: 17px;
+}
+.trends-more {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.trends-more .guide {
+  width: 58px;
+  height: 58px;
+}
+.trends-more b {
+  flex: 1;
+  font-size: 15.5px;
+}

@@ -137,6 +137,28 @@ const art = {
       <path d="M7.600 4.600h12.600v5.600H7.600z" fill="#f6efe0" />
     </>
   ),
+  insights: (
+    <>
+      <rect
+        x="2.600"
+        y="3"
+        width="22.800"
+        height="22"
+        rx="4.600"
+        fill="#5d5a8c"
+      />
+      <path
+        d="M7.400 20v-4.600M12 20v-7.400M16.600 20v-5.600M21 20V9.800"
+        stroke="#cfcbf0"
+        strokeWidth="2.700"
+      />
+      <path
+        d="M6.600 11.600 11.600 7.800l4.800 2.400 5-4.400"
+        stroke="#edbe47"
+        strokeWidth="2"
+      />
+    </>
+  ),
   mistakes: (
     <>
       <circle cx="12.600" cy="15.400" r="10.400" fill="#d45449" />

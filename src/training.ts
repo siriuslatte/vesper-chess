@@ -33,13 +33,22 @@ export type Book = Record<string, Progress>;
 const DAY = 86400000;
 export const gaps = [0, 1, 3, 7, 16, 35, 80];
 export const fresh = (): Progress => ({ box: 0, due: 0, runs: 0, clean: 0 });
+/** When the calendar day begins that lies so many days after a moment. */
+export function dayStart(days: number, now = Date.now()) {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime();
+}
 /** A clean run earns a longer break. Mistakes bring the line back sooner. */
 export function grade(
   old: Progress | undefined,
   mistakes: number,
   now = Date.now(),
 ): Progress {
-  const p = old || fresh();
+  const p = old || fresh(),
+    runs = p.runs + 1,
+    clean = p.clean + +(mistakes === 0);
+  // A repeat before its time is only practice, unless it goes wrong.
+  if (p.due > now && mistakes <= 2) return { ...p, runs, clean };
   const box =
     mistakes === 0
       ? Math.min(gaps.length - 1, p.box + 1)
@@ -48,17 +57,32 @@ export function grade(
         : 1;
   return {
     box,
-    due: now + (mistakes > 2 ? 0.2 : gaps[box]) * DAY,
-    runs: p.runs + 1,
-    clean: p.clean + +(mistakes === 0),
+    due: mistakes > 2 ? now + 0.2 * DAY : dayStart(gaps[box], now),
+    runs,
+    clean,
   };
 }
 export const isDue = (p: Progress | undefined, now = Date.now()) =>
   !!p && p.due <= now;
+/**
+ * Whether a finished run is one more line for the day. Playing a line from
+ * memory on the day it was learned is still the same one.
+ */
+export const another = (
+  old: Progress | undefined,
+  learn: boolean,
+  now = Date.now(),
+) => learn || !old || old.runs > 0 || old.due < dayStart(0, now);
+/** Lines that are due, without the ones that already counted for the day. */
+export const toReview = (book: Book, now = Date.now()) =>
+  Object.values(book).filter((p) => isDue(p, now) && another(p, false, now))
+    .length;
 export function when(p: Progress, now = Date.now()) {
-  const days = Math.ceil((p.due - now) / DAY);
-  return days <= 0
-    ? "Due now"
+  if (isDue(p, now)) return "Due now";
+  // Rounded, because a day has 23 or 25 hours when the clocks change.
+  const days = Math.round((dayStart(0, p.due) - dayStart(0, now)) / DAY);
+  return !days
+    ? "Later today"
     : days === 1
       ? "Tomorrow"
       : "In " + days + " days";

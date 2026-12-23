@@ -89,6 +89,7 @@ try {
   await click("Next move");
   await click("Return to position");
   await click("Settings");
+  await click("Engines");
   await click("Test GPU");
   await page.getByText(/Lc0 v.*RTX/).waitFor();
   await shot("gpu");

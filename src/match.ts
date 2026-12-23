@@ -1,5 +1,6 @@
-import { INITIAL_FEN, play, position, terminal } from "./game";
+import { INITIAL_FEN, play, position, terminal, type Root } from "./game";
 import { rivalById } from "./rivals";
+import { dayOf } from "./tactics";
 
 // A saved game remembers its clock by its place in this list, so the order
 // never changes and new clocks go at the end. `speeds` is the order on screen.
@@ -45,23 +46,93 @@ export type Match = {
   moves: string[];
   times: number[];
   remaining?: number;
+  /** Where the pieces stood at the start, when that was not the usual way. */
+  fen?: string;
+  /**
+   * Half-moves that were on the board when a game was taken up from a
+   * position of another one. They are nobody's moves in this game.
+   */
+  from?: number;
+  /**
+   * Half-moves of an opening that were on the board when the game began. The
+   * student chose them, so unlike a game with `from` this one counts.
+   */
+  book?: number;
+  /** How many half-moves had been played when a draw was last refused. */
+  refused?: number;
   end?: { reason: string; result: "1-0" | "0-1" | "1/2-1/2" };
 };
+const blackFirst = (m: Match) => +(m.fen?.split(" ")[1] === "b");
 export const turn = (m: Match): Color =>
-  m.moves.length % 2 ? "Black" : "White";
+  (m.moves.length + blackFirst(m)) % 2 ? "Black" : "White";
 export function newMatch(bot: string, side: Color, clock: number): Match {
   return {
     id: crypto.randomUUID(),
     bot,
     side,
     clock,
-    date: new Date().toISOString().slice(0, 10).replaceAll("-", "."),
+    date: dayOf().replaceAll("-", "."),
     moves: [],
     times: [],
   };
 }
+/** A game that goes on from a position, with the moves that led there. */
+export function matchFrom(
+  root: Root,
+  bot: string,
+  side: Color,
+  clock = 0,
+): Match {
+  const m = newMatch(bot, side, clock),
+    usual = root.fen === INITIAL_FEN;
+  if (usual && !root.moves.length) return m;
+  return {
+    ...m,
+    ...(!usual && { fen: root.fen }),
+    from: root.moves.length,
+    moves: root.moves.slice(),
+    times: root.moves.map(() => clocks[clock].seconds * 1000),
+  };
+}
+/** A game that begins at the end of an opening line. */
+export const matchAfter = (
+  moves: string[],
+  bot: string,
+  side: Color,
+): Match => ({
+  ...moves.reduce((m, u) => advance(m, u, 0), newMatch(bot, side, 0)),
+  ...(moves.length && { book: moves.length }),
+});
+/** Half-moves that were on the board before anybody played. */
+export const given = (m: Match) => m.from ?? m.book ?? 0;
+/** Something has been played since the game was set up. */
+export const begun = (m: Match) => m.moves.length > given(m);
+/** A saved game, when it is one that can go on. */
+export function readMatch(text: string | null): Match | undefined {
+  try {
+    const m = JSON.parse(text || "null");
+    if (
+      m &&
+      clocks[m.clock] &&
+      ["White", "Black"].includes(m.side) &&
+      !m.end &&
+      Array.isArray(m.times) &&
+      m.times.length === m.moves.length &&
+      m.moves.length <= 1024 &&
+      [m.from, m.book].every(
+        (n) =>
+          n === undefined ||
+          (Number.isInteger(n) && n >= 0 && n <= m.moves.length),
+      )
+    ) {
+      rivalById(m.bot);
+      viewMatch(m);
+      return m;
+    }
+  } catch {}
+}
 export function viewMatch(m: Match) {
-  const p = position(INITIAL_FEN),
+  const p = position(m.fen ?? INITIAL_FEN),
     history = [p.clone()];
   const notation = m.moves.map((move) => {
     const san = play(p, move);
@@ -75,6 +146,26 @@ export function timeLeft(m: Match, side: Color, elapsed: number) {
   const base = m.times.at(onMove ? -2 : -1) ?? clocks[m.clock].seconds * 1000;
   return onMove ? Math.max(0, (m.remaining ?? base) - elapsed) : base;
 }
+/**
+ * Measures how long the side to move has been thinking. It is read all the
+ * time, and still once a minute in a window nobody sees. A longer gap means
+ * that the PC was asleep, and that time is nobody's.
+ */
+export function stopwatch(now = () => performance.now()) {
+  let start = now(),
+    seen = start;
+  return {
+    restart() {
+      start = seen = now();
+    },
+    elapsed() {
+      const t = now();
+      if (t - seen > 90000) start += t - seen;
+      seen = t;
+      return Math.max(0, t - start);
+    },
+  };
+}
 const win = (white: boolean) => (white ? ("1-0" as const) : ("0-1" as const));
 export function resign(m: Match): Match {
   if (m.end) return m;
@@ -82,6 +173,12 @@ export function resign(m: Match): Match {
     ...m,
     end: { reason: "Resignation", result: win(m.side === "Black") },
   };
+}
+/** Both sides have agreed to a draw. */
+export function agree(m: Match): Match {
+  return m.end
+    ? m
+    : { ...m, end: { reason: "Draw agreed", result: "1/2-1/2" } };
 }
 export function flag(m: Match): Match {
   if (m.end) return m;
@@ -123,7 +220,8 @@ export function advance(m: Match, move: string, elapsed: number): Match {
 }
 export function takeBack(m: Match): Match {
   const count = turn(m) === m.side ? 2 : 1;
-  if (m.end || m.moves.length < count) return m;
+  // The moves that were there before the game stay on the board.
+  if (m.end || m.moves.length - count < given(m)) return m;
   return {
     ...m,
     moves: m.moves.slice(0, -count),
@@ -134,6 +232,19 @@ export function takeBack(m: Match): Match {
 export function formatTime(ms: number) {
   const s = Math.ceil(ms / 1000);
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+/** Move numbers and moves, two to a line, as a score sheet has them. */
+export function sheet(m: Match, notation = viewMatch(m).notation) {
+  type Move = { san: string; i: number };
+  const rows: { n: number; white?: Move; black?: Move }[] = [],
+    skip = blackFirst(m),
+    first = Number(m.fen?.split(" ")[5] ?? 1);
+  for (const [i, san] of notation.entries()) {
+    const black = (i + skip) % 2;
+    if (!i || !black) rows.push({ n: first + ((i + skip) >> 1) });
+    rows.at(-1)![black ? "black" : "white"] = { san, i };
+  }
+  return rows;
 }
 export function matchPgn(m: Match) {
   const bot = rivalById(m.bot),
@@ -155,25 +266,29 @@ export function matchPgn(m: Match) {
     VesperStrength: "Estimated Elo",
     VesperFinish: m.end?.reason || "In progress",
   };
-  if (!m.moves.length) {
+  if (m.fen || !m.moves.length) {
     headers.SetUp = "1";
-    headers.FEN = INITIAL_FEN;
+    headers.FEN = m.fen ?? INITIAL_FEN;
   }
-  const text = viewMatch(m)
-    .notation.map(
-      (san, i) =>
-        (i % 2 ? "" : 1 + i / 2 + ". ") +
-        san +
-        (tc.seconds
-          ? " {[%clk " +
-            Math.floor(Math.ceil(m.times[i] / 1000) / 3600) +
-            ":" +
-            formatTime((Math.ceil(m.times[i] / 1000) % 3600) * 1000).padStart(
-              5,
-              "0",
-            ) +
-            "]}"
-          : ""),
+  const clock = (i: number) =>
+    tc.seconds
+      ? " {[%clk " +
+        Math.floor(Math.ceil(m.times[i] / 1000) / 3600) +
+        ":" +
+        formatTime((Math.ceil(m.times[i] / 1000) % 3600) * 1000).padStart(
+          5,
+          "0",
+        ) +
+        "]}"
+      : "";
+  const text = sheet(m)
+    .map(
+      ({ n, white, black }) =>
+        n +
+        (white ? ". " : "... ") +
+        [white, black]
+          .flatMap((x) => (x ? [x.san + clock(x.i)] : []))
+          .join(" "),
     )
     .join(" ");
   return (
