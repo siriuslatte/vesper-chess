@@ -1,0 +1,361 @@
+/* The panel beside an exercise. It fills what the exercise itself leaves. */
+.dots.puzzle-marks {
+  gap: 4px;
+  min-height: 18px;
+  padding: 0 20px 10px;
+}
+.puzzle-marks i {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  animation: puzzle-pop 0.22s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+.puzzle-marks .won {
+  background: #56783f
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.500 6.300l2.500 2.500 4.500-5.300' fill='none' stroke='%23f3f8ec' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 68% no-repeat;
+}
+.puzzle-marks .lost {
+  background: #98493e
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 3l6 6m0-6l-6 6' fill='none' stroke='%23fbeeea' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / 68% no-repeat;
+}
+.puzzle-marks .now {
+  background: #ffffff0a;
+}
+@keyframes puzzle-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.puzzle-run {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--deep);
+  color: var(--muted);
+}
+.puzzle-run svg {
+  width: 19px;
+  height: 19px;
+  fill: #5c635d;
+}
+.puzzle-run b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.puzzle-run.on {
+  border-color: #6a5334;
+  background: #2f2920;
+  color: #f2dcc0;
+}
+.puzzle-run.on svg {
+  fill: #e6a25e;
+}
+.puzzle-run.on b {
+  animation: puzzle-pop 0.25s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+/* The same two boxes as .outcome, so nothing moves when they change. */
+.puzzle-standing {
+  display: flex;
+  gap: 9px;
+  margin: 12px 0;
+}
+.puzzle-standing > div {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  padding: 10px 13px;
+  background: var(--deep);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.puzzle-standing b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.puzzle-standing .up {
+  color: #b1d98c;
+}
+.puzzle-standing .down {
+  color: #eda093;
+}
+.puzzle-pips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+}
+.puzzle-pips i {
+  width: 22px;
+  height: 7px;
+  border-radius: 7px;
+  background: #3a433f;
+}
+.puzzle-pips .on {
+  background: var(--green);
+}
+.puzzle-track {
+  height: 7px;
+  border-radius: 7px;
+  background: #2f3836;
+  overflow: hidden;
+}
+.puzzle-track i {
+  display: block;
+  height: 100%;
+  border-radius: 7px;
+  background: #8eb468;
+}
+.puzzle-track .low {
+  background: #cf7565;
+}
+.puzzle-track .mid {
+  background: #d8b45a;
+}
+.puzzle-ideas,
+.puzzle-kinds {
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--deep);
+}
+.puzzle-ideas {
+  margin: 0 0 12px;
+}
+.puzzle-ideas > div,
+.puzzle-kinds > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 10px;
+}
+.puzzle-ideas span {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.puzzle-ideas b,
+.puzzle-kinds b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.puzzle-kinds > div {
+  grid-template-columns: 98px minmax(0, 1fr) 38px;
+}
+.puzzle-kinds span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.puzzle-track .Blunder {
+  background: #cd5548;
+}
+.puzzle-track .Mistake {
+  background: #d98a4e;
+}
+.puzzle-track .Miss {
+  background: #b9695c;
+}
+/* The moves of a puzzle have their line before the first one is played. */
+.puzzle-marks ~ .lesson-body > .strip {
+  min-height: 1lh;
+}
+/* The pictures take what is left and never make the panel scroll. What does
+   not fit in full goes to a second column, which is out of sight. */
+.solve .lesson-body > .puzzle-beside {
+  flex: 1 1 0;
+  min-height: 0;
+  container-type: size;
+}
+.puzzle-beside > div {
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  gap: 12px;
+  height: 100%;
+  overflow: hidden;
+}
+.puzzle-beside > div > * {
+  width: 100%;
+}
+.puzzle-course,
+.puzzle-days {
+  flex: 2 1 78px;
+  min-height: 0;
+  max-height: 292px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--deep);
+}
+.puzzle-days {
+  flex-basis: 94px;
+}
+.puzzle-beside .puzzle-kinds {
+  flex: var(--rows) 1 calc(17px + 29px * var(--rows));
+  max-height: calc(26px + 88px * var(--rows));
+  align-content: space-evenly;
+}
+.puzzle-beside .cost {
+  flex: 0 1 76px;
+}
+.puzzle-course {
+  display: flex;
+  gap: 9px;
+  padding: 8px 10px 8px 0;
+  overflow: hidden;
+}
+.puzzle-course > div {
+  position: relative;
+  flex: 1;
+}
+.puzzle-course > .puzzle-scale {
+  flex: 0 0 30px;
+}
+.puzzle-course svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.puzzle-course polyline,
+.puzzle-grid {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.puzzle-course .puzzle-grid {
+  stroke: #3a4644;
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+.puzzle-course i {
+  position: absolute;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 3px var(--deep);
+  transition: top 0.35s;
+}
+.puzzle-scale small {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font-variant-numeric: tabular-nums;
+}
+.puzzle-days {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  padding: 9px 14px 7px;
+}
+/* A week without anything has a word instead of bars. */
+.puzzle-days > p {
+  position: absolute;
+  inset: 0 0 30px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #d3d8ce;
+  font-size: 15px;
+  font-weight: 600;
+}
+.puzzle-days > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-height: 0;
+}
+.puzzle-days i {
+  width: 100%;
+  max-width: 34px;
+  border-radius: 3px;
+  background: #52633f;
+  transition: height 0.3s;
+}
+.puzzle-days .lost {
+  background: #7a4238;
+}
+.puzzle-days .won {
+  min-height: 3px;
+}
+.puzzle-days .won[style*="height: 0%"] {
+  background: #2f3836;
+}
+.puzzle-days .now .won:not([style*="height: 0%"]) {
+  background: linear-gradient(#d3eba7, #9bc375);
+}
+.puzzle-days span {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.puzzle-days small {
+  padding-top: 3px;
+}
+.puzzle-days .now small,
+.puzzle-days .now span {
+  color: #edf1ea;
+  font-weight: 700;
+}
+/* The first one has no other column to go to. */
+@container (height < 104px) {
+  .puzzle-beside .puzzle-kinds:not(.cost) {
+    display: none;
+  }
+}
+@container (height < 76px) {
+  .puzzle-beside .cost {
+    display: none;
+  }
+}
+@container (height < 62px) {
+  .puzzle-beside > div {
+    display: none;
+  }
+}
+/* On a tall screen the same rows are drawn larger. */
+@container (height > 480px) {
+  .puzzle-kinds:not(.cost) > div {
+    grid-template-columns: 124px minmax(0, 1fr) 40px;
+    font-size: 16px;
+  }
+  .puzzle-kinds .badge {
+    width: 27px;
+    height: 27px;
+  }
+  .puzzle-kinds:not(.cost) .puzzle-track {
+    height: 11px;
+  }
+}
+/* A greeting without a second line sits in the middle. */
+.puzzle-marks ~ .lesson-body .say > div {
+  align-self: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .puzzle-marks i,
+  .puzzle-run.on b {
+    animation: none;
+  }
+  .puzzle-course i,
+  .puzzle-days i {
+    transition: none;
+  }
+}

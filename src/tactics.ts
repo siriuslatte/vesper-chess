@@ -227,6 +227,9 @@ export type Kept = {
   themes: Record<string, [number, number]>;
   seen: string[];
   again: Record<string, Again>;
+  /** Puzzles solved in a row, now and at the most. */
+  run: number;
+  longest: number;
 };
 export const fresh = (): Kept => ({
   rating: 1200,
@@ -235,6 +238,8 @@ export const fresh = (): Kept => ({
   themes: {},
   seen: [],
   again: {},
+  run: 0,
+  longest: 0,
 });
 /** Whatever was saved, as far as it can still be trusted. */
 export function read(text: string | null): Kept {
@@ -244,6 +249,8 @@ export function read(text: string | null): Kept {
     if (Number.isFinite(s.rating))
       k.rating = Math.max(400, Math.min(3400, Math.round(s.rating)));
     if (Number.isInteger(s.played) && s.played > 0) k.played = s.played;
+    if (Number.isInteger(s.run) && s.run > 0) k.run = s.run;
+    if (Number.isInteger(s.longest)) k.longest = Math.max(k.run, s.longest);
     for (const [day, v] of Object.entries(s.days || {}))
       if (
         /^\d{4}-\d\d-\d\d$/.test(day) &&
@@ -288,6 +295,50 @@ export const change = (k: Kept, puzzle: number, solved: boolean, rd?: number) =>
     weight(k.played) * trust(rd) * (+solved - chance(k.rating, puzzle)),
   );
 const DAY = 86400000;
+/** The puzzles that have been shown, with one more. */
+const shown = (seen: string[], id: string) =>
+  [...seen.filter((x) => x !== id), id].slice(-20000);
+/** The list of repeats with one more puzzle that went wrong. */
+function toRepeat(list: Kept["again"], p: Puzzle, now: number) {
+  const again: Kept["again"] = {
+    ...list,
+    [p.id]: { ...p, progress: { box: 1, due: now + DAY, runs: 0, clean: 0 } },
+  };
+  // The oldest go first when the list of repeats grows too long.
+  for (const a of Object.values(again)
+    .sort((x, y) => y.progress.due - x.progress.due)
+    .slice(150))
+    delete again[a.id];
+  return again;
+}
+/** Today's line with one more puzzle, and the rating after it. */
+function counted(k: Kept, solved: boolean, rating: number, now: number) {
+  const day = dayOf(now),
+    [, won = 0, lost = 0] = k.days[day] || [],
+    days: Kept["days"] = {
+      ...k.days,
+      [day]: [rating, won + +solved, lost + +!solved],
+    };
+  for (const old of Object.keys(days).sort().slice(0, -400)) delete days[old];
+  return days;
+}
+/**
+ * A puzzle outside the rating, such as one of a rush: when it comes up, and
+ * again with how it went. It counts for the day and is not shown another
+ * time, unless it went wrong: then it waits with the other repeats.
+ */
+export function aside(
+  k: Kept,
+  p: Puzzle,
+  solved?: boolean,
+  now = Date.now(),
+): Kept {
+  const next = { ...k, seen: shown(k.seen, p.id) };
+  if (solved === undefined) return next;
+  next.days = counted(k, solved, k.rating, now);
+  if (!solved) next.again = toRepeat(k.again, p, now);
+  return next;
+}
 /** Everything after one puzzle at the student's level. */
 export function record(
   k: Kept,
@@ -296,37 +347,25 @@ export function record(
   now = Date.now(),
 ): Kept {
   const rating = Math.max(
-      400,
-      Math.min(3400, k.rating + change(k, p.rating, solved, p.rd)),
-    ),
-    day = dayOf(now),
-    [, won = 0, lost = 0] = k.days[day] || [];
-  const days = { ...k.days, [day]: [rating, won + +solved, lost + +!solved] };
-  for (const old of Object.keys(days).sort().slice(0, -400)) delete days[old];
+    400,
+    Math.min(3400, k.rating + change(k, p.rating, solved, p.rd)),
+  );
   const marks = { ...k.themes };
   for (const t of p.themes)
     if (themeOf(t)) {
       const [a = 0, b = 0] = marks[t] || [];
       marks[t] = [a + +solved, b + +!solved];
     }
-  const again = { ...k.again };
-  if (!solved)
-    again[p.id] = {
-      ...p,
-      progress: { box: 1, due: now + DAY, runs: 0, clean: 0 },
-    };
-  // The oldest go first when the list of repeats grows too long.
-  for (const a of Object.values(again)
-    .sort((x, y) => y.progress.due - x.progress.due)
-    .slice(150))
-    delete again[a.id];
+  const run = solved ? k.run + 1 : 0;
   return {
     rating,
     played: k.played + 1,
-    days: days as Kept["days"],
+    days: counted(k, solved, rating, now),
     themes: marks,
-    seen: [...k.seen.filter((id) => id !== p.id), p.id].slice(-20000),
-    again,
+    seen: shown(k.seen, p.id),
+    again: solved ? k.again : toRepeat(k.again, p, now),
+    run,
+    longest: Math.max(k.longest, run),
   };
 }
 /** After a second try at a failed puzzle. Three clean ones and it is learned. */
@@ -342,7 +381,7 @@ export function repeated(
     again = { ...k.again };
   if (clean && progress.box >= 4) delete again[id];
   else again[id] = { ...a, progress };
-  return { ...k, again };
+  return { ...k, again, days: counted(k, clean, k.rating, now) };
 }
 /** Failed puzzles whose time has come, the longest waiting first. */
 export const waiting = (k: Kept, now = Date.now()) =>
@@ -379,3 +418,38 @@ export function score(k: Kept, theme: string) {
   const [won = 0, lost = 0] = k.themes[theme] || [];
   return won + lost >= 4 ? won / (won + lost) : undefined;
 }
+/** Today's puzzles, and how far they moved the rating. Nothing before the first. */
+export function today(k: Kept, now = Date.now()) {
+  const day = dayOf(now),
+    line = k.days[day];
+  if (!line) return;
+  const before = Object.keys(k.days)
+    .filter((d) => d < day)
+    .sort()
+    .at(-1);
+  return {
+    solved: line[1],
+    missed: line[2],
+    change: line[0] - (before ? k.days[before][0] : fresh().rating),
+  };
+}
+/** The last days, today at the end. */
+export const lastDays = (days = 7, now = Date.now()) =>
+  Array.from({ length: days }, (_, i) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - (days - 1 - i));
+    return dayOf(d.getTime());
+  });
+/** Puzzles solved and missed on each of them. */
+export const lately = (k: Kept, days = 7, now = Date.now()) =>
+  lastDays(days, now).map((key) => {
+    const [, solved = 0, missed = 0] = k.days[key] || [];
+    return { key, solved, missed };
+  });
+/** The rating at the end of each day before today that had puzzles. */
+export const levels = (k: Kept, most = 30, now = Date.now()) =>
+  Object.keys(k.days)
+    .filter((d) => d < dayOf(now))
+    .sort()
+    .slice(-most)
+    .map((d) => k.days[d][0]);

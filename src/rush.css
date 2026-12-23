@@ -1,0 +1,606 @@
+/* Puzzle rush. The lesson layout is in openings.css, the marks and the two
+   boxes with figures in puzzle-side.css. */
+.rush .lesson-panel {
+  container: rush-panel / size;
+}
+.rush-lobby,
+.rush-play,
+.rush-end {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 2px 16px 14px;
+}
+.rush .rush-lobby .say {
+  align-items: center;
+  margin: 0;
+}
+.rush-lobby .say .guide {
+  align-self: center;
+}
+.rush-ways {
+  display: grid;
+  gap: 9px;
+}
+.rush-ways > button {
+  justify-content: flex-start;
+  gap: 13px;
+  padding: 10px 15px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.rush-ways > button:hover {
+  transform: translateY(-2px);
+  border-color: var(--green);
+}
+.rush-ways > button > b {
+  flex: 1;
+  font-size: 18px;
+  text-align: left;
+}
+.rush-ways > button > span:not(.rush-art) {
+  display: grid;
+  justify-items: end;
+  min-width: 34px;
+}
+.rush-ways .spark {
+  flex: 0 1 84px;
+  min-width: 0;
+}
+.rush-ways strong {
+  font-size: 21px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.rush-ways > button > svg:last-child {
+  color: var(--green);
+}
+.rush-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 13px;
+  background: #463c28;
+  color: #ecc77d;
+}
+.rush-art.five {
+  background: #2d3c46;
+  color: #9dc7e0;
+}
+.rush-art.survival {
+  background: #2e422f;
+}
+.rush-art .piece {
+  width: 44px;
+  height: 44px;
+}
+.rush-dial {
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rush-dial .rush-slice {
+  fill: currentColor;
+  fill-opacity: 0.32;
+  stroke: none;
+}
+/* A run that does not fit in full goes to a second column, out of sight. */
+.rush-past {
+  display: flex;
+  flex: 0 1 auto;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  column-gap: 30px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--deep);
+}
+.rush-past > div {
+  display: grid;
+  grid-template-columns: 34px 40px minmax(0, 1fr) 66px 72px;
+  flex: 1 0 45px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.rush-past > div + div {
+  border-top: 1px solid var(--line);
+}
+.rush-past > div > b {
+  font-size: 18px;
+}
+.rush-past > div > span:not([class]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: #d3d8ce;
+  font-weight: 600;
+}
+.rush-past .room-icon {
+  width: 18px;
+  height: 18px;
+}
+.rush-past small {
+  text-align: right;
+}
+.rush-past .rush-art {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.rush-past .rush-art svg,
+.rush-past .rush-art .piece {
+  width: 25px;
+  height: 25px;
+}
+.rush-misses {
+  display: flex;
+  gap: 4px;
+}
+.rush-misses i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #333e3e;
+}
+.rush-misses .lost {
+  background: #d97f70;
+}
+/* The run itself. */
+.rush-board {
+  position: relative;
+}
+.rush-board::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+.rush-board.right::after {
+  box-shadow: inset 0 0 0 6px #a9d57f;
+  animation: rush-flash 0.3s ease-out;
+}
+.rush-board.wrong::after {
+  background: #d6493c66;
+  box-shadow: inset 0 0 0 8px #e2574a;
+  animation: rush-flash 0.45s ease-out;
+}
+@keyframes rush-flash {
+  from {
+    opacity: 1;
+  }
+}
+.rush-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 6px;
+  background: #101616d9;
+  /* Nothing flickers when the puzzle is there at once. */
+  animation: rush-in 0.2s 0.15s backwards;
+}
+.rush-wait .guide {
+  width: 110px;
+}
+.rush-wait p {
+  margin: 0;
+  font-size: 15px;
+}
+@keyframes rush-in {
+  from {
+    opacity: 0;
+  }
+}
+.rush-dots {
+  display: flex;
+  gap: 9px;
+}
+.rush-dots i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: rush-dot 0.9s infinite alternate;
+}
+.rush-dots i:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.rush-dots i:nth-child(3) {
+  animation-delay: 0.5s;
+}
+@keyframes rush-dot {
+  from {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+}
+.rush-record {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--deep);
+}
+.rush-record b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.rush-record.beaten {
+  border-color: #6d8353;
+  background: #2e3829;
+  color: var(--green);
+}
+.rush-record.beaten small {
+  color: inherit;
+}
+.rush-clock {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px 14px 12px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: #f5f3e8;
+  color: #23271f;
+  transition: background-color 0.2s;
+}
+.rush-clock.black {
+  background: #101515;
+  box-shadow: inset 0 0 0 1px var(--line-bright);
+  color: #f0f3ec;
+}
+.rush-clock.idle {
+  opacity: 0.55;
+}
+.rush-clock .piece {
+  width: 62px;
+  height: 62px;
+  flex: none;
+}
+.rush-clock.black .piece {
+  filter: drop-shadow(0 0 0.7px #f4f3ea) drop-shadow(0 0 0.7px #f4f3ea);
+}
+.rush-clock b {
+  flex: 1;
+  font-size: 62px;
+  line-height: 1;
+  letter-spacing: -2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rush-clock .rush-side {
+  font-size: 27px;
+  letter-spacing: -0.6px;
+  text-align: left;
+}
+.rush-clock > i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  border-radius: 0 5px 5px 0;
+  background: #7ba254;
+  transition: width 0.1s linear;
+}
+.rush-clock.low b {
+  color: #c43f31;
+}
+.rush-clock.low.black b {
+  color: #f0897b;
+}
+.rush-clock.low > i {
+  background: #d6594a;
+}
+.rush-score {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.rush-score > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 78px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--deep);
+}
+.rush-score > div:first-child {
+  flex-direction: column;
+}
+.rush-score b {
+  font-size: 38px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: puzzle-pop 0.22s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+.rush-lives {
+  gap: 2px;
+}
+.rush-lives .piece {
+  display: block;
+  width: 44px;
+  height: 44px;
+  transform-origin: 50% 88%;
+  transition:
+    transform 0.4s cubic-bezier(0.5, 0, 0.8, 1.2),
+    opacity 0.4s;
+}
+.rush-lives .fallen .piece {
+  opacity: 0.38;
+  transform: translate(-22%, -3px) rotate(82deg) scale(0.86);
+}
+.rush .dots.puzzle-marks {
+  flex-wrap: wrap;
+  max-height: 84px;
+  padding: 0;
+  overflow: hidden;
+}
+/* The steps take what room is left, and step aside where there is none. */
+.rush-steps {
+  flex: 1 1 0;
+  min-height: 0;
+  container-type: size;
+}
+.rush-steps > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 100%;
+  max-height: 560px;
+  padding: 46px 14px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: linear-gradient(#1a2425, var(--deep) 60%);
+}
+.rush-steps i {
+  position: relative;
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+  background: #263130;
+  transition: height 0.3s;
+}
+.rush-steps .past {
+  background: linear-gradient(#5c7347, #33432d);
+}
+.rush-steps .won {
+  background: linear-gradient(#b7d98d, #5f7f45);
+}
+.rush-steps .lost {
+  background: linear-gradient(#d97f70, #713d35);
+}
+.rush-steps .piece {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin-bottom: -3px;
+  transform: translateX(-50%);
+}
+@container (height < 100px) {
+  .rush-steps > div {
+    padding-top: 12px;
+  }
+  .rush-steps .piece {
+    display: none;
+  }
+}
+@container (height < 38px) {
+  .rush-steps > div {
+    display: none;
+  }
+}
+/* After it. */
+.rush-hero {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px 12px 14px;
+  border: 1px solid #44523a;
+  border-radius: 15px;
+  background: linear-gradient(100deg, #2b3427, var(--panel) 85%);
+}
+.rush-hero.fresh {
+  border-color: #6d5c36;
+  background: linear-gradient(100deg, #3d3420, var(--panel) 85%);
+}
+.rush-hero .guide {
+  width: 82px;
+  flex: none;
+}
+.rush-hero > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.rush-hero h3 {
+  font-size: 16px;
+  line-height: 1.3;
+}
+.rush-total {
+  font-size: 58px;
+  line-height: 1;
+  letter-spacing: -2px;
+  font-variant-numeric: tabular-nums;
+}
+.rush-hero.fresh .rush-total {
+  color: #f2d27a;
+}
+.rush .puzzle-standing {
+  flex: none;
+  margin: 0;
+}
+.rush-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 150px));
+  flex: none;
+  gap: 9px;
+}
+.rush-cards button {
+  display: grid;
+  align-content: start;
+  justify-content: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--deep);
+}
+.rush-cards button:hover {
+  border-color: var(--line-bright);
+}
+.rush-cards button[aria-pressed="true"] {
+  border-color: var(--green);
+}
+.rush-cards span:has(> b) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+}
+.rush-cards span > i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d97f70;
+}
+.rush-cards span > .won {
+  background: #9bc375;
+}
+.rush-cards span > .rush-open {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--muted);
+}
+.rush-cards b {
+  overflow: hidden;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+}
+.rush-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.rush-line > button {
+  align-self: stretch;
+  padding: 6px;
+  background: var(--deep);
+  border: 1px solid var(--line);
+}
+.rush .rush-line .strip {
+  flex: 1;
+  gap: 2px 4px;
+  margin: 0;
+  /* Three rows, each a line of text in its button. */
+  max-height: calc(3lh + 22px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.rush-line .strip button {
+  font-variant-numeric: tabular-nums;
+}
+.rush .chips {
+  flex: none;
+}
+@container rush-panel (height < 700px) {
+  .rush-hero {
+    padding-block: 7px;
+  }
+  .rush-hero .guide {
+    width: 60px;
+  }
+  .rush-total {
+    font-size: 46px;
+  }
+  /* One row of themes is enough where the room is short. */
+  .rush-end .chips {
+    max-height: calc(1lh + 8px);
+    overflow: hidden;
+  }
+}
+@container rush-panel (height > 860px) {
+  .rush-clock .piece {
+    width: 88px;
+    height: 88px;
+  }
+  .rush-clock b {
+    font-size: 88px;
+  }
+  .rush-clock .rush-side {
+    font-size: 34px;
+  }
+  .rush-score > div {
+    height: 112px;
+  }
+  .rush-score b {
+    font-size: 54px;
+  }
+  .rush-lives .piece {
+    width: 58px;
+    height: 58px;
+  }
+  .rush .dots.puzzle-marks {
+    gap: 6px;
+    max-height: 104px;
+  }
+  .rush .puzzle-marks i {
+    width: 24px;
+    height: 24px;
+  }
+  .rush-hero {
+    padding-block: 20px;
+  }
+  .rush-hero .guide {
+    width: 104px;
+  }
+  .rush-total {
+    font-size: 76px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rush-score b,
+  .rush-dots i,
+  .rush-board.right::after,
+  .rush-wait {
+    animation: none;
+  }
+  .rush-lives .piece,
+  .rush-steps i,
+  .rush-clock > i {
+    transition: none;
+  }
+}
