@@ -1,11 +1,17 @@
 // Exercises for seeing the board: the names and colors of the squares, the
 // ways of a knight, and games to follow without the pieces.
 import { Chess } from "chessops/chess";
-import { attacks, knightAttacks, pawnAttacks } from "chessops/attacks";
+import {
+  bishopAttacks,
+  kingAttacks,
+  knightAttacks,
+  pawnAttacks,
+  rookAttacks,
+} from "chessops/attacks";
 import { makeFen, INITIAL_FEN } from "chessops/fen";
 import type { SquareSet } from "chessops/squareSet";
 import type { Color, Role } from "chessops/types";
-import { parseSquare } from "chessops/util";
+import { parseSquare, parseUci } from "chessops/util";
 import { parseSan } from "chessops/san";
 import replyData from "../assets/replies.json";
 import { legal, play, position, sq, uci } from "./game";
@@ -57,6 +63,12 @@ export function readSight(text: string | null): Sight {
   } catch {}
   return out;
 }
+/**
+ * The points of a round. Where half of all guesses are right a wrong one takes
+ * a point away, but nobody has to climb back from below zero.
+ */
+export const points = (answers: boolean[], strict: boolean) =>
+  answers.reduce((s, ok) => (ok ? s + 1 : strict ? Math.max(0, s - 1) : s), 0);
 /** A finished round joins the others. */
 export function scored(s: Sight, drill: Drill, score: number): Sight {
   return {
@@ -212,15 +224,29 @@ const worth: Record<Role, number> = {
   queen: 9,
   king: 100,
 };
-/** Pieces of one side that hit a square. */
-function hitters(p: Chess, n: number, by: Color) {
-  const { board } = p,
-    reach = (role: Role) =>
-      attacks({ role, color: other(by) }, n, board.occupied).intersect(
-        board.pieces(by, role),
-      );
-  return (["pawn", "knight", "bishop", "rook", "queen", "king"] as const)
-    .map((role): [Role, SquareSet] => [role, reach(role)])
+/** The position after a legal move. Writing the move down would take longer. */
+function after(p: Chess, m: string) {
+  const q = p.clone();
+  q.play(parseUci(m)!);
+  return q;
+}
+/** Pieces of one side that hit a square, the cheapest first. */
+function hitters({ board }: Chess, n: number, by: Color) {
+  const slants = bishopAttacks(n, board.occupied),
+    lines = rookAttacks(n, board.occupied),
+    reach: [Role, SquareSet][] = [
+      ["pawn", pawnAttacks(other(by), n)],
+      ["knight", knightAttacks(n)],
+      ["bishop", slants],
+      ["rook", lines],
+      ["queen", slants.union(lines)],
+      ["king", kingAttacks(n)],
+    ];
+  return reach
+    .map(([role, from]): [Role, SquareSet] => [
+      role,
+      from.intersect(board[role]).intersect(board[by]),
+    ])
     .filter(([, set]) => set.nonEmpty());
 }
 /** What a capture on a square wins, counting one piece taken back. */
@@ -246,17 +272,12 @@ function careful(p: Chess, chance: Chance) {
       ),
       { role } = p.board.get(from)!,
       prey = p.board.get(to),
-      q = p.clone();
-    play(q, m);
-    let lost = 0;
-    for (const n of q.board[me].without(q.board.kingOf(me)!))
-      lost = Math.max(lost, wins(q, n, other(me)));
+      q = after(p, m);
     const minor = role === "knight" || role === "bishop",
       castles = role === "king" && Math.abs(from - to) === 2;
-    const value =
+    const hope =
       (prey ? worth[prey.role] : 0) +
-      (m[4] ? 8 : 0) -
-      lost +
+      (m[4] ? 8 : 0) +
       (q.isCheck() ? 0.2 : 0) +
       (castles ? 2 : role === "king" && early ? -1 : 0) +
       (minor ? (+(from >> 3 === home) - +(to >> 3 === home)) * 0.7 : 0) +
@@ -264,7 +285,13 @@ function careful(p: Chess, chance: Chance) {
       // Endgames move on: pawns run and nobody shuffles about.
       (role === "pawn" && p.board.occupied.size() < 16 ? 0.4 : 0) +
       chance() * 0.8;
-    if (value > top) [top, best] = [value, m];
+    // What is left hanging only makes a move worse, and it takes the longest
+    // to work out.
+    if (hope <= top) continue;
+    let lost = 0;
+    for (const n of q.board[me].without(q.board.kingOf(me)!))
+      lost = Math.max(lost, wins(q, n, other(me)));
+    if (hope - lost > top) [top, best] = [hope - lost, m];
   }
   return best;
 }
@@ -298,25 +325,25 @@ export function questions({ history, ucis }: Run): Ask[] {
     out: Ask[] = [],
     ask = (kind: Ask["kind"], answer: string, text: string) =>
       out.push({ kind, answer, text }),
-    // The square in the last move is only read, not remembered.
-    read = ucis.length > 2 ? ucis.at(-1)!.slice(2, 4) : "";
+    // The square in the last move is still in the ear.
+    read = ucis.at(-1)?.slice(2, 4);
   const moved = new Set(ucis.map((m) => m.slice(2, 4)));
   for (const color of ["white", "black"] as const)
     for (const role of ["queen", "rook", "bishop", "knight", "king"] as const) {
       const n = p.board.pieces(color, role).singleSquare(),
         name = color + " " + role;
       if (n === undefined) continue;
-      if (moved.has(sq(n)) && sq(n) !== read)
+      if (moved.has(sq(n)) && (sq(n) !== read || ucis.length < 3))
         ask("find", sq(n), "Where is the " + name + "?");
       const foes = hitters(p, n, other(color)).flatMap(([, set]) => [...set]);
-      if (foes.length !== 1) continue;
+      if (foes.length !== 1 || sq(foes[0]) === read) continue;
       if (role === "queen" || role === "rook")
         ask(
           "hit",
           sq(foes[0]),
           "Something attacks the " + name + ". Where is it?",
         );
-      else if (role === "king" && sq(foes[0]) !== read && !p.isEnd())
+      else if (role === "king" && !p.isEnd())
         ask("check", sq(foes[0]), side(color) + " is in check. Where from?");
     }
   if (p.isEnd()) return out;
@@ -324,10 +351,10 @@ export function questions({ history, ucis }: Run): Ask[] {
     checks: string[] = [],
     mates: string[] = [];
   for (const m of legal(p)) {
-    const q = p.clone();
-    play(q, m);
+    const q = after(p, m);
+    if (!q.isCheck()) continue;
+    checks.push(m);
     if (q.isCheckmate()) mates.push(m);
-    if (q.isCheck()) checks.push(m);
   }
   if (mates.length === 1 && mates[0].length === 4)
     ask("mate", mates[0], me + " mates in one. Show me the move.");
@@ -344,12 +371,9 @@ export function questions({ history, ucis }: Run): Ask[] {
         : []),
     ]),
   );
-  if (prey.size === 1)
-    ask(
-      "take",
-      sq([...prey][0]),
-      me + " can take just one thing. Where is it?",
-    );
+  const [only] = prey;
+  if (prey.size === 1 && sq(only) !== read)
+    ask("take", sq(only), me + " can take just one thing. Where is it?");
   return out;
 }
 /** How often each kind comes up. Finding a piece is where everybody starts. */
@@ -365,16 +389,18 @@ const likes = (level: number): Record<Ask["kind"], number> => ({
 const crowd = (level: number) =>
   level < 4 ? 9 : level < 6 ? 14 : level < 9 ? 22 : 32;
 /**
- * A stretch of a game that is `level` half-moves long, with a question.
- * `before` holds the kinds that were asked last, so they take turns.
+ * Looks for a stretch of a game that is `level` half-moves long, with a
+ * question. `before` holds the kinds that were asked last, so they take turns.
+ * It stops for breath after every game, so the window can go on.
  */
-export function story(
+export function* seek(
   level: number,
   chance: Chance,
   before: string[] = [],
-): Story {
+): Generator<void, Story> {
   const found = new Map<Ask["kind"], Story[]>();
-  for (let tries = 0; tries < 20; tries++) {
+  for (let tries = 0; tries < 20 || !found.size; tries++) {
+    if (tries) yield;
     const g = invent(chance),
       starts = g.history.flatMap((p, from) => {
         const size = p.board.occupied.size();
@@ -402,6 +428,14 @@ export function story(
       chance,
     );
   return pick(found.get(kind)!, chance);
+}
+/** The same without a rest. */
+export function story(...how: Parameters<typeof seek>): Story {
+  const job = seek(...how);
+  for (;;) {
+    const step = job.next();
+    if (step.done) return step.value;
+  }
 }
 /** The next length after an answer. */
 export const nextLevel = (level: number, right: boolean) =>

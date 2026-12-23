@@ -72,14 +72,61 @@ export function Figures({ list }: { list: [string, ReactNode][] }) {
   );
 }
 const cheers = ["Well done.", "Good round.", "Nice work."];
-export function Verdict({ best, text }: { best: boolean; text: string }) {
+export function Verdict({
+  best,
+  none,
+  text,
+}: {
+  best: boolean;
+  /** Not one answer was right. */
+  none: boolean;
+  text: string;
+}) {
   const cheer = useRef(cheers[Math.floor(Math.random() * 3)]).current;
   return (
     <div className="say">
       <Guide mood={best ? "happy" : "calm"} />
       <div>
-        <h3>{best ? "Your best yet!" : cheer}</h3>
+        <h3>{best ? "Your best yet!" : none ? "Not your round." : cheer}</h3>
         {text && <p>{text}</p>}
+      </div>
+    </div>
+  );
+}
+/** A ring around the score of a round, with a line below it if there is one. */
+export function Dial({
+  score,
+  share = 1,
+  low,
+  children,
+}: {
+  score: number;
+  /** How much of the ring is left. */
+  share?: number;
+  low?: boolean;
+  children?: ReactNode;
+}) {
+  const r = 54,
+    around = 2 * Math.PI * r;
+  return (
+    <div className={"vision-dial" + (low ? " low" : "")}>
+      <svg viewBox="0 0 120 120" aria-hidden>
+        <circle cx="60" cy="60" r={r} />
+        {share > 0 && (
+          <circle
+            cx="60"
+            cy="60"
+            r={r}
+            className="rest"
+            strokeDasharray={around}
+            strokeDashoffset={around * (1 - share)}
+            transform="rotate(-90 60 60)"
+          />
+        )}
+      </svg>
+      <div>
+        <b data-score={score}>{score}</b>
+        {children && <span>{children}</span>}
       </div>
     </div>
   );
@@ -112,12 +159,16 @@ export function Ends({ again, leave }: Pick<RoundProps, "again" | "leave">) {
     </>
   );
 }
-/** Enter goes on, whichever button has the focus. */
+/**
+ * Enter goes on, also when the last click left the focus on some button. A
+ * button that was reached with the keyboard does its own work.
+ */
 export function useEnter(go?: () => void) {
   useEffect(() => {
     if (!go) return;
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.repeat) return;
+      if ((e.target as Element).matches?.("button:focus-visible")) return;
       e.preventDefault();
       go();
     };

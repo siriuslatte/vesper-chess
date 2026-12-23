@@ -14,9 +14,11 @@ import {
   levels,
   nextLevel,
   nextSquare,
+  points,
   questions,
   readSight,
   scored,
+  seek,
   slowest,
   story,
   timed,
@@ -56,6 +58,15 @@ test("only the latest twenty rounds are kept", () => {
   assert.equal(s.recent.colors!.length, 20);
   assert.equal(s.recent.colors![0], 6);
   assert.equal(s.best.colors, 25);
+});
+test("a guess costs a point, and nobody starts from below zero", () => {
+  const wrong = [false, false, false];
+  assert.equal(points([], true), 0);
+  assert.equal(points([true, true, false, true], true), 2);
+  assert.equal(points([true, true, false, true], false), 3);
+  // Three misses first do not have to be made good.
+  assert.equal(points([...wrong, true, true], true), 2);
+  assert.equal(points(wrong, true), 0);
 });
 test("the map warms up where the student searches", () => {
   let s = readSight(null);
@@ -188,10 +199,21 @@ test("games to follow are real, and every question has one right answer", () => 
       assert.equal(s.sans.length, level);
       assert.equal(s.history.length, level + 1);
       if (level < 4) assert.ok(s.history[0].board.occupied.size() <= 9);
+      // The square that was named last would only have to be read.
+      if (level > 2)
+        assert.notEqual(s.ask.answer, s.ucis.at(-1)!.slice(2, 4), s.ask.text);
       verify(s, s.ask);
       kinds.add(s.ask.kind);
     }
   assert.ok(kinds.size >= 5, "Different kinds of questions: " + [...kinds]);
+});
+test("looking for a game takes breaks and finds the same one", () => {
+  const job = seek(3, dice(8)),
+    all = [];
+  do all.push(job.next());
+  while (!all.at(-1)!.done);
+  assert.deepEqual(all.at(-1)!.value, story(3, dice(8)));
+  assert.ok(all.length > 1, "It stopped for breath");
 });
 test("all questions that could be asked are right, not only the chosen", () => {
   const chance = dice(7);

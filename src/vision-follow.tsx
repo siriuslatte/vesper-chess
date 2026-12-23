@@ -13,6 +13,7 @@ import { sound } from "./sound";
 import { Field, type Mark } from "./vision-board";
 import {
   Call,
+  Dial,
   Ends,
   Figures,
   Rounds,
@@ -21,7 +22,7 @@ import {
   Verdict,
   type RoundProps,
 } from "./vision-bits";
-import { GAMES, nextLevel, story, type Ask, type Story } from "./vision";
+import { GAMES, nextLevel, seek, type Ask, type Story } from "./vision";
 const blank = Board.empty(),
   nothing = () => {};
 type Phase = "look" | "moves" | "ask" | "told" | "done";
@@ -43,13 +44,13 @@ function solution({ ask, history }: Story) {
   const p = history.at(-1)!,
     [line] = ask.answer.length === 4 ? sans(p, [ask.answer]) : [""],
     k = p.board.get(parseSquare(ask.answer.slice(0, 2))!)!,
-    where = " on " + ask.answer + ".";
+    piece = "The " + k.role + " on " + ask.answer;
   const said: Record<Ask["kind"], string> = {
-    find: "The " + k.role + " stands" + where,
-    check: "The " + k.role + where,
-    hit: "The " + k.role + where,
-    take: "The " + k.role + where,
-    checks: line + ".",
+    find: "The " + k.color + " " + k.role + " is on " + ask.answer + ".",
+    check: piece + " gives check.",
+    hit: piece + " attacks it.",
+    take: piece + " can be taken.",
+    checks: line + " is the only check.",
     mate: line + " is mate.",
   };
   return said[ask.kind];
@@ -108,15 +109,15 @@ export function Follow({
     if (phase !== "look" && phase !== "told") return;
     if (following.current || (phase === "look" && now)) return;
     if (marks.length >= GAMES) return;
-    const t = setTimeout(
-      () => {
-        const next = story(level, Math.random, kinds.current);
-        kinds.current = [...kinds.current, next.ask.kind].slice(-2);
-        if (phase === "look") set(next);
-        else following.current = next;
-      },
-      phase === "look" ? 30 : 700,
-    );
+    const job = seek(level, Math.random, kinds.current);
+    const work = () => {
+      const { done, value } = job.next();
+      if (!done) return void (t = setTimeout(work, 8));
+      kinds.current = [...kinds.current, value.ask.kind].slice(-2);
+      if (phase === "look") set(value);
+      else following.current = value;
+    };
+    let t = setTimeout(work, phase === "look" ? 30 : 700);
     return () => clearTimeout(t);
   }, [phase, now, level]);
   // The moves come one by one, a little faster when there are many.
@@ -188,6 +189,7 @@ export function Follow({
           : undefined,
   );
   const won = marks.filter(Boolean).length,
+    length = now?.sans.length || level,
     over = phase === "told" || phase === "done",
     blind = phase === "moves" || phase === "ask",
     truth = now?.ask.answer || "",
@@ -205,11 +207,14 @@ export function Follow({
       for (const s of given.square.match(/../g) || []) shown[s] = "bad";
     if (truth.length === 2) shown[truth] = "good";
   }
-  const text = now ? numbered(now) : [];
+  const text = now ? numbered(now) : [],
+    // The list would give away where a piece went.
+    covered = phase === "ask" && now?.ask.kind === "find";
   return (
     <section
       className="lesson vision-round"
       data-drill="follow"
+      data-length={length > 16 ? "longest" : length > 7 ? "long" : undefined}
       data-phase={now ? phase : "wait"}
       data-answer={phase === "ask" ? truth : undefined}
     >
@@ -222,6 +227,7 @@ export function Follow({
             !now || !over ? undefined : now.ucis[(show ?? now.ucis.length) - 1]
           }
           choose={over ? undefined : phase === "ask" ? answer : nothing}
+          due={phase === "ask"}
           marks={shown}
           arrows={
             over && show === undefined && truth.length === 4 ? [truth] : []
@@ -244,14 +250,18 @@ export function Follow({
         </div>
         <div className="lesson-body" aria-live="polite">
           {phase === "done" ? (
-            <Verdict
-              best={longest.current > before}
-              text={
-                won
-                  ? "You followed " + longest.current + " moves in your head."
-                  : "Shorter games come first next time."
-              }
-            />
+            <>
+              <Dial score={longest.current} share={won / GAMES} />
+              <Verdict
+                best={longest.current > before}
+                none={!won}
+                text={
+                  won
+                    ? longest.current + " moves, all in your head."
+                    : "The next games will be shorter."
+                }
+              />
+            </>
           ) : (
             <div className="say">
               <Guide mood={given ? (given.ok ? "happy" : "oops") : "calm"} />
@@ -271,8 +281,10 @@ export function Follow({
                     now.ask.text
                   ) : given!.ok ? (
                     "Exactly!"
-                  ) : (
+                  ) : given!.square ? (
                     "Not quite."
+                  ) : (
+                    "Here it is."
                   )}
                 </h3>
                 {phase === "told" ? (
@@ -284,13 +296,14 @@ export function Follow({
               </div>
             </div>
           )}
-          {phase !== "look" && (
+          {blind && <Dial score={step} share={step / length} />}
+          {phase !== "look" && phase !== "done" && (
             <div className="vision-moves">
               {text.map((san, i) => (
                 <span
                   key={i}
                   className={
-                    over || i < step
+                    over || (i < step && !covered)
                       ? i === (show ?? step) - 1 &&
                         (blind || show !== undefined)
                         ? "now"
@@ -298,20 +311,24 @@ export function Follow({
                       : ""
                   }
                 >
-                  {(over || i < step) && san}
+                  {(over || (i < step && !covered)) && san}
                 </span>
               ))}
             </div>
           )}
           <Figures
             list={[
-              ["Moves", now?.sans.length || level],
+              phase === "done"
+                ? ["Right", won + "/" + GAMES]
+                : ["Moves", length],
               ["Longest", longest.current || "–"],
               ["Best", Math.max(before, longest.current) || "–"],
             ]}
           />
-          {now && phase === "look" && <Places p={now.history[0]} />}
-          {phase === "done" && <Rounds values={sight.recent.follow || []} />}
+          {p && (phase === "look" || phase === "told") && <Places p={p} />}
+          {(phase === "look" || phase === "done") && (
+            <Rounds values={sight.recent.follow || []} />
+          )}
         </div>
         <div className="lesson-actions">
           {phase === "done" ? (
@@ -331,11 +348,17 @@ export function Follow({
               </button>
             </>
           ) : phase === "look" ? (
-            <button className="primary" disabled={!now} onClick={hide}>
+            <button
+              key="hide"
+              className="primary"
+              disabled={!now}
+              onClick={hide}
+            >
               Hide the pieces
             </button>
           ) : (
             <button
+              key="show"
               className="outline"
               disabled={phase !== "ask"}
               onClick={() => judge(false, "")}

@@ -1,6 +1,6 @@
 // The boards of the vision exercises: one to click squares on, and the small
 // map of the squares that take long.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Board as Grid } from "chessops/board";
 import type { Chess } from "chessops/chess";
 import { parseSquare } from "chessops/util";
@@ -16,6 +16,8 @@ type FieldProps = {
   flip: boolean;
   /** Given while squares can be chosen. */
   choose?: (square: string) => void;
+  /** An answer is due, so the keys belong to the board. */
+  due?: boolean;
   marks?: Record<string, Mark>;
   /** Colors and small words on squares, for the result of a round. */
   tint?: Record<string, { color: string; text?: string }>;
@@ -48,6 +50,7 @@ export function Field({
   skin,
   flip,
   choose,
+  due,
   marks = {},
   tint = {},
   walker,
@@ -61,12 +64,25 @@ export function Field({
 }: FieldProps) {
   // The arrow keys move a frame over the board, Enter takes its square.
   const [frame, move] = useState<string>();
+  const root = useRef<HTMLDivElement>(null),
+    clicked = useRef({ square: "", at: 0 });
+  useEffect(() => {
+    if (due) root.current?.focus({ preventScroll: true });
+  }, [due]);
+  /** The second half of a double click is not another answer. */
+  function click(square: string) {
+    const at = performance.now(),
+      last = clicked.current;
+    clicked.current = { square, at };
+    if (square !== last.square || at - last.at > 300) choose?.(square);
+  }
   const place = (square: string) => {
     const [x, y] = spot(square, flip);
     return { left: x * 12.5 + "%", top: y * 12.5 + "%" };
   };
   return (
     <div
+      ref={root}
       className={
         "vision-field" + (plain ? " plain" : "") + (blind ? " blind" : "")
       }
@@ -84,8 +100,10 @@ export function Field({
             f = (n % 8) + step[0] * side,
             r = (n >> 3) + step[1] * side;
           if (f >= 0 && r >= 0 && f < 8 && r < 8) move(sq(f + 8 * r));
-        } else if (frame && (e.key === "Enter" || e.key === " ")) choose(frame);
-        else return;
+        } else if (frame && (e.key === "Enter" || e.key === " ")) {
+          // A key that is held down is one answer.
+          if (!e.repeat) choose(frame);
+        } else return;
         e.preventDefault();
         e.stopPropagation();
       }}
@@ -95,7 +113,7 @@ export function Field({
         theme={skin}
         flip={flip}
         {...{ pos, last, arrows }}
-        edit={choose && ((n) => choose(sq(n)))}
+        edit={choose && ((n) => click(sq(n)))}
       />
       <div className="vision-layer" aria-hidden>
         {Object.entries(tint).map(([k, { color, text }]) => (
@@ -128,7 +146,8 @@ export function Field({
                 )
                 .join(" ")}
             />
-            {route.map((k) => {
+            {/* The knight and the flag stand on the two ends. */}
+            {route.slice(1, -1).map((k) => {
               const [x, y] = spot(k, flip);
               return <circle key={k} cx={x + 0.5} cy={y + 0.5} r=".13" />;
             })}

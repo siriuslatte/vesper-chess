@@ -487,6 +487,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
+  text-wrap: balance;
 }
 .vision-round .say h3 .piece {
   width: 27px;
@@ -672,6 +673,24 @@
     font-size: 13px;
   }
 }
+/* The moves of a long game need the room of the ring and of the lists. */
+@media (max-height: 800px) {
+  [data-length]:is([data-phase="moves"], [data-phase="ask"]) .vision-dial,
+  [data-length][data-phase="told"] .vision-places,
+  [data-phase="look"] .vision-rounds {
+    display: none;
+  }
+  [data-drill="follow"] .vision-dial {
+    width: 144px;
+  }
+}
+@media (max-height: 960px) {
+  [data-length="longest"]:is([data-phase="moves"], [data-phase="ask"])
+    .vision-dial,
+  [data-length="longest"][data-phase="told"] .vision-places {
+    display: none;
+  }
+}
 @keyframes vision-pop {
   from {
     transform: scale(0.82);
@@ -688,6 +707,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .vision-layer *,
+  .vision-dial .rest,
+  .vision-halves button,
   .vision-call b,
   .vision-field .square > .piece,
   .vision-card,

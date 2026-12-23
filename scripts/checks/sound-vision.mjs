@@ -90,8 +90,9 @@ export default async function check(t) {
     assert.deepEqual(await heard(), list, why);
   };
   // A round stands still while the test looks at it, however slow the PC is.
+  // The clock cannot go back, so it stops well ahead of now.
   const freeze = async () =>
-      page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100),
+      page.clock.pauseAt((await page.evaluate(() => Date.now())) + 20000),
     pass = (ms) => page.clock.runFor(ms);
   const spills = [];
   /** Nothing sticks out of the window, and no text is cut off. */
@@ -162,6 +163,18 @@ export default async function check(t) {
   await hears(["move softly"], "One step back");
   await page.keyboard.press("ArrowRight");
   await hears(["move"], "One step forward");
+  // Nobody wants to hear a window that is out of sight.
+  const hide = (hidden) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { value, configurable: true });
+    }, hidden);
+  await hide(true);
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForTimeout(300);
+  assert.deepEqual(await heard(), [], "A hidden window is silent");
+  await hide(false);
+  await page.keyboard.press("ArrowRight");
+  await hears(["move"], "Back in sight");
   await page.keyboard.press("End");
   await hears(["move softly"], "A jump is one soft sound");
   const played = await page.evaluate(() => window.starts);
@@ -260,7 +273,7 @@ export default async function check(t) {
         date: "2026.01.02",
         moves: [],
         times: [],
-        remaining: 20000,
+        remaining: 58000,
       }),
     ),
   );
@@ -269,14 +282,26 @@ export default async function check(t) {
   assert.deepEqual(await heard(), [], "A game goes on in silence");
   await move("a2a3");
   await hears(["move", "move"], "Your move and the reply");
-  await pass(9000);
+  await freeze();
+  /** Lets the student's clock run down to so many seconds. */
+  const until = async (seconds) => {
+    const [, m, s] = (
+      await page.locator(".bot-player strong").last().innerText()
+    ).match(/(\d+):(\d+)/);
+    await pass((m * 60 + +s - seconds) * 1000);
+  };
+  await until(8);
   assert.deepEqual(await heard(), [], "Ten seconds are plenty in bullet");
-  await pass(5000);
+  await until(5);
   await hears(["low"], "The clock runs low");
-  await pass(3000);
-  assert.deepEqual(await heard(), [], "It says so once");
-  await pass(8000);
+  await room("Home");
+  await room("Play bots");
+  await page.getByText("Your move", { exact: true }).waitFor();
+  await until(3);
+  assert.deepEqual(await heard(), [], "It says so once, also after a break");
+  await until(-1);
   await hears(["end"], "Out of time");
+  await page.clock.resume();
   await shot("bot-end");
 
   // Board vision before the first round.
@@ -295,6 +320,8 @@ export default async function check(t) {
   );
   await freeze();
   await page.keyboard.press("Enter");
+  // A click at once is the rest of a double click, not an answer.
+  await pass(300);
   const call = page.locator(".vision-call b"),
     score = page.locator(".vision-dial b");
   // One miss, then squares by mouse and one with the arrow keys.
@@ -308,10 +335,13 @@ export default async function check(t) {
     await pass(400 + 160 * i);
     await square(name).click();
     await page.locator('.vision-dial [data-score="' + i + '"]').waitFor();
+    // So is a second one on the same square.
+    if (i === 1) await square(name).click();
   }
+  assert.equal(await page.locator(".outcome b").nth(1).innerText(), "1");
   await heard();
   await pass(500);
-  await page.locator(".vision-field").focus();
+  // The arrow keys work without a click on the board first.
   const goal = parseSquare(await call.innerText());
   // The frame starts at e4 with the first key.
   await page.keyboard.press("ArrowUp");
@@ -347,6 +377,7 @@ export default async function check(t) {
   await page.locator("[data-drill=colors]").click();
   await freeze();
   await button("Start").click();
+  await pass(300);
   const light = (k) => (parseSquare(k) + (parseSquare(k) >> 3)) % 2 === 1;
   for (let i = 1; i <= 6; i++) {
     const k = await call.innerText();
@@ -370,6 +401,7 @@ export default async function check(t) {
   await page.locator("[data-drill=knight]").click();
   await freeze();
   await button("Start").click();
+  await pass(300);
   const place = async (what) => {
     const at = await page
       .locator(what)
@@ -399,7 +431,8 @@ export default async function check(t) {
       for (const m of knightAttacks(n))
         if (!far.has(m) && !shut.has(m)) far.set(m, far.get(n) + 1);
     let at = await place(".walker");
-    if (i === 1) {
+    if (i === 2) {
+      await heard();
       await square(name(at ^ 1)).click();
       await page.locator(".say").waitFor();
       await pass(500);
@@ -420,7 +453,9 @@ export default async function check(t) {
         [at % 8, 7 - (at >> 3)],
       );
     }
-    await page.locator('.vision-dial [data-score="' + (i - 1) + '"]').waitFor();
+    // The jump that was none took a point back.
+    const points = i > 1 ? i - 1 : i;
+    await page.locator('.vision-dial [data-score="' + points + '"]').waitFor();
     // The next one is laid out after a breath.
     await pass(400);
   }
@@ -428,6 +463,11 @@ export default async function check(t) {
   await page.locator(".lesson-panel .say").waitFor();
   await page.clock.resume();
   await fits("knight-done");
+  assert.equal(
+    await page.locator(".vision-layer .goal").count(),
+    1,
+    "The way that was left leads to the flag",
+  );
   await button("Done").click();
   await heard();
 
@@ -449,22 +489,42 @@ export default async function check(t) {
     for (let n = 0; n <= count + 1; n++) await page.clock.runFor(1800);
     await stage("ask");
     assert.equal((await heard()).length, count, "One sound for each move");
+    assert.equal(
+      await page.locator(".vision-moves span:not(:empty)").count(),
+      /^Where is the/.test(await page.locator(".say h3").innerText())
+        ? 0
+        : count,
+      "The list of moves does not give the answer away",
+    );
     if (i === 1) await fits("follow-ask");
     const answer = await page.evaluate(
       () => document.querySelector(".vision-round").dataset.answer,
     );
+    // The second game is given up, and in the fourth the answer is wrong.
+    const wrong = (answer.startsWith("a1") ? "h8b8" : "a1c1").slice(
+      0,
+      answer.length,
+    );
     if (i === 2) await button("Show me").click();
-    else for (const s of answer.match(/../g)) await square(s).click();
+    else
+      for (const s of (i === 4 ? wrong : answer).match(/../g))
+        await square(s).click();
     await stage("told");
     assert.equal(
       await page.locator(".say h3").innerText(),
-      i === 2 ? "Not quite." : "Exactly!",
+      { 2: "Here it is.", 4: "Not quite." }[i] || "Exactly!",
     );
-    await hears([i === 2 ? "wrong" : "right"], "The verdict");
+    assert.equal(
+      await page.locator(".vision-layer .bad").count(),
+      i === 4 ? wrong.length / 2 : 0,
+    );
+    await hears([i === 2 || i === 4 ? "wrong" : "right"], "The verdict");
     await page.waitForTimeout(600);
     if (i < 3) await fits("follow-told-" + i);
     if (i === 3) {
-      await button("Replay").click();
+      // Reached with the keyboard, Enter presses the button and does not go on.
+      await button("Replay").focus();
+      await page.keyboard.press("Enter");
       for (let n = 0; n <= count + 1; n++) await page.clock.runFor(900);
       await page
         .locator(".vision-round button:text('Replay'):enabled")
@@ -511,5 +571,64 @@ export default async function check(t) {
   await page.locator(".mode").filter({ hasText: "Board vision" }).click();
   await page.locator(".vision-heat li").nth(4).waitFor();
   await fits("start");
+  // With earlier rounds to compare with, seen from the black side.
+  await button("Black").click();
+  await page.locator("[data-drill=squares]").click();
+  await fits("again-ready");
+  assert.equal(
+    await page.locator(".square").first().getAttribute("data-square"),
+    "h1",
+  );
+  await freeze();
+  await button("Start").first().click();
+  await pass(300);
+  for (let i = 1; i <= 12; i++) {
+    const name = await call.innerText();
+    await pass(1500);
+    await square(name).click();
+    await page.locator('.vision-dial [data-score="' + i + '"]').waitFor();
+  }
+  await pass(60000);
+  await page.locator(".lesson-panel .say").waitFor();
+  await page.clock.resume();
+  await fits("again-done");
+  await button("Done").click();
+  // The longest games, with all the pieces on the board.
+  await page.evaluate(() => {
+    localStorage.vision = JSON.stringify({
+      ...JSON.parse(localStorage.vision),
+      recent: { follow: [6, 9, 12, 18] },
+      level: 24,
+    });
+  });
+  await page.reload();
+  await room("Puzzles");
+  await page.locator(".mode").filter({ hasText: "Board vision" }).click();
+  await page.locator("[data-drill=follow]").click();
+  await stage("look");
+  await fits("long-look");
+  await button("Hide the pieces").click();
+  await stage("moves");
+  for (let n = 0; n < 20; n++) await page.clock.runFor(1100);
+  await fits("long-moves");
+  for (let n = 0; n < 8; n++) await page.clock.runFor(1100);
+  await stage("ask");
+  await fits("long-ask");
+  await button("Show me").click();
+  await fits("long-told");
+  // Giving up on the rest as well: the end of a round without a right answer.
+  for (let i = 2; i <= 6; i++) {
+    await button("Next").click();
+    await stage("look");
+    await button("Hide the pieces").click();
+    for (let n = 0; n < 28; n++) await page.clock.runFor(1100);
+    await stage("ask");
+    await button("Show me").click();
+  }
+  await button("Finish").click();
+  await stage("done");
+  assert.match(await page.locator(".say").innerText(), /Not your round/);
+  assert.equal(await page.locator(".vision-rounds > div").count(), 5);
+  await fits("long-done");
   assert.deepEqual(spills, []);
 }

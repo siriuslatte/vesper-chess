@@ -9,6 +9,7 @@ import { sound } from "./sound";
 import { Field, secs, warmth, type Mark } from "./vision-board";
 import {
   Call,
+  Dial,
   Ends,
   Figures,
   Rounds,
@@ -24,6 +25,7 @@ import {
   hopsTo,
   isLight,
   nextSquare,
+  points,
   SECONDS,
   trip,
   type Drill,
@@ -59,10 +61,10 @@ export function Timed({
     [left, tick] = useState(SECONDS * 1000),
     [answers, setAnswers] = useState<Answer[]>([]),
     [marks, mark] = useState<Record<string, Mark>>({}),
-    [asked, ask] = useState(() => [
-      nextSquare(sight, [], Math.random),
-      nextSquare(sight, [], Math.random),
-    ]),
+    [asked, ask] = useState(() => {
+      const first = nextSquare(sight, [], Math.random);
+      return [first, nextSquare(sight, [first], Math.random)];
+    }),
     [way, setWay] = useState<Trip>(() =>
       trip(0, flip ? "black" : "white", Math.random),
     ),
@@ -75,8 +77,10 @@ export function Timed({
     pause = useRef(0);
   const right = answers.filter((a) => a.ok).length,
     missed = answers.length - right,
-    // Half of all guesses at a color are right, so a wrong one costs a point.
-    score = Math.max(0, drill === "squares" ? right : right - missed),
+    score = points(
+      answers.map((a) => a.ok),
+      drill !== "squares",
+    ),
     total = useRef(0);
   total.current = score;
   function start() {
@@ -99,6 +103,10 @@ export function Timed({
     return () => clearInterval(t);
   }, [phase]);
   useEffect(() => () => clearTimeout(clear.current), []);
+  /** Nobody reads a square that fast: it is the rest of a double click. */
+  const early = () =>
+    performance.now() - since.current < 200 &&
+    (drill === "colors" || !answers.length);
   /** Shows for a moment how a click went. */
   function flash(shown: Record<string, Mark>, ms = 380) {
     clearTimeout(clear.current);
@@ -113,11 +121,13 @@ export function Timed({
     return ms;
   }
   const next = () => {
-    ask(([, b]) => [b, nextSquare(sight, [b, asked[0]], Math.random)]);
+    // What was just asked stays away for a while.
+    const old = [...asked, ...answers.slice(-5).map((a) => a.square)];
+    ask(([, b]) => [b, nextSquare(sight, old, Math.random)]);
     since.current = performance.now();
   };
   function find(square: string) {
-    if (phase !== "run") return;
+    if (phase !== "run" || early()) return;
     const ok = square === asked[0],
       ms = answer(ok ? square : asked[0], ok);
     flash({ [square]: ok ? "good" : "bad" });
@@ -128,7 +138,7 @@ export function Timed({
   function paint(light: boolean) {
     const now = performance.now();
     // A wrong answer stays for a moment, long enough to see the color.
-    if (phase !== "run" || now < pause.current) return;
+    if (phase !== "run" || now < pause.current || early()) return;
     const ok = isLight(asked[0]) === light;
     answer(asked[0], ok);
     flash({ [asked[0]]: ok ? "good" : "bad" }, ok ? 260 : 800);
@@ -138,7 +148,7 @@ export function Timed({
   }
   function jump(square: string) {
     const now = performance.now();
-    if (phase !== "run" || now < pause.current) return;
+    if (phase !== "run" || now < pause.current || early()) return;
     const n = parseSquare(square)!,
       { result, pawn } = hop(way, at, n);
     if (n === at) return;
@@ -204,6 +214,7 @@ export function Timed({
       (a, b) => (b.ok && b.ms > (a?.ms || 0) ? b : a),
       undefined,
     );
+  const rest = Math.ceil(left / 1000);
   const board =
     drill === "colors" && phase !== "done" ? (
       <div className="vision-field vision-halves">
@@ -236,12 +247,13 @@ export function Timed({
     ) : (
       <Field
         {...{ skin, flip, grid }}
+        due={phase === "run"}
         plain={drill === "squares" && phase !== "done"}
         choose={
           phase === "run" ? (drill === "squares" ? find : jump) : undefined
         }
         marks={
-          drill === "knight" && phase === "run"
+          drill === "knight" && phase !== "ready"
             ? { [sq(way.to)]: "goal", ...marks }
             : drill === "colors" && phase === "done"
               ? Object.fromEntries(
@@ -290,13 +302,20 @@ export function Timed({
               <h3>{calls[drill]}</h3>
             </div>
           )}
-          <Dial {...{ score }} left={phase === "done" ? undefined : left} />
+          {phase === "done" ? (
+            <Dial {...{ score }} />
+          ) : (
+            <Dial {...{ score }} share={left / SECONDS / 1000} low={rest <= 10}>
+              {Math.floor(rest / 60)}:{String(rest % 60).padStart(2, "0")}
+            </Dial>
+          )}
           {phase === "done" ? (
             <Verdict
               best={score > before}
+              none={!right}
               text={
                 !right
-                  ? "Not your round. Try again."
+                  ? "Try again."
                   : drill === "squares" && right > 7
                     ? "You looked for " + longest!.square + " the longest."
                     : !missed
@@ -384,35 +403,4 @@ function shortest(t: Trip, at: number) {
     out.push(sq(n));
   }
   return out;
-}
-/** The time that is left as a ring, with the score inside. */
-function Dial({ left, score }: { left?: number; score: number }) {
-  const r = 54,
-    around = 2 * Math.PI * r,
-    over = left === undefined,
-    rest = Math.ceil((left || 0) / 1000);
-  return (
-    <div className={"vision-dial" + (!over && rest <= 10 ? " low" : "")}>
-      <svg viewBox="0 0 120 120" aria-hidden>
-        <circle cx="60" cy="60" r={r} />
-        <circle
-          cx="60"
-          cy="60"
-          r={r}
-          className="rest"
-          strokeDasharray={around}
-          strokeDashoffset={over ? 0 : around * (1 - left / SECONDS / 1000)}
-          transform="rotate(-90 60 60)"
-        />
-      </svg>
-      <div>
-        <b data-score={score}>{score}</b>
-        {!over && (
-          <span>
-            {Math.floor(rest / 60)}:{String(rest % 60).padStart(2, "0")}
-          </span>
-        )}
-      </div>
-    </div>
-  );
 }
