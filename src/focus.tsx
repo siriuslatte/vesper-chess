@@ -12,6 +12,7 @@ import { rivals } from "./rivals";
 import { RoomIcon } from "./rooms";
 import {
   examples,
+  invite,
   practice,
   training,
   type Case,
@@ -184,7 +185,7 @@ export function Focus({
           className="primary"
           onClick={() => go(w ? practice(w) : tip.go)}
         >
-          {w ? "Practice these " + w.cases.length : tip.cta}
+          {w ? invite(w) : tip.cta}
           <Icon name="arrow" />
         </button>
         {more && (

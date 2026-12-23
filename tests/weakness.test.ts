@@ -10,6 +10,7 @@ import {
   cause,
   examples,
   gain,
+  invite,
   practice,
   training,
   trick,
@@ -106,6 +107,9 @@ test("a free piece is missed only when it was really free", () => {
   assert.equal(short(free, "b3d5 e8e7 e1e2", "h2h3 d5f6 e1e2"), "free d5");
   const guarded = "4k3/8/4p3/3n4/8/1B6/7P/4K3 w - - 0 1";
   assert.equal(short(guarded, "b3d5 e6d5 e1e2", "h2h3 d5f6 e1e2"), undefined);
+  // The rook is guarded. It wins something, but nothing is free here.
+  const rook = "4k3/2p5/3r4/8/2N5/8/7P/4K3 w - - 0 1";
+  assert.equal(short(rook, "c4d6 c7d6 e1e2", "h2h3 d6d8 e1e2"), undefined);
   // Taken with the other piece, and one move later.
   const twice = "4k3/8/8/3n4/8/1BN5/7P/4K3 w - - 0 1";
   assert.equal(short(twice, "b3d5 e8e7", "c3d5 e8d7"), undefined);
@@ -143,6 +147,9 @@ test("pins, missed and walked into", () => {
     short(walked, "e1f2 g8f7 f2f3", "h2h3 d8e8 e1d2 e8e4 d2d3"),
     "pinned e1 e4",
   );
+  // The knight on e4 was pinned already, and only then attacked once more.
+  const before = "4r1k1/8/8/8/4N3/7n/7P/4K3 w - - 0 1";
+  assert.equal(short(before, "e1f1 g8f7", "e1e2 h3g5 e2e3 g5e4"), undefined);
 });
 test("skewers, missed and walked into", () => {
   const skewer = "4r3/8/8/4k3/8/8/7P/3R2K1 w - - 0 1";
@@ -182,6 +189,9 @@ test("a pawn move next to the king that lets a check in", () => {
     // The queen on d4 gives check on the line the pawn stood on.
     "king g1",
   );
+  // Taken with check, on the file it stood on. That is a pawn, not a shield.
+  const lone = "8/7k/3q4/8/8/8/3Q2P1/6K1 w - - 0 1";
+  assert.equal(short(lone, "d2e2 h7h6", "g2g3 d6g3 d2g2 g3d3"), undefined);
   // The check comes from the same square, but the pawn that moved was far off.
   const other = "3q1rk1/ppp2ppp/8/8/8/8/PPP3PP/3Q1RK1 w - - 0 1";
   assert.equal(short(other, "d1e2 f8e8", "a2a3 d8d4 d1d4 g7g6"), undefined);
@@ -232,6 +242,19 @@ test("a problem takes three cases in two games", () => {
     mode: "mistakes",
     only: ["g3:0", "g2:0", "g0:0"],
   });
+});
+test("one session is as long as the button says", () => {
+  const [w] = weaknesses(list("x".repeat(20))),
+    many = { ...w, cases: [...w.cases, ...w.cases, ...w.cases] };
+  assert.equal(invite(w), "Practice these 20");
+  assert.equal(invite(many), "Practice these 40");
+  assert.equal((practice(many) as { only: string[] }).only.length, 40);
+});
+test("the other side of the same game has findings of its own", () => {
+  const mine = hang("g", true);
+  assert.deepEqual(cases({ ...mine, white: false }), []);
+  assert.equal(cases(mine).length, 1);
+  assert.deepEqual(cases({ ...mine, white: false }), []);
 });
 test("better and worse compare ten games with the ten before", () => {
   const trend = (pattern: string) => weaknesses(list(pattern))[0]?.trend;

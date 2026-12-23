@@ -220,7 +220,8 @@ function given(p: Chess, r: Row, best: number, net: number): Found | undefined {
       late: true,
     };
   const t = best - net >= 2 && banked < 2 && trick(q, r.actual.pv.slice(1));
-  if (t)
+  // Nobody walks into a pin that was there before the move.
+  if (t && (t.kind !== "pin" || legalFrom(p, t.marks[0])))
     return {
       kind: walked[t.kind],
       theme: themes[t.kind],
@@ -237,7 +238,9 @@ function left(p: Chess, r: Row, best: number, net: number): Found | undefined {
   const [move] = r.best.pv,
     target = to(move);
   if (best - net < 2 || best < 2) return;
-  if (p.board.get(target) && exchange(p, target) >= 2)
+  // Free is what costs a pawn at most. A knight for a guarded rook is not.
+  const free = Math.max(2, value(p, target) - 1);
+  if (p.board.get(target) && exchange(p, target) >= free)
     // Taking it with another piece, or a move later, is not missing it.
     return to(r.actual.pv[0]) === target ||
       (net >= 2 && r.actual.pv.some((m, i) => !(i % 2) && to(m) === target))
@@ -257,12 +260,11 @@ function left(p: Chess, r: Row, best: number, net: number): Found | undefined {
       late: false,
     };
 }
-/** A pawn or king move after which a check comes in that was shut out before. */
+/** A pawn move after which a check comes in that was shut out before. */
 function opened(p: Chess, r: Row): Found | undefined {
   const [move, ...line] = r.actual.pv,
     side = p.turn,
-    s = from(move),
-    role = p.board.getRole(s);
+    s = from(move);
   if (
     r.phase === "Endgame" ||
     p.isCheck() ||
@@ -270,13 +272,16 @@ function opened(p: Chess, r: Row): Found | undefined {
   )
     return;
   const king = p.board.kingOf(side)!;
-  if (role !== "pawn" || Math.abs((s % 8) - (king % 8)) > 1) return;
+  if (p.board.getRole(s) !== "pawn" || Math.abs((s % 8) - (king % 8)) > 1)
+    return;
   const guarded = attacks(p.board.get(s)!, s, p.board.occupied);
   const q = after(p, move);
   for (const [i, m] of line.slice(0, 3).entries()) {
     play(q, m);
     if (i % 2 || !q.isCheck() || q.board.kingOf(side) !== king) continue;
     const checker = to(m);
+    // The very pawn that is taken with check was given away, and that is all.
+    if (checker === to(move)) return;
     if (between(checker, king).has(s) || guarded.has(checker))
       return {
         kind: "king",
@@ -339,11 +344,12 @@ export function cause(p: Chess, r: Row): Found | undefined {
   if (r.b >= 0.85 && r.a < 0.6)
     return { kind: "won", theme: "middlegame", marks: at, late: true };
 }
-const seen = new WeakMap<Row[], Case[]>();
+const seen = new WeakMap<Row[], { white: boolean; list: Case[] }>();
 /** The student's costly moves in one game that have a cause to name. */
 export function cases(g: Played): Case[] {
   const old = seen.get(g.rows);
-  if (old && (!old.length || old[0].white === g.white)) return old;
+  // Another name for the student can turn the sides around.
+  if (old?.white === g.white) return old.list;
   const out: Case[] = [];
   try {
     const p = position(g.fen || INITIAL_FEN);
@@ -370,7 +376,7 @@ export function cases(g: Played): Case[] {
   } catch {
     // The rows do not fit the board. Whatever came before that is still true.
   }
-  seen.set(g.rows, out);
+  seen.set(g.rows, { white: g.white, list: out });
   return out;
 }
 export type Weakness = {
@@ -435,12 +441,17 @@ export function examples(w: Weakness, count = 3) {
   );
   return [...new Set([...first, ...w.cases])].slice(0, count);
 }
+/** The most exercises the puzzle room gives in one session. */
+const SESSION = 40;
 /** The very positions it happened in, as exercises. */
 export const practice = (w: Weakness): Target => ({
   room: "puzzles",
   mode: "mistakes",
-  only: w.cases.map((c) => c.id),
+  only: w.cases.slice(0, SESSION).map((c) => c.id),
 });
+/** What the button for it says. */
+export const invite = (w: Weakness) =>
+  "Practice these " + Math.min(SESSION, w.cases.length);
 /** Other training for the same thing: a puzzle theme, or a room of its own. */
 export function training(w: Weakness): {
   name: string;

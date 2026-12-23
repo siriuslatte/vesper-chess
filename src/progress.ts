@@ -7,7 +7,7 @@ import { dayOf, themeOf, type Kept } from "./tactics";
 import type { Book } from "./training";
 import type { Row } from "./review";
 import type { Study } from "./store";
-import { inWords, practice, weaknesses } from "./weakness";
+import { invite, inWords, practice, weaknesses } from "./weakness";
 export type Day = {
   puzzles: number;
   fixes: number;
@@ -224,7 +224,7 @@ export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
     return {
       title: worst.name,
       text: inWords(worst),
-      cta: "Practice these " + worst.cases.length,
+      cta: invite(worst),
       go: practice(worst),
     };
   if (recent.length >= 3) {
