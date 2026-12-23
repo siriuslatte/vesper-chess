@@ -28,6 +28,7 @@ import {
 } from "./tactics";
 import { loadBook, note, type Target } from "./progress";
 import { Beside, Ideas, InARow, Marks, Standing } from "./puzzle-side";
+import { sound } from "./sound";
 import { Rush } from "./rush-room";
 import { Vision } from "./vision-room";
 import { Guess } from "./guess-room";
@@ -613,13 +614,18 @@ function Solve({
           play(q, m);
           setEnd({ p: q, last: m });
           complete();
+          sound("right");
         } else {
-          if (step + 1 >= total) complete();
+          if (step + 1 >= total) {
+            complete();
+            sound("right");
+          }
           setStep(step + 1);
         }
         return;
       }
       miss();
+      sound("wrong");
       say({ good: false, text: "Not " + san + "." });
       const n = ++tries.current;
       try {
@@ -641,6 +647,7 @@ function Solve({
       setEnd({ p: q, last: m });
       say({ good: true, text });
       complete();
+      sound("right");
     };
     if (m === expected) return solved(bestStory);
     check(true);
@@ -661,6 +668,7 @@ function Solve({
         );
       else {
         miss();
+        sound("wrong");
         say({
           good: false,
           text:
@@ -672,6 +680,7 @@ function Solve({
     } catch {
       if (!alive.current) return;
       miss();
+      sound("wrong");
       say({ good: false, text: san + " is not the move." });
     } finally {
       if (alive.current) check(false);

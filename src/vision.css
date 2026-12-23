@@ -1,0 +1,719 @@
+/* Board vision: the exercises, their boards and the rounds. */
+.vision-home {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 28vw, 410px);
+  gap: 14px;
+}
+.vision-cards {
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.vision-card {
+  --glow: #37503f;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--panel);
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.vision-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--green);
+  background: var(--panel);
+}
+.vision-card.colors {
+  --glow: #4c4430;
+}
+.vision-card.knight {
+  --glow: #304654;
+}
+.vision-card.follow {
+  --glow: #42395a;
+}
+/* The picture is a square, as large as the card lets it be. */
+.vision-art {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 38%, var(--glow), #1a1c1b 88%);
+}
+.vision-art > * {
+  grid-area: 1 / 1;
+  width: min(84cqh, 78cqw);
+  height: min(84cqh, 78cqw);
+  border-radius: 5px;
+}
+.vision-art .diagram,
+.vision-art .halves {
+  overflow: hidden;
+  box-shadow: 0 8px 22px #0007;
+}
+.vision-art svg {
+  z-index: 1;
+}
+.vision-art .lit {
+  fill: #8fc45f;
+  opacity: 0.92;
+}
+.vision-art .word {
+  fill: #fff;
+  font-size: 3.4px;
+  font-weight: 800;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #1c2119b3;
+  stroke-width: 0.24px;
+}
+.vision-art .way {
+  fill: none;
+  stroke: #f2c763;
+  stroke-width: 0.13;
+  stroke-dasharray: 0.24 0.17;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.vision-art .stop {
+  fill: #f2c763;
+}
+.vision-art .flag {
+  fill: #e0705b;
+  stroke: #7c2f22;
+  stroke-width: 0.07;
+  stroke-linejoin: round;
+}
+.vision-art .halves {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.vision-art .halves b {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 46%;
+  height: 46%;
+  border-radius: 50%;
+  background: #22251f;
+  color: #fff;
+  font-size: min(17cqh, 16cqw);
+}
+.vision-card.follow .piece {
+  opacity: 0.3;
+}
+.vision-art .notes {
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: min(3cqh, 3cqw);
+}
+.vision-art .notes b {
+  padding: 0.25em 0.8em;
+  border-radius: 20px;
+  background: #22251fe6;
+  color: #fff;
+  font-size: min(9.5cqh, 9cqw);
+}
+.vision-art .notes b:nth-child(1) {
+  margin-right: 34%;
+  opacity: 0.6;
+}
+.vision-art .notes b:nth-child(2) {
+  opacity: 0.82;
+}
+.vision-art .notes b:nth-child(3) {
+  margin-left: 34%;
+  background: #e9f3d6;
+  color: #26301f;
+}
+.vision-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  flex: none;
+  padding: 0 16px;
+  text-align: left;
+}
+.vision-name b {
+  flex: 1;
+  font-size: 16.5px;
+}
+.train .vision-name em {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  font-size: 22px;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+.vision-name svg:last-child {
+  color: var(--muted);
+}
+.vision-heat {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-height: 0;
+  overflow: auto;
+}
+.train .vision-heat h2 {
+  margin: 0;
+}
+.vision-map {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.vision-map span {
+  display: grid;
+  place-items: center;
+  background: #2a2e2a;
+  box-shadow: inset 0 0 0 0.5px #1a1d1a80;
+  color: #8b9487;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.vision-map .light {
+  background: #373c36;
+  color: #a5ada0;
+}
+.vision-heat ol {
+  flex: 1;
+  display: grid;
+  grid-auto-rows: minmax(28px, 46px);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vision-heat li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 11px;
+}
+.vision-heat .track {
+  grid-column: auto;
+}
+.vision-heat li b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.vision-first {
+  margin: auto 0;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.vision-first .guide {
+  width: clamp(72px, 13vh, 130px);
+}
+.vision-first p {
+  max-width: 250px;
+  text-wrap: balance;
+  margin: 0 0 6px;
+  color: #d8ddd3;
+  font-size: 15px;
+}
+.vision-first button {
+  width: 100%;
+}
+.vision-tile {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.vision-tile.missed {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px #cf6655;
+}
+/* The board of a round, with what lies on top of it. */
+.vision-round .lesson-board {
+  position: relative;
+}
+.vision-field {
+  position: relative;
+  border-radius: 6px;
+}
+.vision-field:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 7px;
+}
+.vision-field.plain .square > small {
+  display: none;
+}
+/* A colored square keeps its name in sight. */
+.vision-round:not([data-drill="squares"]) .square > small {
+  z-index: 1;
+}
+.vision-field .square {
+  cursor: default;
+}
+.vision-field[tabindex] .square {
+  cursor: pointer;
+}
+.vision-field .square > .piece {
+  transition: opacity 0.5s;
+}
+.vision-field.blind .square > .piece {
+  opacity: 0;
+}
+.vision-layer {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  pointer-events: none;
+}
+.vision-layer > i,
+.walker {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+}
+.vision-layer .good {
+  background: #79b04ac7;
+  box-shadow: inset 0 0 0 0.5cqw #e4f5cb;
+  animation: vision-pop 0.22s;
+}
+.vision-layer .bad {
+  background: #cc5746c2;
+  box-shadow: inset 0 0 0 0.5cqw #f7d2c9;
+  animation: vision-shake 0.26s;
+}
+/* A piece or the color of the square stays in sight. */
+[data-drill="follow"] .vision-layer .good,
+[data-drill="colors"] .vision-layer .good {
+  background: #79b04a52;
+  box-shadow: inset 0 0 0 0.9cqw #9bd15f;
+}
+[data-drill="follow"] .vision-layer .bad,
+[data-drill="colors"] .vision-layer .bad,
+[data-drill="knight"] .vision-layer .bad {
+  background: #cc574666;
+  box-shadow: inset 0 0 0 0.9cqw #dd6d5b;
+}
+.vision-layer .here {
+  background: #4ba8a3b0;
+}
+.vision-layer .goal {
+  display: grid;
+  place-items: center;
+  background: #edb84d94;
+}
+.vision-layer .goal svg {
+  width: 62%;
+  fill: #cc4f3d;
+  stroke: #73281c;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.vision-layer .frame {
+  box-shadow: inset 0 0 0 0.6cqw #dff3ba;
+}
+.vision-layer .tint {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 3.6cqw;
+  font-style: normal;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #0007;
+}
+.vision-layer .tint small {
+  position: absolute;
+  top: 5%;
+  left: 6%;
+  color: inherit;
+  font-size: 1.85cqw;
+  line-height: 1;
+}
+.vision-layer .route {
+  position: absolute;
+  inset: 0;
+  fill: #f2c763;
+}
+.route polyline {
+  fill: none;
+  stroke: #f2c763;
+  stroke-width: 0.09;
+  stroke-dasharray: 0.2 0.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.walker {
+  transition:
+    left 0.15s ease-out,
+    top 0.15s ease-out;
+}
+.vision-call {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqw;
+  container-type: inline-size;
+  color: #fff;
+  font-weight: 800;
+  text-shadow:
+    0 0 1.2cqw #12160fd9,
+    0 0.4cqw 2.6cqw #12160f;
+  pointer-events: none;
+}
+.vision-call b {
+  font-size: 23cqw;
+  letter-spacing: -0.5cqw;
+  opacity: 0.94;
+  animation: vision-pop 0.18s;
+}
+.vision-call span {
+  position: absolute;
+  left: 74%;
+  font-size: 9cqw;
+  opacity: 0.8;
+}
+[data-drill="follow"] .vision-call b {
+  font-size: 17cqw;
+}
+.vision-start {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 112px;
+  height: 112px;
+  padding-left: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #24301f;
+  box-shadow: 0 10px 34px #0009;
+  transition:
+    transform 0.16s,
+    background-color 0.16s;
+}
+.vision-start:hover {
+  background: var(--green-hover);
+  transform: scale(1.06);
+}
+.vision-start path {
+  fill: currentColor;
+}
+.vision-halves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  aspect-ratio: 1;
+  container-type: inline-size;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 4px #252421,
+    0 0 0 5px #ffffff1f,
+    0 18px 40px #0007;
+}
+.vision-halves button {
+  border-radius: 0;
+  color: #22251f;
+  transition: box-shadow 0.12s;
+}
+.vision-halves button + button {
+  color: #f6f8ef;
+}
+.vision-halves button svg {
+  margin-top: 62%;
+  opacity: 0.45;
+}
+.vision-halves button:focus-visible {
+  outline-offset: -6px;
+}
+.vision-halves .good {
+  box-shadow: inset 0 0 0 1.8cqw #79b04a;
+}
+.vision-halves .bad {
+  box-shadow: inset 0 0 0 1.8cqw #cc5746;
+}
+.vision-halves .vision-call b {
+  display: grid;
+  place-items: center;
+  width: 38cqw;
+  height: 38cqw;
+  border-radius: 50%;
+  background: #22251f;
+  font-size: 17cqw;
+  opacity: 1;
+  text-shadow: none;
+  box-shadow: 0 1.5cqw 5cqw #0006;
+}
+/* The panel beside it. */
+.vision-round .lesson-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.vision-round .lesson-body > * {
+  flex: none;
+  margin-block: 0;
+}
+.vision-round .say {
+  align-items: center;
+}
+.vision-round .say .guide {
+  align-self: center;
+}
+.vision-round .say h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-wrap: balance;
+}
+.vision-round .say h3 .piece {
+  width: 27px;
+  height: 27px;
+  flex: none;
+  filter: saturate(0.7) drop-shadow(0 0 0.6px #20241c);
+}
+.vision-dial {
+  position: relative;
+  width: clamp(136px, 25vh, 240px);
+  margin: 0 auto;
+}
+.vision-dial svg {
+  display: block;
+  fill: none;
+  stroke: #33372f;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.vision-dial .rest {
+  stroke: var(--green);
+  transition: stroke-dashoffset 0.1s linear;
+}
+.vision-dial.low .rest {
+  stroke: #e2a35c;
+}
+.vision-dial > div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+.vision-dial b {
+  font-size: clamp(42px, 8.2vh, 80px);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.vision-dial span {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.vision-dial.low span {
+  color: #f0b978;
+}
+.vision-log {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 3px;
+}
+.vision-hops {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.vision-hops i {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--deep);
+}
+.vision-hops .piece {
+  width: 32px;
+  height: 32px;
+  opacity: 0.22;
+}
+.vision-hops .on {
+  border-color: #6d8f4c;
+  background: #2e3829;
+}
+.vision-hops .on .piece {
+  opacity: 1;
+}
+.vision-moves {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+}
+.vision-moves span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.vision-moves .known {
+  border: 1px solid transparent;
+  background: var(--deep);
+  color: #d8ddd3;
+}
+.vision-moves .now {
+  border: 1px solid #6d8f4c;
+  background: #3a4a2d;
+  color: #f1f7ea;
+}
+.vision-round .dots .later {
+  box-shadow: inset 0 0 0 2px #454a43;
+}
+.vision-round .dots .now {
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+.vision-places {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.vision-places ul {
+  display: grid;
+  align-content: start;
+  gap: clamp(1px, 1vh - 6px, 12px);
+  margin: 0;
+  padding: 11px 12px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--deep);
+}
+.vision-round .vision-places li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: #d8ddd3;
+  font-size: 14.5px;
+  font-weight: 600;
+  word-spacing: 3px;
+}
+.vision-places .piece {
+  width: 28px;
+  height: 28px;
+  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+    drop-shadow(0 0 0.5px #f4f3ea);
+}
+.vision-rounds {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  margin-top: auto !important;
+}
+.vision-rounds > div {
+  flex: 1;
+  max-width: 46px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.vision-rounds i {
+  width: 100%;
+  border-radius: 6px 6px 3px 3px;
+  background: #4d5a41;
+}
+.vision-rounds > :last-child i {
+  background: linear-gradient(#d3eba7, #9bc375);
+}
+/* The smallest windows show the start of the longer lists. */
+@media (max-height: 800px) {
+  .vision-heat li:nth-child(n + 5) {
+    display: none;
+  }
+  .vision-log .vision-tile:nth-child(n + 15) {
+    display: none;
+  }
+  .vision-round .say + * ~ .vision-log {
+    display: none;
+  }
+  .vision-moves {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  }
+  .vision-moves span {
+    height: 31px;
+    font-size: 13px;
+  }
+}
+/* The moves of a long game need the room of the ring and of the lists. */
+@media (max-height: 800px) {
+  [data-length]:is([data-phase="moves"], [data-phase="ask"]) .vision-dial,
+  [data-length][data-phase="told"] .vision-places,
+  [data-phase="look"] .vision-rounds {
+    display: none;
+  }
+  [data-drill="follow"] .vision-dial {
+    width: 144px;
+  }
+}
+@media (max-height: 960px) {
+  [data-length="longest"]:is([data-phase="moves"], [data-phase="ask"])
+    .vision-dial,
+  [data-length="longest"][data-phase="told"] .vision-places {
+    display: none;
+  }
+}
+@keyframes vision-pop {
+  from {
+    transform: scale(0.82);
+    opacity: 0.3;
+  }
+}
+@keyframes vision-shake {
+  25% {
+    transform: translateX(-5%);
+  }
+  65% {
+    transform: translateX(4%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vision-layer *,
+  .vision-dial .rest,
+  .vision-halves button,
+  .vision-call b,
+  .vision-field .square > .piece,
+  .vision-card,
+  .vision-start {
+    animation: none !important;
+    transition: none !important;
+  }
+}

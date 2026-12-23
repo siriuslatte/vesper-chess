@@ -16,7 +16,9 @@ import { takenUp } from "./mistakes";
 import { rivals, rivalById, band, type Rival } from "./rivals";
 import { Portrait } from "./portraits";
 import { decline, greet, nudge, react, remember, type Past } from "./banter";
+import { lowTime, soundOf } from "./hear";
 import { cost, planned, premoves } from "./premove";
+import { sound } from "./sound";
 import { answer, mayOffer, type Answer } from "./truce";
 import {
   newMatch,
@@ -519,6 +521,10 @@ function BoardMatch({
     latest = useRef<Match | undefined>(initial),
     since = useRef(performance.now()),
     pausedForError = useRef(false),
+    // A game that goes on with a low clock was warned before.
+    warned = useRef(
+      timeLeft(initial, initial.side, 0) < lowTime(initial.clock),
+    ),
     study = useRef<Study | undefined>(undefined),
     offered = useRef(false);
   offered.current = offer;
@@ -571,6 +577,7 @@ function BoardMatch({
       stored(next, tell);
       return;
     }
+    sound("end");
     localStorage.removeItem(live);
     void window.desk.botStop();
     if (begun(next)) {
@@ -606,6 +613,10 @@ function BoardMatch({
     const [next, ...rest] = queue;
     if (!legal(p).includes(next)) return lineUp([]);
     lineUp(rest);
+    // The board shows it already, so the board stays silent. It is heard right
+    // after the move of the opponent.
+    const kind = soundOf(p, next);
+    setTimeout(() => sound(kind), 130);
     apply(advance(m, next, cost));
   }, [m, queue]);
   // An offer on the player's own turn. The opponent answers from what it saw
@@ -656,6 +667,11 @@ function BoardMatch({
           if (timeLeft(m, moving, t) <= 0) apply(flag(m));
           else {
             refresh(t);
+            const low = timeLeft(m, moving, t) < lowTime(m.clock);
+            if (myTurn && low && !warned.current) {
+              warned.current = true;
+              sound("low");
+            }
             // Not in the fastest games, where a low clock is the normal state.
             if (tc.seconds >= 180 && timeLeft(m, moving, t) < 20000)
               say(nudge(b, m, chat.memory, myTurn ? "hurry" : "rush"));

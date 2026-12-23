@@ -34,6 +34,7 @@ import {
   type Side,
 } from "./training";
 import type { Node } from "./online";
+import { sound } from "./sound";
 import "./openings.css";
 const replies = replyData as unknown as Replies;
 export type Entry = { sans: string[]; side: Side };
@@ -676,6 +677,7 @@ function Session({
   useEffect(() => {
     setTries(0);
     if (end) {
+      sound("right");
       if (!result) done(finish(lesson, misses));
       return;
     }
@@ -737,6 +739,7 @@ function Session({
     check(false);
     say({ good, text });
     if (!good) {
+      sound("wrong");
       miss(misses + 1);
       setTries(tries + 1);
     }
