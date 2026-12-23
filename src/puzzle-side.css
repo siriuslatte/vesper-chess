@@ -164,7 +164,12 @@
 .puzzle-track .Miss {
   background: #b9695c;
 }
-/* The pictures take what is left and never make the panel scroll. */
+/* The moves of a puzzle have their line before the first one is played. */
+.puzzle-marks ~ .lesson-body > .strip {
+  min-height: 1lh;
+}
+/* The pictures take what is left and never make the panel scroll. What does
+   not fit in full goes to a second column, which is out of sight. */
 .solve .lesson-body > .puzzle-beside {
   flex: 1 1 0;
   min-height: 0;
@@ -172,28 +177,34 @@
 }
 .puzzle-beside > div {
   display: flex;
-  flex-direction: column;
+  flex-flow: column wrap;
+  align-content: flex-start;
   gap: 12px;
   height: 100%;
+  overflow: hidden;
+}
+.puzzle-beside > div > * {
+  width: 100%;
 }
 .puzzle-course,
 .puzzle-days {
-  flex: 1 1 0;
+  flex: 2 1 78px;
   min-height: 0;
   max-height: 292px;
   border: 1px solid var(--line);
   border-radius: 11px;
   background: var(--deep);
 }
+.puzzle-days {
+  flex-basis: 94px;
+}
 .puzzle-beside .puzzle-kinds {
-  flex: 1 1 150px;
-  max-height: 290px;
+  flex: var(--rows) 1 calc(17px + 29px * var(--rows));
+  max-height: calc(26px + 88px * var(--rows));
   align-content: space-evenly;
-  min-height: 103px;
 }
 .puzzle-beside .cost {
   flex: 0 1 76px;
-  min-height: 76px;
 }
 .puzzle-course {
   display: flex;
@@ -272,10 +283,10 @@
 .puzzle-days .won {
   min-height: 3px;
 }
-.puzzle-days .won[style*="height: 0"] {
+.puzzle-days .won[style*="height: 0%"] {
   background: #2f3836;
 }
-.puzzle-days .now .won:not([style*="height: 0"]) {
+.puzzle-days .now .won:not([style*="height: 0%"]) {
   background: linear-gradient(#d3eba7, #9bc375);
 }
 .puzzle-days span {
@@ -292,21 +303,7 @@
   color: #edf1ea;
   font-weight: 700;
 }
-@container (height < 460px) {
-  .puzzle-beside > div > :nth-child(4) {
-    display: none;
-  }
-}
-@container (height < 340px) {
-  .puzzle-beside > div > :nth-child(3) {
-    display: none;
-  }
-}
-@container (height < 186px) {
-  .puzzle-beside > div > :nth-child(2) {
-    display: none;
-  }
-}
+/* The first one has no other column to go to. */
 @container (height < 104px) {
   .puzzle-beside .puzzle-kinds:not(.cost) {
     display: none;

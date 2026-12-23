@@ -9,6 +9,7 @@ import { Guide } from "./coach";
 import { play, position, sans } from "./game";
 import type { Puzzle } from "./online";
 import { note } from "./progress";
+import { RoomIcon } from "./rooms";
 import { Cell, Marks } from "./puzzle-side";
 import {
   LIVES,
@@ -45,6 +46,8 @@ import "./rush.css";
 const stock = new Stock((level) => window.desk.puzzles(level, ""));
 /** The end of Morphy's opera house game, on the board before a run. */
 const opera = position("1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17");
+/** The runs so far. */
+const saved = () => readRuns(localStorage.getItem("rush"));
 const REPLY = 180,
   NEXT = 200,
   MISS = 300;
@@ -55,9 +58,7 @@ type Props = {
   keep: (k: Kept) => void;
 };
 export function Rush({ skin, leave, kept, keep }: Props) {
-  const [runs, setRuns] = useState(() =>
-      readRuns(localStorage.getItem("rush")),
-    ),
+  const [runs, setRuns] = useState(saved),
     [run, setRun] = useState<Run>(),
     [record, setRecord] = useState<number>(),
     [stuck, setStuck] = useState(false),
@@ -65,7 +66,6 @@ export function Rush({ skin, leave, kept, keep }: Props) {
   // Timers and answers from the internet need the newest of these.
   const live = useRef(run),
     puzzles = useRef(kept),
-    history = useRef(runs),
     seen = useRef(new Set(kept.seen)),
     later = useRef<ReturnType<typeof setTimeout>>(undefined);
   function put(next?: Run) {
@@ -75,10 +75,10 @@ export function Rush({ skin, leave, kept, keep }: Props) {
     if (!ended) return;
     clearTimeout(later.current);
     if (!next.done.length) return;
-    history.current = remember(history.current, past(next));
-    setRuns(history.current);
+    const all = remember(saved(), past(next));
+    setRuns(all);
     try {
-      localStorage.setItem("rush", JSON.stringify(history.current));
+      localStorage.setItem("rush", JSON.stringify(all));
     } catch {}
   }
   async function pump() {
@@ -99,13 +99,13 @@ export function Rush({ skin, leave, kept, keep }: Props) {
       live.current = undefined;
     };
   }, []);
-  function store(p: Puzzle, wrong: boolean) {
-    puzzles.current = aside(puzzles.current, p, wrong);
+  function store(p: Puzzle, ok?: boolean) {
+    puzzles.current = aside(puzzles.current, p, ok);
     keep(puzzles.current);
   }
   function show(p: Puzzle) {
     seen.current.add(p.id);
-    store(p, false);
+    store(p);
     setFlash("");
     put(deal(live.current!, p));
     void pump();
@@ -125,7 +125,7 @@ export function Rush({ skin, leave, kept, keep }: Props) {
     else setStuck(true);
   }
   function start(way: Way) {
-    setRecord(best(history.current, way));
+    setRecord(best(saved(), way));
     setFlash("");
     put(begin(way));
     void next();
@@ -136,7 +136,7 @@ export function Rush({ skin, leave, kept, keep }: Props) {
     sound(ok ? "right" : "wrong");
     setFlash(ok ? "right" : "wrong");
     if (ok) note("puzzles");
-    else store(from.now, true);
+    store(from.now, ok);
     const after = mark(from, ok, move);
     clearTimeout(later.current);
     if (after.over) {
@@ -382,7 +382,7 @@ function Climb({ run, best = 0 }: { run?: Run; best?: number }) {
     here = run ? done.length : best;
   return (
     <div className="rush-steps" aria-hidden>
-      <div>
+      <div style={{ gap: steps.length > 40 ? 1 : 3 }}>
         {steps.map((s, i) => (
           <i
             key={i}
@@ -475,7 +475,10 @@ function Lobby({
             <div>
               <h3>
                 {goal && goal > 2
-                  ? "Back for more? " + goal + " is the number to beat."
+                  ? goal +
+                    " in " +
+                    wayOf(last.way).name.toLowerCase() +
+                    ". Can you beat it?"
                   : "Three mistakes and it’s over. Ready?"}
               </h3>
             </div>
@@ -517,7 +520,10 @@ function Lobby({
                         <i key={i} className={i < r.missed ? "lost" : ""} />
                       ))}
                     </span>
-                    <span>{r.peak || "–"}</span>
+                    <span title="Hardest puzzle solved">
+                      <RoomIcon name="puzzles" />
+                      {r.peak || "–"}
+                    </span>
                     <small>{dayName(r.date)}</small>
                   </div>
                 ))}
@@ -556,7 +562,13 @@ function Over({
   }, [run]);
   const [at, setAt] = useState(0),
     [step, setStep] = useState(1),
-    [auto, setAuto] = useState(true);
+    [auto, setAuto] = useState(true),
+    opened = useRef(performance.now()),
+    line = useRef<HTMLDivElement>(null);
+  /** The second half of a double click on "End run" is not meant for here. */
+  const meant = (f: () => void) => () => {
+    if (performance.now() - opened.current > 450) f();
+  };
   const card = cards[at],
     total = card.puzzle.moves.length,
     score = solved(run),
@@ -570,6 +582,10 @@ function Over({
     const t = setTimeout(() => setStep(step + 1), step === 1 ? 1300 : 800);
     return () => clearTimeout(t);
   }, [auto, step, at]);
+  useEffect(() => {
+    // The strip of a long solution follows the move on the board.
+    line.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  }, [step, at]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") go(step - 1);
@@ -660,7 +676,7 @@ function Over({
             >
               <Icon name="back" />
             </button>
-            <div className="strip">
+            <div className="strip" ref={line}>
               {card.line.sans.map((san, i) => {
                 const p = card.line.history[i],
                   n =
@@ -696,10 +712,10 @@ function Over({
           </div>
         </div>
         <div className="lesson-actions">
-          <button className="primary" autoFocus onClick={again}>
+          <button className="primary" autoFocus onClick={meant(again)}>
             Play again
           </button>
-          <button className="outline" onClick={leave}>
+          <button className="outline" onClick={meant(leave)}>
             Other mode
           </button>
         </div>

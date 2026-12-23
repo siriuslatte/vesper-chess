@@ -1,7 +1,7 @@
 // What stands beside an exercise: the results so far, the rating and where it
 // is going, the last days, and the themes once a puzzle is over. Nothing here
 // says anything about a puzzle that is not solved yet.
-import { useId, type ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { Badge } from "./badge";
 import type { Slip } from "./mistakes";
 import type { Puzzle } from "./online";
@@ -42,10 +42,13 @@ export function Marks({
 }
 /** Puzzles solved in a row, next to the title. */
 export function InARow({ kept }: { kept: Kept }) {
+  const text = kept.run + " solved in a row, best " + kept.longest;
   return (
     <div
       className={"puzzle-run" + (kept.run ? " on" : "")}
-      title={"Solved in a row. Your longest run is " + kept.longest + "."}
+      role="img"
+      aria-label={text}
+      title={text}
     >
       <svg viewBox="0 0 24 24" aria-hidden>
         <path d="M12.500 2c.6 3.400-1.200 5-2.800 6.800C8 10.600 6 12.600 6 15.600 6 19.200 8.800 22 12.300 22s6.200-2.700 6.200-6.200c0-2.300-1-3.900-2-5.300-.5 1.300-1.300 2.100-2.300 2.500.6-3.800-.3-7.900-1.700-11z" />
@@ -116,7 +119,7 @@ export function Standing({
         <>
           <Cell name="To go">{rest}</Cell>
           {slip ? (
-            <Cell name="Fixed today">{fixed().at(-1)!.solved}</Cell>
+            <Cell name="Done today">{fixed().at(-1)!.solved}</Cell>
           ) : (
             <Cell name="Solved">
               <Pips done={(again?.progress.box ?? 1) - 1} />
@@ -205,7 +208,8 @@ function Course({ values }: { values: number[] }) {
     y = (v: number) => (100 * (high + pad - v)) / (high - low + 2 * pad),
     points = list.map((v, i) => [(100 * i) / (list.length - 1), y(v)]),
     line = points.map((p) => p.map((n) => n.toFixed(2)).join(",")).join(" "),
-    flat = high === low;
+    // Two numbers that would touch give way to the rating of today.
+    marks = y(low) - y(high) < 24 ? [list.at(-1)!] : [high, low];
   return (
     <div className="puzzle-course" aria-hidden>
       <div>
@@ -216,7 +220,7 @@ function Course({ values }: { values: number[] }) {
               <stop offset="1" stopColor="var(--green)" stopOpacity="0" />
             </linearGradient>
           </defs>
-          {[high, low].slice(+flat).map((v) => (
+          {marks.map((v) => (
             <line
               key={v}
               x1="0"
@@ -235,7 +239,7 @@ function Course({ values }: { values: number[] }) {
         <i style={{ top: points.at(-1)![1] + "%" }} />
       </div>
       <div className="puzzle-scale">
-        {[high, low].slice(+flat).map((v) => (
+        {marks.map((v) => (
           <small key={v} style={{ top: y(v) + "%" }}>
             {v}
           </small>
@@ -244,8 +248,14 @@ function Course({ values }: { values: number[] }) {
     </div>
   );
 }
-/** Exercises solved and missed on each of the last seven days. */
-function Days({ list }: { list: ReturnType<typeof lately> }) {
+/** Exercises solved and missed, or just done, on each of the last seven days. */
+function Days({
+  list,
+  what,
+}: {
+  list: ReturnType<typeof lately>;
+  what: "solved" | "done";
+}) {
   const most = Math.max(8, ...list.map((d) => d.solved + d.missed));
   return (
     <div className="puzzle-days">
@@ -254,7 +264,10 @@ function Days({ list }: { list: ReturnType<typeof lately> }) {
           key={d.key}
           className={i === list.length - 1 ? "now" : ""}
           title={
-            d.solved + " solved" + (d.missed ? ", " + d.missed + " missed" : "")
+            d.solved +
+            " " +
+            what +
+            (d.missed ? ", " + d.missed + " missed" : "")
           }
         >
           <span>{d.solved + d.missed || ""}</span>
@@ -280,10 +293,14 @@ function Faults({ list }: { list: Slip[] }) {
     names
       .map((name) => ({ name, n: list.filter((s) => of(s) === name).length }))
       .filter((x) => x.n);
+  const labels = count(kinds, (s) => s.row.label),
+    parts = count(phases, (s) => s.row.phase),
+    // A box grows with its rows, so a single one does not float in a big one.
+    rows = (n: number) => ({ "--rows": n }) as CSSProperties;
   return (
     <>
-      <div className="puzzle-kinds">
-        {count(kinds, (s) => s.row.label).map(({ name, n }) => (
+      <div className="puzzle-kinds" style={rows(labels.length)}>
+        {labels.map(({ name, n }) => (
           <div key={name}>
             <span>
               <Badge name={name} />
@@ -294,8 +311,8 @@ function Faults({ list }: { list: Slip[] }) {
           </div>
         ))}
       </div>
-      <div className="puzzle-kinds">
-        {count(phases, (s) => s.row.phase).map(({ name, n }) => (
+      <div className="puzzle-kinds" style={rows(parts.length)}>
+        {parts.map(({ name, n }) => (
           <div key={name}>
             <span>{name}</span>
             <Bar share={n / list.length} />
@@ -307,7 +324,7 @@ function Faults({ list }: { list: Slip[] }) {
   );
 }
 /**
- * Pictures in whatever room the panel has left. They step aside one by one
+ * Pictures in whatever room the panel has left. The last ones step aside
  * when a verdict or a long solution needs the space.
  */
 export function Beside({
@@ -324,9 +341,8 @@ export function Beside({
   /** The mistake that is done, with the better move. */
   over?: { slip: Slip; best: string };
 }) {
-  const days = slips ? fixed() : lately(kept);
   return (
-    <div className="puzzle-beside">
+    <div className="puzzle-beside" aria-live="off">
       <div>
         {over && <Cost {...over} />}
         {slips ? (
@@ -334,7 +350,10 @@ export function Beside({
         ) : (
           <Course values={[...levels(kept), ...climb]} />
         )}
-        {(!slips || days.some((d) => d.solved)) && <Days list={days} />}
+        <Days
+          list={slips ? fixed() : lately(kept)}
+          what={slips ? "done" : "solved"}
+        />
       </div>
     </div>
   );

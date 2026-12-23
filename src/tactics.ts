@@ -311,20 +311,34 @@ function toRepeat(list: Kept["again"], p: Puzzle, now: number) {
     delete again[a.id];
   return again;
 }
+/** Today's line with one more puzzle, and the rating after it. */
+function counted(k: Kept, solved: boolean, rating: number, now: number) {
+  const day = dayOf(now),
+    [, won = 0, lost = 0] = k.days[day] || [],
+    days: Kept["days"] = {
+      ...k.days,
+      [day]: [rating, won + +solved, lost + +!solved],
+    };
+  for (const old of Object.keys(days).sort().slice(0, -400)) delete days[old];
+  return days;
+}
 /**
- * After a puzzle outside the rating, such as one of a rush. It does not come
- * up again, unless it went wrong: then it waits with the other repeats.
+ * A puzzle outside the rating, such as one of a rush: when it comes up, and
+ * again with how it went. It counts for the day and is not shown another
+ * time, unless it went wrong: then it waits with the other repeats.
  */
-export const aside = (
+export function aside(
   k: Kept,
   p: Puzzle,
-  missed = false,
+  solved?: boolean,
   now = Date.now(),
-): Kept => ({
-  ...k,
-  seen: shown(k.seen, p.id),
-  again: missed ? toRepeat(k.again, p, now) : k.again,
-});
+): Kept {
+  const next = { ...k, seen: shown(k.seen, p.id) };
+  if (solved === undefined) return next;
+  next.days = counted(k, solved, k.rating, now);
+  if (!solved) next.again = toRepeat(k.again, p, now);
+  return next;
+}
 /** Everything after one puzzle at the student's level. */
 export function record(
   k: Kept,
@@ -333,13 +347,9 @@ export function record(
   now = Date.now(),
 ): Kept {
   const rating = Math.max(
-      400,
-      Math.min(3400, k.rating + change(k, p.rating, solved, p.rd)),
-    ),
-    day = dayOf(now),
-    [, won = 0, lost = 0] = k.days[day] || [];
-  const days = { ...k.days, [day]: [rating, won + +solved, lost + +!solved] };
-  for (const old of Object.keys(days).sort().slice(0, -400)) delete days[old];
+    400,
+    Math.min(3400, k.rating + change(k, p.rating, solved, p.rd)),
+  );
   const marks = { ...k.themes };
   for (const t of p.themes)
     if (themeOf(t)) {
@@ -350,7 +360,7 @@ export function record(
   return {
     rating,
     played: k.played + 1,
-    days: days as Kept["days"],
+    days: counted(k, solved, rating, now),
     themes: marks,
     seen: shown(k.seen, p.id),
     again: solved ? k.again : toRepeat(k.again, p, now),
@@ -371,7 +381,7 @@ export function repeated(
     again = { ...k.again };
   if (clean && progress.box >= 4) delete again[id];
   else again[id] = { ...a, progress };
-  return { ...k, again };
+  return { ...k, again, days: counted(k, clean, k.rating, now) };
 }
 /** Failed puzzles whose time has come, the longest waiting first. */
 export const waiting = (k: Kept, now = Date.now()) =>

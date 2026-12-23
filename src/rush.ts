@@ -30,6 +30,8 @@ export class Stock {
   private asked = new Map<number, number>();
   private asking?: Promise<number | undefined>;
   private rest = 0;
+  /** Until when the service is known to have nothing at the level. */
+  private thin = 0;
   constructor(
     private get: (level: number) => Promise<Puzzle[]>,
     private now = Date.now,
@@ -94,11 +96,18 @@ export class Stock {
       if (ready) return ready;
       const rung = await this.fill(solved, seen, true);
       if (rung === undefined && tries) return;
-      // When this level has nothing better to offer, the nearest one will do.
-      const p =
-        this.next(solved, seen) ||
-        (rung === rungOf(solved) ? this.next(solved, seen, true) : undefined);
-      if (p) return p;
+      const near = this.next(solved, seen);
+      if (near) return near;
+      // While the big set is slow, a single puzzle comes from elsewhere, and
+      // it can be twice as hard as wanted. By the next request the set has
+      // mostly answered. If not, the nearest puzzle will do, for a while.
+      if (rung !== rungOf(solved) || (!tries && this.now() > this.thin))
+        continue;
+      const any = this.next(solved, seen, true);
+      if (any) {
+        this.thin = this.now() + 60000;
+        return any;
+      }
     }
   }
 }
@@ -122,12 +131,16 @@ export type Run = {
 export const begin = (way: Way): Run => ({ way, done: [], used: 0 });
 export const solved = (r: Run) => r.done.filter((d) => d.ok).length;
 export const missed = (r: Run) => r.done.filter((d) => !d.ok).length;
+/** Milliseconds played. A PC that slept does not make three minutes longer. */
 export const elapsed = (r: Run, now = Date.now()) =>
-  r.used + (r.since === undefined ? 0 : Math.max(0, now - r.since));
+  Math.min(
+    wayOf(r.way).limit || Infinity,
+    r.used + (r.since === undefined ? 0 : Math.max(0, now - r.since)),
+  );
 /** Milliseconds left. Nothing in a run without a clock. */
 export function left(r: Run, now = Date.now()) {
   const { limit } = wayOf(r.way);
-  return limit ? Math.max(0, limit - elapsed(r, now)) : undefined;
+  return limit ? limit - elapsed(r, now) : undefined;
 }
 /** Puts a puzzle on the board and lets the clock run. */
 export const deal = (r: Run, puzzle: Puzzle, now = Date.now()): Run => ({

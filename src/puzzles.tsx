@@ -780,7 +780,8 @@ function Solve({
               <p>{gameStory}</p>
             </div>
           )}
-          {puzzle && step > 0 && (
+          {puzzle && (
+            // It is there from the start, so nothing jumps with the first move.
             <div className="strip">
               {numbered(
                 line!.history[0],

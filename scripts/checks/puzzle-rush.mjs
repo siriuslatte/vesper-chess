@@ -7,18 +7,24 @@ import { parsePgn } from "chessops/pgn";
 import { Chess } from "chessops/chess";
 import { parseSan } from "chessops/san";
 import { makeUci, parseUci } from "chessops/util";
-const pool = [];
+const pool = [],
+  // Longer than any the engine gave: the next nine moves of a game.
+  long = [];
 for (const g of JSON.parse(
   gunzipSync(readFileSync("tests/fixtures/season.json.gz")).toString(),
 ).games) {
   const p = Chess.default(),
-    sans = [...parsePgn(g.pgn)[0].moves.mainline()].map((n) => n.san);
+    sans = [...parsePgn(g.pgn)[0].moves.mainline()].map((n) => n.san),
+    whole = [];
+  let from;
   sans.forEach((san, i) => {
     const before = makeFen(p.toSetup()),
       m = parseSan(p, san),
       then = g.rows.find((r) => r.i === i + 1),
       now = g.rows.find((r) => r.i === i);
     p.play(m);
+    if (i === 19) from = before;
+    if (i >= 19 && i < 29) whole.push(makeUci(m));
     // A mistake sets the puzzle, and the engine's answer solves it.
     if (
       !["Blunder", "Mistake", "Miss"].includes(now?.label) ||
@@ -35,6 +41,9 @@ for (const g of JSON.parse(
     }
     if (line.length % 2) pool.push({ before, moves: [makeUci(m), ...line] });
   });
+  // Castling is written another way here than in the app.
+  if (whole.length === 10 && !sans.slice(19, 29).join().includes("O"))
+    long.push({ before: from, moves: whole });
 }
 const lines = new Map();
 let away = false,
@@ -48,7 +57,10 @@ export const start = {
       ...url.searchParams.get("where").matchAll(/"Rating"[>=<]+(\d+)/g),
     ].map((m) => +m[1]);
     const rows = Array.from({ length: 100 }, (_, i) => {
-      const { before, moves } = pool[next % pool.length],
+      const rating = lo + Math.floor(((hi - lo) * i) / 100),
+        // The fifth puzzle of a rush, and the ones close to it, are long.
+        list = rating >= 645 && rating < 675 ? long : pool,
+        { before, moves } = list[next % list.length],
         id = "t" + (next++).toString(36);
       lines.set(id, moves);
       return {
@@ -56,7 +68,7 @@ export const start = {
           PuzzleId: id,
           FEN: before,
           Moves: moves.join(" "),
-          Rating: lo + Math.floor(((hi - lo) * i) / 100),
+          Rating: rating,
           RatingDeviation: 78,
           Themes: [
             ["fork", "middlegame", "short"],
@@ -107,7 +119,7 @@ export default async function check(t) {
   const fail = async () => {
     const at = await id(),
       moves = lines.get(at),
-      own = pool.find((x) => x.moves === moves),
+      own = [...pool, ...long].find((x) => x.moves === moves),
       p = Chess.fromSetup(
         (await import("chessops/fen")).parseFen(own.before).unwrap(),
       ).unwrap();
@@ -146,7 +158,11 @@ export default async function check(t) {
       await fit(w, h);
       const out = await page.evaluate(() => {
         const bad = [],
-          panel = document.querySelector(".lesson-panel");
+          panel = document.querySelector(".lesson-panel"),
+          aside = (e) =>
+            e &&
+            e.getBoundingClientRect().left >=
+              e.parentElement.getBoundingClientRect().right - 1;
         const edge = panel.getBoundingClientRect();
         if (document.documentElement.scrollHeight > innerHeight + 1)
           bad.push("page scrolls");
@@ -155,15 +171,35 @@ export default async function check(t) {
             r = e.getBoundingClientRect();
           if (
             /auto|scroll/.test(s.overflowY) &&
-            e.scrollHeight > e.clientHeight + 1
+            e.scrollHeight > e.clientHeight + 1 &&
+            // The strip of a long solution follows the move on the board.
+            !e.matches(".rush-line .strip")
           )
             bad.push("scrolls: " + e.className);
           if (
             r.width &&
             (r.right > edge.right + 1 || r.bottom > edge.bottom + 1)
           )
-            if (!e.closest(".rush-past, .piece, .rush-lives"))
+            // What steps aside for want of room is out of sight as a whole.
+            if (
+              !e.closest(".piece, .rush-lives") &&
+              !aside(e.closest(".rush-past > *, .puzzle-beside > div > *"))
+            )
               bad.push("sticks out: " + e.tagName + " " + e.className);
+          if (e.matches("button > svg")) {
+            const b = e.parentElement.getBoundingClientRect();
+            if (r.right > b.right || r.left < b.left)
+              bad.push("outside its button: " + e.parentElement.textContent);
+          }
+          // A row or a chart is there in full or not at all.
+          if (e.matches(".rush-past > *, .puzzle-beside > div > *")) {
+            const box = e.parentElement.getBoundingClientRect();
+            if (!aside(e) && r.bottom > box.bottom + 1)
+              bad.push("cut below: " + e.className + e.textContent);
+            for (const x of e.querySelectorAll("b, small, span"))
+              if (x.getBoundingClientRect().top < r.top - 1)
+                bad.push("sticks out above: " + e.className);
+          }
           if (
             e.children.length === 0 &&
             e.textContent &&
@@ -203,6 +239,17 @@ export default async function check(t) {
   assert.equal(new Set(shown).size, 10, "No puzzle comes twice");
   assert.equal(await page.locator(".rush-total").innerText(), "7");
   assert.equal(await page.locator(".rush-cards button").count(), 3);
+  // The first one missed was a long one. Its last move stays in sight.
+  await page.locator(".rush-line .strip button").nth(9).click();
+  assert.equal(await page.locator(".rush-line .strip button").count(), 10);
+  await all("over-long");
+  assert.ok(
+    await page.evaluate(() => {
+      const box = document.querySelector(".rush-line .strip"),
+        on = box.querySelector(".on").getBoundingClientRect();
+      return on.bottom <= box.getBoundingClientRect().bottom + 1;
+    }),
+  );
   await page.locator(".rush-cards button").nth(1).click();
   await page.locator(".rush-line .strip button.on").nth(0).waitFor();
   await page.keyboard.press("ArrowRight");
@@ -214,6 +261,7 @@ export default async function check(t) {
   }));
   assert.equal(saved.puzzles.rating, 1200, "The rating stays as it is");
   assert.equal(saved.puzzles.played, 0);
+  assert.deepEqual(Object.values(saved.puzzles.days), [[1200, 7, 3]]);
   assert.deepEqual(new Set(saved.puzzles.seen), new Set(shown));
   assert.equal(Object.keys(saved.puzzles.again).length, 3);
   assert.equal(saved.log.puzzles, 7);
@@ -243,6 +291,12 @@ export default async function check(t) {
   await page.locator("[data-over=time]").waitFor();
   assert.equal(await page.locator(".rush-total").innerText(), "1");
   await all("time");
+  // A double click on "End run" ends one run and does not begin another.
+  await button("Play again").click();
+  await page.locator(".rush[data-task]").waitFor();
+  await button("End run").dblclick({ position: { x: 60, y: 15 } });
+  await page.locator("[data-over=left]").waitFor();
+  assert.equal(await page.locator(".rush-total").innerText(), "0");
   console.log("  runs with and without a clock passed");
   // Without the internet the clock stands still and there is a way to retry.
   await page.evaluate(() => (window.skip = 0));
@@ -287,6 +341,31 @@ export default async function check(t) {
     JSON.parse(localStorage.getItem("rush")),
   );
   assert.deepEqual([kept.at(-1).way, kept.at(-1).score], ["five", before]);
+  // The lobby of somebody who plays a lot.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "rush",
+      JSON.stringify(
+        [9, 12, 11, 15, 14, 17, 21, 19].map((score, i) => ({
+          way: ["three", "five", "survival"][i % 3],
+          score,
+          missed: 1 + (i % 3),
+          peak: 500 + 40 * score,
+          date: Date.now() - (8 - i) * 40000000,
+        })),
+      ),
+    ),
+  );
+  await room("Puzzles");
+  assert.match(
+    await page.locator(".mode.lead").innerText(),
+    new RegExp(8 + before + " solved today"),
+    "The runs count for the day",
+  );
+  await page.getByText("Puzzle rush").click();
+  await page.locator(".rush-past").waitFor();
+  assert.match(await page.locator(".say").innerText(), /19 in 5 minutes/);
+  await all("lobby-full");
   console.log("  a run without the internet passed");
   await panel(t, { all, solve, fail, id, changed, move });
 }
@@ -299,6 +378,7 @@ async function panel(t, { all, solve, fail, id, changed }) {
       const k = JSON.parse(localStorage.getItem("puzzles"));
       k.played = 90;
       k.rating = 1164;
+      k.days = {};
       [1098, 1121, 1109, 1131, 1140, 1128, 1147, 1139, 1164].forEach((r, i) => {
         const d = new Date(Date.now() - (9 - i) * 86400000),
           two = (n) => String(n).padStart(2, "0");
@@ -357,7 +437,19 @@ async function panel(t, { all, solve, fail, id, changed }) {
   await page.locator(".puzzle-ideas").waitFor();
   assert.ok(await page.locator(".puzzle-ideas > div").count());
   await all("panel-solved");
-  await page.keyboard.press("Enter");
+  // The first move of the next one joins the panel without moving anything.
+  const [early, late] = await page.evaluate(async () => {
+    const tops = [];
+    document.querySelector(".lesson-actions .primary").click();
+    while (tops[1] === undefined) {
+      const moves = document.querySelectorAll(".lesson .strip span").length;
+      tops[+!!moves] ??= document.querySelector(".puzzle-standing")?.offsetTop;
+      await new Promise(requestAnimationFrame);
+    }
+    return tops;
+  });
+  assert.ok(early > 0);
+  assert.equal(late, early);
   await changed(at);
   // Then a wrong move, and what the engine says about it.
   at = await fail();
@@ -378,8 +470,12 @@ async function panel(t, { all, solve, fail, id, changed }) {
   await closed();
   assert.equal(await page.locator(".puzzle-pips .on").count(), 1);
   await all("panel-again");
+  const todays = () =>
+      page.locator(".puzzle-days .now span").first().innerText(),
+    until = Number(await todays());
   await solve();
   await page.locator(".outcome").waitFor();
+  assert.equal(Number(await todays()), until + 1, "A repeat counts as well");
   await shot("panel-again-solved");
   await button("Back to the puzzles").click();
   // And mistakes from the sample games.
@@ -391,5 +487,56 @@ async function panel(t, { all, solve, fail, id, changed }) {
   await page.locator(".outcome").waitFor();
   await all("panel-mistake-done");
   assert.ok(await id());
+  await page.keyboard.press("Enter");
+  await page.locator(".puzzle-standing").waitFor();
+  assert.match(
+    await page.locator(".puzzle-standing").innerText(),
+    /To go\s*39\s*Done today\s*1/,
+  );
+  await all("panel-mistake-next");
+  // Somebody with a single mistake to practice, and no puzzle ever solved.
+  await room("Home");
+  await page.evaluate(async () => {
+    localStorage.removeItem("puzzles");
+    localStorage.removeItem("slips");
+    localStorage.removeItem("activity");
+    const db = await new Promise((ok) => {
+      const r = indexedDB.open("vesper", 1);
+      r.onsuccess = () => ok(r.result);
+    });
+    await new Promise((ok) => {
+      const tx = db.transaction("studies", "readwrite"),
+        store = tx.objectStore("studies"),
+        r = store.getAll();
+      r.onsuccess = () => {
+        store.clear();
+        const one = r.result.find((x) =>
+          x.report?.rows.some((r) => r.label === "Blunder"),
+        );
+        let kept = false;
+        for (const row of one.report.rows)
+          if (["Blunder", "Mistake", "Miss"].includes(row.label)) {
+            if (kept || row.label !== "Blunder") row.label = "Good";
+            else kept = true;
+          }
+        delete one.own;
+        store.put(one);
+      };
+      tx.oncomplete = ok;
+    });
+    db.close();
+    localStorage.removeItem("me");
+  });
+  await page.reload();
+  await page.locator(".home").waitFor();
+  await room("Puzzles");
+  await page.locator(".mode").filter({ hasText: "Your mistakes" }).click();
+  await page.locator(".lesson[data-task]").waitFor();
+  assert.match(await page.locator(".puzzle-standing").innerText(), /To go\s*1/);
+  await all("panel-mistake-one");
+  await button("Back to the puzzles").click();
+  await page.locator(".mode.lead").click();
+  await page.locator(".lesson[data-task]").waitFor();
+  await all("panel-new");
   console.log("  the panel beside a puzzle passed");
 }

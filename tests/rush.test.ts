@@ -156,6 +156,31 @@ test("a service that has one puzzle at a time is not hammered", async () => {
   // The nearest puzzle there is will do when the level has none.
   const far = new Stock(async () => [puzzle("far", 900)]);
   assert.equal((await far.take(0, new Set()))?.id, "far");
+  // The big set is slow and one hard puzzle comes from elsewhere. It is not
+  // how a run begins: the second request finds the set awake.
+  let n = 0;
+  const slow = new Stock(async (level) =>
+    n++ ? [puzzle("right", level + 5)] : [puzzle("hard", 1044)],
+  );
+  assert.equal((await slow.take(0, new Set()))?.id, "right");
+  assert.equal(n, 2);
+  // Where there is nothing else, only the first puzzle waits for two answers.
+  let asked = 0,
+    clock = NOW;
+  const only = new Stock(
+      async () => [puzzle("h" + asked++, 1044)],
+      () => clock,
+    ),
+    seen = new Set<string>();
+  for (const total of [2, 3, 4, 5]) {
+    const p = await only.take(0, seen);
+    assert.ok(p);
+    seen.add(p.id);
+    assert.equal(asked, total);
+  }
+  clock += 61000;
+  assert.ok(await only.take(0, seen));
+  assert.equal(asked, 7);
   // But leftovers of an easy level do not serve a hard one.
   const easy = service();
   await easy.pump(0);
@@ -186,6 +211,9 @@ test("the clock runs only while there is a puzzle, and three mistakes end a run"
   assert.deepEqual([solved(r), missed(r), r.over], [1, 1, undefined]);
   const timed = end(r, "time", NOW + 260000);
   assert.equal(elapsed(timed, NOW + 999999), 180000);
+  // The PC slept in the middle: the run took its three minutes, not an hour.
+  assert.equal(elapsed(end(r, "time", NOW + 3600000)), 180000);
+  assert.equal(pace(end(mark(r, true), "time", NOW + 3600000)), 60);
   assert.equal(mark(timed, true), timed, "Nothing counts after the end");
   r = deal(mark(r, false), puzzle("d", 540), NOW + 120000);
   r = mark(r, false, undefined, NOW + 130000);
@@ -252,15 +280,14 @@ test("the coach speaks to the score, and the clock reads like a clock", () => {
 });
 test("a puzzle of a rush is never shown again, unless it was missed", () => {
   const k = record(fresh(), puzzle("a", 1200), true, NOW);
-  let r = aside(k, puzzle("b", 500), false, NOW);
-  assert.deepEqual(r.seen, ["a", "b"]);
-  assert.deepEqual(r.again, {});
-  r = aside(r, puzzle("b", 500), true, NOW);
+  let r = aside(k, puzzle("b", 500), undefined, NOW);
+  assert.deepEqual(r, { ...k, seen: ["a", "b"] }, "It is only on the board");
+  r = aside(r, puzzle("b", 500), false, NOW);
   assert.deepEqual(r.seen, ["a", "b"]);
   // The rating and everything behind it stays as it was.
   assert.deepEqual(
-    [r.rating, r.played, r.days, r.themes, r.run],
-    [k.rating, k.played, k.days, k.themes, k.run],
+    [r.rating, r.played, r.themes, r.run],
+    [k.rating, k.played, k.themes, k.run],
   );
   assert.equal(waiting(r, NOW).length, 0);
   assert.deepEqual(
@@ -269,9 +296,36 @@ test("a puzzle of a rush is never shown again, unless it was missed", () => {
   );
   assert.equal(repeated(r, "b", true, NOW + DAY + 1).again.b.progress.box, 2);
   for (let i = 0; i < 200; i++)
-    r = aside(r, puzzle("m" + i, 500), true, NOW + i);
+    r = aside(r, puzzle("m" + i, 500), false, NOW + i);
   assert.equal(Object.keys(r.again).length, 150);
   assert.ok(r.again.m199 && !r.again.b);
+});
+test("every puzzle counts for its day, and only rated ones move the rating", () => {
+  let k = record(fresh(), puzzle("a", 1200), true, NOW - DAY);
+  const { rating } = k;
+  // A rush: two solved and one missed.
+  for (const [id, ok] of [
+    ["b", true],
+    ["c", true],
+    ["d", false],
+  ] as const) {
+    k = aside(k, puzzle(id, 500), undefined, NOW);
+    k = aside(k, puzzle(id, 500), ok, NOW);
+  }
+  assert.deepEqual(k.days[dayOf(NOW)], [rating, 2, 1]);
+  assert.deepEqual(today(k, NOW), { solved: 2, missed: 1, change: 0 });
+  // A repeat is a puzzle of the day as well.
+  k = repeated(k, "d", true, NOW);
+  assert.deepEqual(k.days[dayOf(NOW)], [rating, 3, 1]);
+  k = record(k, puzzle("e", 1200), true, NOW);
+  assert.deepEqual(today(k, NOW), {
+    solved: 4,
+    missed: 1,
+    change: k.rating - rating,
+  });
+  assert.ok(k.rating > rating);
+  assert.deepEqual(levels(k, 30, NOW), [rating]);
+  assert.deepEqual(read(JSON.stringify(k)), k);
 });
 test("the panel knows the run, today's change and the last days", () => {
   let k = fresh();
