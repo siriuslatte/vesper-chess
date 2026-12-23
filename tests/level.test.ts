@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { accuracy, byRatings, flat, rated } from "../src/accuracy";
 import { INITIAL_FEN, parseGames, mainTrace } from "../src/game";
-import { kindsOf, levels, termsOf } from "../src/level";
+import { kindsOf, levels, onChessCom, termsOf } from "../src/level";
 import scale from "../src/rating.json";
 type Fixture = {
   control: string;
@@ -168,4 +168,11 @@ test("both players' ratings move the game rating, stated or not", () => {
     '[WhiteElo "1204"]\n[BlackElo "?"]\n\n1. e4 e5 *',
   )[0];
   assert.deepEqual(termsOf(named).ratings, [1204, undefined]);
+  // Lichess ratings are on a scale of their own.
+  const there = parseGames(
+    '[Site "https://lichess.org/abcdefgh"]\n[WhiteElo "1500"]\n[BlackElo "2000"]\n\n1. e4 e5 *',
+  )[0];
+  assert.deepEqual(termsOf(there).ratings, [1380, 2030]);
+  for (let r = 100; r < 3300; r += 50)
+    assert.ok(onChessCom(r + 50) >= onChessCom(r), String(r));
 });

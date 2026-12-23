@@ -79,15 +79,41 @@ export function kindsOf(fen: string, moves: string[]) {
   }
   return out;
 }
+/**
+ * Lichess ratings, each with the Chess.com rating of players whose games look
+ * the same to the network. The two sites do not share a scale.
+ */
+const scales = [
+  [600, 360],
+  [800, 580],
+  [1000, 800],
+  [1200, 1030],
+  [1400, 1260],
+  [1600, 1500],
+  [1800, 1760],
+  [2000, 2030],
+  [2200, 2320],
+  [2400, 2630],
+  [2600, 2900],
+];
+export function onChessCom(lichess: number) {
+  const at = scales.findIndex(([x]) => x >= lichess),
+    i = Math.max(1, at < 0 ? scales.length - 1 : at),
+    [x, y] = scales[i - 1],
+    [z, w] = scales[i];
+  return Math.max(100, y + ((lichess - x) * (w - y)) / (z - x));
+}
 /** What the record of a game says about how it was played. */
 export function termsOf(g: RecordGame): Terms {
   const left = [...g.moves.mainline()].map((d) => {
     const clock = d.comments?.join(" ").match(/\[%clk\s+([\d.:]+)\]/)?.[1];
     return clock?.split(":").reduce((s, x) => s * 60 + Number(x), 0);
   });
-  const ratings = ["WhiteElo", "BlackElo"].map(
-    (name) => Number(g.headers.get(name)) || undefined,
-  );
+  const lichess = /lichess\.org/i.test(g.headers.get("Site") || ""),
+    ratings = ["WhiteElo", "BlackElo"].map((name) => {
+      const v = Number(g.headers.get(name));
+      return v > 0 ? (lichess ? onChessCom(v) : v) : undefined;
+    });
   return {
     fen: fenOf(g),
     control: g.headers.get("TimeControl"),

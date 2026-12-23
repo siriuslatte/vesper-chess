@@ -98,6 +98,8 @@ export type Row = {
   forced: boolean;
   uncertain: boolean;
   refined: boolean;
+  /** What the best answer wins on the spot, less what the move itself took. */
+  cost?: number;
   /** A plain recapture. Necessary, but not a find. */
   routine?: boolean;
   /** A move anyone finds, see obvious(). */
@@ -281,9 +283,16 @@ export function facts(before: Chess, pv: string[]) {
         }
     }
   }
-  let sac = false;
+  let sac = false,
+    cost = 0;
   if (pv[1]) {
-    const t = dest(pv[1]);
+    const t = dest(pv[1]),
+      hit = value(p, t);
+    if (hit && hit < 100) {
+      const next = p.clone();
+      play(next, pv[1]);
+      cost = hit - Math.max(0, trade(next, t)) - value(before, s);
+    }
     if (
       !san.includes("x") &&
       value(p, t) >= 3 &&
@@ -313,7 +322,7 @@ export function facts(before: Chess, pv: string[]) {
       if (pv.length < 5 && !p.isCheckmate()) sac = false;
     }
   }
-  return { tags, marks, sac, san };
+  return { tags, marks, sac, san, cost };
 }
 function exact(p: Chess, history: Chess[], l: Line): Line {
   const after = p.clone();
@@ -428,35 +437,47 @@ export function classify(
           r.a >= 0.625))
     )
       return "Great";
-    if (
-      prev &&
-      !prev.uncertain &&
-      prev.loss >= 0.1 &&
-      r.b >= 0.625 &&
-      r.loss >= 0.1 &&
-      r.a < 0.59 &&
-      1 - prev.b < 0.59
-    )
-      return "Miss";
-    // Letting a forced mate go, or walking into one, weighs more than the score
-    // alone shows when the game already leaned that way.
-    const mating = (l: Line) => (l.mate && l.mate > 0 ? l.mate : 99);
-    if (mating(r.best) <= 6 && !r.actual.mate && r.loss > 0.02 && r.loss <= 0.2)
-      return "Miss";
-    if (
-      r.actual.mate &&
-      r.actual.mate < 0 &&
-      r.actual.mate >= -6 &&
-      !(r.best.mate && r.best.mate < 0) &&
-      r.loss > 0.02 &&
-      r.loss <= 0.1
-    )
-      return "Mistake";
+    const decided = mating(r);
+    if (decided) return decided;
     if (r.threat && r.loss > 0.02 && r.loss <= 0.1) return "Tricky";
   }
-  return r.loss === 0 && r.best.pv[0] !== r.actual.pv[0]
-    ? "Excellent"
-    : quality(r.loss, c.cuts);
+  if (r.loss === 0 && r.best.pv[0] !== r.actual.pv[0]) return "Excellent";
+  const label = quality(r.loss, c.cuts);
+  if (label !== "Mistake" && label !== "Blunder") return label;
+  // A Blunder loses material on the spot or runs into mate, or throws away
+  // more than half of everything. Any other large loss is a Mistake.
+  const costly = (r.cost || 0) >= 1 || (!!r.actual.mate && r.actual.mate < 0),
+    blunder = label === "Blunder" && (costly || r.loss > 0.5);
+  // A Miss lets the opponent's error go unpunished.
+  if (
+    !blunder &&
+    r.refined &&
+    !r.uncertain &&
+    prev &&
+    !prev.uncertain &&
+    prev.loss >= 0.1 &&
+    r.b >= 0.35
+  )
+    return "Miss";
+  return blunder ? "Blunder" : "Mistake";
+}
+/**
+ * Mates have rules of their own, because a score says little next to one. They
+ * are the ones Chess.com's labels follow without an exception in a thousand
+ * public games. How long the mate is counts, and whether the game was decided
+ * without it.
+ */
+function mating(r: Row) {
+  const had = r.best.mate && r.best.mate > 0 ? r.best.mate : 0,
+    gets = r.actual.mate && r.actual.mate < 0 ? -r.actual.mate : 0;
+  if (had && !(r.actual.mate && r.actual.mate > 0))
+    return had > 2 && (r.actual.cp || 0) > 180 && !gets ? "Good" : "Miss";
+  if (gets && !r.best.mate && (r.best.cp || 0) < -180)
+    return gets <= 3
+      ? "Mistake"
+      : (r.best.cp || 0) <= -650
+        ? "Good"
+        : "Inaccuracy";
 }
 /** Moves that follow each other, in parts of no more than SPAN. */
 export function spans(moves: number[]) {
@@ -532,6 +553,7 @@ export async function review(
       phase,
       tags: f.tags,
       marks: f.marks,
+      cost: f.cost,
       routine:
         i > 0 &&
         f.san.includes("x") &&
