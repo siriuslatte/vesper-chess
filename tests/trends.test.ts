@@ -276,6 +276,7 @@ test("points and what there is to measure", () => {
   );
 });
 test("marks on the value axis are round and cover the values", () => {
+  assert.deepEqual(marks(50, 80, 4), [50, 60, 70, 80]);
   assert.deepEqual(marks(43, 91, 6), [40, 50, 60, 70, 80, 90, 100]);
   assert.deepEqual(
     marks(1086, 1325, 6),

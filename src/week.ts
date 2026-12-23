@@ -184,6 +184,14 @@ export function focus(
       (g) => g.accuracy !== undefined && g.date < w.to,
     ),
     list = reviewed.filter(inside(w));
+  const open = x.games.filter((g) => !g.rows.length && g.date < w.to).at(-1);
+  if (!reviewed.length && open)
+    return {
+      title: "Show me one of these games",
+      text: "Review it, then I can see where your points go.",
+      cta: "Review a game",
+      go: { room: "review", id: open.id },
+    };
   if (list.length < few)
     return advice(
       reviewed.map(asPlayed),

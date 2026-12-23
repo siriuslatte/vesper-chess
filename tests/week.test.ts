@@ -313,6 +313,12 @@ test("one thing to work on, from the week itself when it can say", () => {
     tip = focus({ ...x, games: week.map(even) }, w);
   assert.ok(ids.length > 0);
   assert.deepEqual(tip.go, { room: "puzzles", mode: "mistakes", only: ids });
+  // Games nobody has reviewed yet are where to start.
+  const unseen = games.map((g) => ({ ...g, rows: [], accuracy: undefined }));
+  assert.deepEqual(focus({ ...x, games: unseen }, w).go, {
+    room: "review",
+    id: week.at(-1)!.id,
+  });
   // Games after the week do not speak for it.
   const early = weekOf(games[0].date);
   assert.equal(
