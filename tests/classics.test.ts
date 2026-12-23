@@ -139,6 +139,14 @@ test("A guess is judged next to the move of the game", async () => {
     label: "",
     loss: 0,
   });
+  // As good as a slip of the master, so it is not called a mistake.
+  const [best, mine] = others,
+    slip = remember(engine({ [best]: 500, [mine]: 100, [real]: -100 })),
+    better = await judge(c, c.key, mine, slip);
+  assert.ok(better.turn.loss > 0.05);
+  assert.equal(better.turn.points, 8);
+  assert.equal(better.turn.label, "");
+  assert.notEqual((await judge(c, c.key, real, slip)).turn.label, "");
 });
 test("A question is asked again only after it failed", async () => {
   let calls = 0;
@@ -174,6 +182,17 @@ test("The coach names the master, or says you", async () => {
   assert.deepEqual(await say("tal-smyslov", "O-O-O"), [
     "You castle.",
     "Tal castles.",
+  ]);
+  // More is said than that a pawn is under attack.
+  assert.deepEqual(await say("tal-smyslov", "d4"), [
+    "You take space in the center.",
+    "Tal takes space in the center.",
+  ]);
+  assert.deepEqual(await say("pillsbury-gunsberg", "Kc4"), ["", ""]);
+  // Two pieces of one kind are told apart, or only one is named.
+  assert.deepEqual(await say("gaprindashvili-andersson", "Nb6"), [
+    "You attack the knight and save your knight.",
+    "Gaprindashvili attacks the knight.",
   ]);
   // Nothing to show on the board, so nothing is said.
   assert.deepEqual(await say("karpov-kasparov", "Qf6"), ["", ""]);

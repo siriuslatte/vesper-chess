@@ -57,7 +57,7 @@ const Crown = () => (
 const crowned = (turn: Turn, found: boolean) =>
   found && turn.loss > defaults.cuts[1];
 const Mark = ({ turn, found }: { turn: Turn; found: boolean }) =>
-  crowned(turn, found) ? <Crown /> : <Badge name={turn.label} />;
+  crowned(turn, found) ? <Crown /> : turn.label && <Badge name={turn.label} />;
 /** "17. Bc5" or "17...Be6". */
 const written = (c: Classic, ply: number, san = unroll(c).sans[ply]) =>
   (ply >> 1) + 1 + (ply % 2 ? "..." : ". ") + san;
@@ -78,7 +78,13 @@ export function Guess({ skin, leave }: { skin: Skin; leave: () => void }) {
     } catch {}
   }
   const start = (c: Classic) => setOpen({ c, n: (open?.n || 0) + 1 });
-  if (!open) return <Games {...{ shelf, skin, leave, start }} />;
+  /** Goes on with a game. One that is finished begins anew. */
+  function play(c: Classic) {
+    if (state(c, latest.current[c.id]) === "done")
+      save(again(latest.current, c));
+    start(c);
+  }
+  if (!open) return <Games {...{ shelf, skin, leave, start, play }} />;
   const { c } = open;
   return (
     <Play
@@ -93,17 +99,8 @@ export function Guess({ skin, leave }: { skin: Skin; leave: () => void }) {
         note("drills");
         sound("end");
       }}
-      restart={() => {
-        save(again(latest.current, c));
-        start(c);
-      }}
-      next={() => {
-        const to = upNext(latest.current, c.id);
-        // A finished game that comes round once more begins anew.
-        if (state(to, latest.current[to.id]) === "done")
-          save(again(latest.current, to));
-        start(to);
-      }}
+      restart={() => play(c)}
+      next={() => play(upNext(latest.current, c.id))}
       leave={() => setOpen(undefined)}
     />
   );
@@ -137,11 +134,14 @@ function Games({
   skin,
   leave,
   start,
+  play,
 }: {
   shelf: Shelf;
   skin: Skin;
   leave: () => void;
+  /** Opens a game as it was left, also one that is finished. */
   start: (c: Classic) => void;
+  play: (c: Classic) => void;
 }) {
   const next = upNext(shelf),
     { games, average } = record(shelf);
@@ -168,11 +168,7 @@ function Games({
             const turns = shelf[c.id]?.turns || [],
               open = state(c, shelf[c.id]) === "open";
             return (
-              <button
-                key={c.id}
-                className="guess-lead"
-                onClick={() => start(c)}
-              >
+              <button key={c.id} className="guess-lead" onClick={() => play(c)}>
                 <Famous c={c} skin={skin} />
                 <span className="guess-about">
                   <Names c={c} />
@@ -248,19 +244,23 @@ function Card({
       )}
       <span>
         <Names c={c} />
-        <small>
-          {c.year} · {c.opening.split(":")[0]}
-        </small>
-        {best && (
-          <em
-            className={
-              share(best) >= 65 ? "high" : share(best) >= 40 ? "mid" : "low"
-            }
-            title={"Best result, " + best.points + " of " + best.of + " points"}
-          >
-            {share(best)}%
-          </em>
-        )}
+        <span className="guess-foot">
+          <small>
+            {c.year} · {c.opening.split(":")[0]}
+          </small>
+          {best && (
+            <em
+              className={
+                share(best) >= 65 ? "high" : share(best) >= 40 ? "mid" : "low"
+              }
+              title={
+                "Best result, " + best.points + " of " + best.of + " points"
+              }
+            >
+              {share(best)}%
+            </em>
+          )}
+        </span>
       </span>
     </button>
   );
@@ -396,10 +396,21 @@ function Play({
       if (alive.current) setAnswer({ n, move, failed: true });
     }
   }
-  const go = () => {
-      setAnswer(undefined);
-      setView(undefined);
+  // Another button takes the place of the one that was pressed, and a found
+  // move goes on by itself. A click meant for the old button does nothing.
+  const since = useRef(0),
+    swap = (then: () => void) => {
+      since.current = performance.now();
+      then();
     },
+    meant = (then: () => void) => () => {
+      if (performance.now() - since.current > 500) then();
+    };
+  const go = () =>
+      swap(() => {
+        setAnswer(undefined);
+        setView(undefined);
+      }),
     found = !!answer && answer.move === ucis[plyOf(c, n)],
     ready = !!answer?.turn;
   // A found move goes on by itself, with time to read a sentence.
@@ -411,15 +422,18 @@ function Play({
   const show = (to: number) => setView(to >= ply ? undefined : Math.max(0, to));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      // Keys belong to a window that is open above the game.
+      if (document.querySelector(".modal")) return;
       if (e.key === "ArrowLeft") show(shown - 1);
       else if (e.key === "ArrowRight") show(shown + 1);
       // A button that has the focus is pressed by Enter itself.
       else if (
         e.key === "Enter" &&
+        !e.repeat &&
         (ready || done) &&
         !(document.activeElement instanceof HTMLButtonElement)
       ) {
-        if (done) next();
+        if (done) meant(next)();
         else go();
       } else return;
       e.preventDefault();
@@ -483,8 +497,9 @@ function Play({
           ) : (
             <Talk
               {...{ c, answer, found, who, rival }}
-              ply={ply}
+              ply={shown}
               lead={!!lead}
+              back={view !== undefined}
             />
           )}
           <Sheet {...{ c, turns, answer, shown, show }} until={ply} />
@@ -492,15 +507,18 @@ function Play({
         <div className="lesson-actions">
           {done ? (
             <>
-              <button className="outline" onClick={restart}>
+              <button className="outline" onClick={meant(restart)}>
                 <Icon name="undo" /> Play again
               </button>
-              <button className="primary" onClick={next}>
+              <button className="primary" onClick={meant(next)}>
                 Next game <Icon name="arrow" />
               </button>
             </>
           ) : view !== undefined ? (
-            <button className="primary" onClick={() => setView(undefined)}>
+            <button
+              className="primary"
+              onClick={() => swap(() => setView(undefined))}
+            >
               Back to the game
             </button>
           ) : answer?.failed ? (
@@ -508,14 +526,21 @@ function Play({
               Try again
             </button>
           ) : answer ? (
-            <button className="primary" disabled={!ready} onClick={go}>
+            <button
+              key="next"
+              className="primary"
+              disabled={!ready}
+              onClick={meant(go)}
+            >
               {n + 1 < count ? "Next move" : "Result"} <Icon name="arrow" />
             </button>
           ) : (
+            // Enter, pressed once too often, must not give a move away.
             <button
+              key="show"
               className="outline"
               disabled={!mine}
-              onClick={() => guess("")}
+              onClick={meant(() => guess(""))}
             >
               Show the move
             </button>
@@ -534,14 +559,18 @@ function Talk({
   rival,
   ply,
   lead,
+  back,
 }: {
   c: Classic;
   answer?: Answer;
   found: boolean;
   who: string;
   rival: string;
+  /** Half-moves played on the board. */
   ply: number;
   lead: boolean;
+  /** An earlier position is on the board. */
+  back: boolean;
 }) {
   const { sans, at } = unroll(c),
     turn = answer?.turn,
@@ -559,6 +588,17 @@ function Talk({
           : turn.points
             ? "calm"
             : "oops";
+  if (back)
+    return (
+      <div className="say">
+        <Guide />
+        <h3>
+          {ply
+            ? (ply % 2 === +white ? who : rival) + " played " + sans[ply - 1]
+            : c.opening.split(":")[0]}
+        </h3>
+      </div>
+    );
   const guessed = answer?.move
     ? line(at[plyOf(c, answer.n)], [answer.move])[0]
     : undefined;
@@ -781,7 +821,7 @@ function Sheet({
                 ) : (
                   turn.move && (
                     <>
-                      <Badge name={turn.label} />
+                      <Mark turn={turn} found={false} />
                       {line(at[ply], [turn.move])[0]}
                     </>
                   )

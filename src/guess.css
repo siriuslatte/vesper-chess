@@ -171,20 +171,27 @@
   background: var(--panel);
 }
 .guess-card > span {
-  position: relative;
   display: grid;
   gap: 6px;
-  padding: 10px 12px 12px;
+  padding: 10px 9px 12px 10px;
+}
+/* The longest names fit into the narrowest card. */
+.guess-card .guess-names b {
+  gap: 5px;
+}
+.guess-card .guess-names .piece {
+  width: 18px;
+  height: 18px;
 }
 .guess-card small {
   font-weight: 500;
   line-height: 1.35;
 }
-.guess-card em {
-  position: absolute;
-  top: -13px;
-  right: 9px;
-  box-shadow: 0 0 0 3px var(--panel);
+.guess-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
 }
 .guess-way {
   height: 4px;

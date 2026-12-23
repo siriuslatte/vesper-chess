@@ -175,12 +175,17 @@ export async function judge(
   const real = unroll(c).ucis[ply],
     played = await look(c, ply, real, ask);
   if (!move) return { turn: { move, points: 0, label: "", loss: 0 }, played };
-  const mine = move === real ? played : await look(c, ply, move, ask);
+  const mine = move === real ? played : await look(c, ply, move, ask),
+    earned = points(move === real, mine, played);
   return {
     turn: {
       move,
-      points: points(move === real, mine, played),
-      label: mine.label,
+      points: earned,
+      // No reproach for a slip the master made as well.
+      label:
+        move !== real && earned >= 8 && mine.loss > defaults.cuts[1]
+          ? ""
+          : mine.label,
       loss: Math.round(mine.loss * 1000) / 1000,
     },
     played,
@@ -201,11 +206,13 @@ export function reason(c: Classic, row: Row, found: boolean) {
   const who = found ? "You" : master(c),
     tone = found ? tones.you : tones.it,
     does = purpose(p, move, before);
+  const act = (what: string[]) =>
+      who + " " + reasons(what.map((x) => say(x, tone))) + ".",
+    // "Attacks the knight and saves the knight" leaves one wondering.
+    tidy = (text: string) =>
+      text.replace(/\b(a|the) (\w+) and \w+ the \2\.$/, "$1 $2.");
   // Where the check disagrees with the master, only the board speaks.
-  if (row.loss > defaults.cuts[1])
-    return does.length
-      ? who + " " + reasons(does.map((x) => say(x, tone))) + "."
-      : "";
+  if (row.loss > defaults.cuts[1]) return does.length ? tidy(act(does)) : "";
   const said = explain(
     p,
     row,
@@ -223,14 +230,17 @@ export function reason(c: Classic, row: Row, found: boolean) {
   // A sacrifice and what follows from it belong together.
   if (row.label === "Brilliant" && said[1])
     return said[0].slice(0, -1) + ": a" + said[1].slice(1);
-  const plain = does.join() === "attack{s} {op} pawn",
-    // "You improve your knight" would be true of any move.
+  // A pawn under attack says little next to what else the move does, and
+  // "You improve your knight" would be true of any move.
+  const first = tidy(said[0]),
+    plain = first === act(["attack{s} {op} pawn"]),
+    more = does.slice(1).filter((x) => !x.includes("king")),
     filler = !does.length && said[0].includes(say(quiet(p, move), tone));
   // Being the only good move says more than a check or a small threat.
   const small = row.label === "Great" && !/ (offer|win|fork)/.test(said[0]);
-  if (filler || plain || small)
-    return said[1] || (filler || plain ? "" : said[0]);
-  return said[0];
+  if (said[1] && (filler || plain || small)) return said[1];
+  if (plain) return more.length ? act(more) : "";
+  return filler ? "" : first;
 }
 /** The total of some moves. */
 export function total(c: Classic, turns: Turn[]): Score {

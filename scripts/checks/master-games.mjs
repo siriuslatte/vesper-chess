@@ -1,5 +1,6 @@
 // Guess the move: the shelf, a new game with a hit, a miss and a shown move,
-// leaving and resuming, and the result of a finished game.
+// leaving and resuming, the result of a finished game, hasty clicks, keys
+// typed elsewhere, and an engine that does not answer.
 import { readFileSync } from "node:fs";
 import { Chess } from "chessops/chess";
 import { makeSan, parseSan } from "chessops/san";
@@ -58,7 +59,8 @@ export const start = {
   storage: { classics: JSON.stringify(saved) },
 };
 export default async function check(t) {
-  const { page, room, button, move, square, shot, size, requests, assert } = t;
+  const { app, page, room, button, move, square, shot, size, requests } = t,
+    { assert } = t;
   const sizes = [
     [1060, 720],
     [1394, 900],
@@ -79,7 +81,9 @@ export default async function check(t) {
           .map((e) => e.className || e.tagName);
         const text = [
           ...document.querySelectorAll(
-            area + " h2, " + area + " h3, " + area + " .guess-verdict",
+            ["h2", "h3", ".guess-verdict", ".guess-names b > span"]
+              .map((x) => area + " " + x)
+              .join(),
           ),
         ]
           .filter((e) => e.scrollWidth > e.clientWidth + 1)
@@ -93,6 +97,15 @@ export default async function check(t) {
   }
   const shelf = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem("classics")));
+  // A click right after another one is taken for a double click.
+  const slowly = async (name) => {
+    await page.waitForTimeout(600);
+    await button(name).click();
+  };
+  const enter = async (id) => {
+    await page.locator('.guess-card[data-game="' + id + '"]').click();
+    await page.locator('.lesson[data-game="' + id + '"]').waitFor();
+  };
   const verdict = page.locator(".guess-verdict[data-label]"),
     points = async () =>
       Number(await page.locator("[data-points]").innerText());
@@ -107,6 +120,13 @@ export default async function check(t) {
     /Continue/,
   );
   assert.equal(await page.locator(".guess-card em").count(), 3);
+  // The score stands below the diagram, not on a piece.
+  const card = page.locator(".guess-card", { has: page.locator("em") }).first(),
+    [picture, mark] = [
+      await card.locator(".diagram").boundingBox(),
+      await card.locator("em").boundingBox(),
+    ];
+  assert.ok(mark.y >= picture.y + picture.height);
   await everywhere("shelf", ".guess-shelf");
   await page
     .locator('[data-game="petrosian-spassky"]')
@@ -114,8 +134,7 @@ export default async function check(t) {
   await shot("shelf-middle");
   // A new game: the opening runs, then the student finds the master's move.
   const list = moves(first);
-  await page.locator('.guess-card[data-game="' + first.id + '"]').click();
-  await page.locator(".lesson[data-game]").waitFor();
+  await enter(first.id);
   await page.getByText("You are Marshall").waitFor();
   await shot("start");
   await move(list[0].real);
@@ -132,10 +151,23 @@ export default async function check(t) {
   const after = await points();
   assert.ok(after >= 10 && after <= 18, "points " + after);
   await everywhere("miss", ".guess-panel");
-  await page.keyboard.press("Enter");
+  // A double click goes on by one move and does not give the next one away.
+  const spot = await button("Next move").boundingBox();
+  await page.mouse.dblclick(spot.x + spot.width / 2, spot.y + spot.height / 2);
   await page.getByText("You are Marshall").waitFor();
+  await page.waitForTimeout(600);
+  assert.equal((await shelf())[first.id].turns.length, 2);
+  // Keys typed into a window above the game stay there.
+  await button("Import PGN").click();
+  const field = page.locator(".modal textarea");
+  await field.fill("e4");
+  await field.press("ArrowLeft");
+  await field.press("Enter");
+  assert.equal(await field.inputValue(), "e\n4");
+  await page.locator(".modal [title=Close]").click();
+  assert.equal(await button("Back to the game").count(), 0);
   // Asking for the move earns nothing.
-  await button("Show the move").click();
+  await slowly("Show the move");
   await page.getByText("Marshall played " + list[2].san).waitFor();
   await page.locator(".lesson-actions .primary:enabled").waitFor();
   assert.equal(await points(), after);
@@ -144,9 +176,10 @@ export default async function check(t) {
   await page.keyboard.press("ArrowLeft");
   await button("Back to the game").waitFor();
   assert.equal(await page.locator(".square.own").count(), 0);
+  await page.getByText("Marshall played " + list[1].san).waitFor();
   await shot("earlier");
   await button("Back to the game").click();
-  await button("Next move").click();
+  await page.keyboard.press("Enter");
   await page.getByText("You are Marshall").waitFor();
   // Left and resumed at the same move.
   await button("Back to the games").click();
@@ -182,7 +215,7 @@ export default async function check(t) {
     1,
   );
   // On to another game, and to a long one.
-  await button("Next game").click();
+  await slowly("Next game");
   await page.locator('.lesson:not([data-game="' + nearly.id + '"])').waitFor();
   await button("Back to the games").click();
   await page.locator('.guess-card[data-game="' + open.id + '"]').click();
@@ -200,6 +233,46 @@ export default async function check(t) {
     /NaN|undefined|%/,
   );
   await shot("new");
+  // With every game finished the first one begins anew.
+  await button("Back to the puzzles").click();
+  await page.evaluate(
+    (all) => localStorage.setItem("classics", all),
+    JSON.stringify(
+      Object.fromEntries(
+        games.map((c) => {
+          const turns = moves(c).map((m) =>
+            m.real ? turn(m.real, 10, "Best", 0) : turn("", 0, "", 0),
+          );
+          const found = turns.filter((x) => x.points).length;
+          return [
+            c.id,
+            { turns, plays: 1, best: score(10 * found, found, turns.length) },
+          ];
+        }),
+      ),
+    ),
+  );
+  await button("Guess the move").click();
+  await page.locator(".guess-lead").click();
+  await page.getByText("You are Anderssen").waitFor();
+  assert.equal(await points(), 0);
+  // An engine that does not answer costs no move.
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler("search");
+    ipcMain.handle("search", () => {
+      throw Error("No engine");
+    });
+  });
+  await button("Back to the games").click();
+  await enter("evergreen");
+  await slowly("Play again");
+  await page.getByText("You are Anderssen").waitFor();
+  await slowly("Show the move");
+  await button("Try again").waitFor();
+  await shot("silent");
+  await button("Try again").click();
+  await button("Try again").waitFor();
+  assert.equal((await shelf()).evergreen.turns.length, 0);
   // The games ship with the app.
   assert.equal(requests.length, asked);
 }
