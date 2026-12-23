@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mine, type Mine } from "../src/games";
-import { slips } from "../src/mistakes";
+import { chosen, slips } from "../src/mistakes";
 import { advance, clocks, flag, matchPgn, newMatch } from "../src/match";
 import {
   byPace,
@@ -13,6 +13,7 @@ import {
   limits,
   longest,
   lows,
+  people,
   PLENTY,
   rushed,
   spent,
@@ -216,32 +217,64 @@ test("the season is read by speed, phase and clock", () => {
   // Blitz games with an endgame are too few to say anything about it.
   assert.ok(parts[2].moves < 40 && parts[2].me === undefined);
 });
-test("the clocks run down without jumps when games end", () => {
+test("the clocks run down as an average over the same games", () => {
   const rapid = all.filter((g) => g.speed === "rapid"),
-    line = course(rapid);
-  assert.ok(line.length > 20 && line.length < 40);
-  assert.ok(line.every((p) => p.games >= 5));
-  assert.ok(line[0].me > 0.98 && line[0].me <= 1);
+    line = course(rapid),
+    end = line.length,
+    // The clocks of both sides after a move, straight from the text.
+    after = (g: Mine, move: number) => {
+      const marks = [...g.s.pgn.matchAll(/%clk 0:(\d+):(\d+)/g)].map(
+          (m) => (+m[1] * 60 + +m[2]) / g.base!,
+        ),
+        [w, b] = marks.slice(2 * move - 2, 2 * move);
+      return b === undefined ? undefined : g.white ? [w, b] : [b, w];
+    },
+    lasted = rapid.filter((g) => after(g, end));
+  // Half of the games got this far, and one move further it is fewer.
+  assert.equal(lasted.length, 5);
+  assert.ok(rapid.filter((g) => after(g, end + 1)).length < 5);
+  assert.ok(end > 20 && end < 40);
+  for (const p of line) {
+    const both = lasted.map((g) => after(g, p.move)!),
+      average = (i: number) => both.reduce((s, x) => s + x[i], 0) / 5;
+    assert.equal(p.games, 5);
+    near(p.me, average(0));
+    near(p.foe, average(1));
+  }
+  // Without an increment no clock gains time, whichever games have ended.
   line.slice(1).forEach((p, i) => {
     assert.ok(p.me <= line[i].me && p.foe! <= line[i].foe!);
-    assert.ok(p.games <= line[i].games);
   });
-  assert.ok(line.at(-1)!.me > 0.3 && line.at(-1)!.me < 0.8);
-  // Two games are no average, and a bot is no opponent.
+  // Two games are no average.
   assert.deepEqual(course(rapid.slice(0, 2)), []);
   // A few missing clocks do not matter, a file without the first ones does.
   const holes = rapid.map((g, n) => ({
       ...g,
       clocks: g.clocks.map((c, i) => (i % 11 === n ? undefined : c)),
     })),
-    late = rapid.map((g) => ({ ...g, clocks: g.clocks.with(0, undefined) }));
-  course(holes).forEach((p, i) => near(p.me, line[i].me, 0.03));
+    late = rapid.map((g) => ({
+      ...g,
+      white: true,
+      clocks: g.clocks.with(0, undefined),
+    }));
   assert.ok(course(holes).length > 20);
-  assert.deepEqual(course(late.map((g) => ({ ...g, white: true }))), []);
-  const bots = rapid.map((g) => ({ ...g, bot: "x" }));
-  assert.ok(course(bots).every((p) => p.foe === undefined && p.me));
-  assert.ok(byPhase(bots).every((p) => p.foe === undefined));
-  assert.ok(byPace(bots).every((p) => !p.foe.moves));
+  course(holes).forEach((p, i) => near(p.me, line[i].me, 0.05));
+  assert.deepEqual(course(late), []);
+});
+test("only people are opponents, and only when they are the rule", () => {
+  const rapid = all.filter((g) => g.speed === "rapid"),
+    bots = (n: number) =>
+      rapid.map((g, i) => (i < n ? { ...g, bot: "x" } : g)) as Mine[];
+  assert.equal(people(bots(0)).length, 10);
+  assert.equal(people(bots(5)).length, 5);
+  // Four games against people say nothing about six against bots.
+  for (const n of [6, 10]) {
+    assert.deepEqual(people(bots(n)), []);
+    assert.ok(course(bots(n)).every((p) => p.foe === undefined && p.me));
+    assert.ok(byPhase(bots(n)).every((p) => p.foe === undefined));
+    assert.ok(byPace(bots(n)).every((p) => !p.foe.moves));
+  }
+  assert.ok(byPhase(bots(5)).some((p) => p.foe));
 });
 test("mistakes are counted by the time of the move", () => {
   const list = byPace(all),
@@ -288,6 +321,28 @@ test("rushed mistakes are exercises, made fast with time left, worst first", () 
   assert.equal(long.length, 6);
   assert.ok(long.every((t, n) => !n || t.spent <= long[n - 1].spent));
   assert.ok(long.every((t) => t.mine && t.row!.label));
+});
+test("chosen exercises are found however many newer mistakes there are", () => {
+  const items = season(),
+    // Twenty times the same ten weeks, one after the other.
+    many = Array.from({ length: 20 }, (_, n) =>
+      items.map((s) => ({
+        ...s,
+        id: s.id + "-" + n,
+        date: s.date - n * 70 * 86400000,
+      })),
+    ).flat(),
+    old = rushed(mine(many.slice(-30), STUDENT, book), STUDENT),
+    ids = old.map((x) => x.slip.id),
+    newest = new Set(slips(many, STUDENT).map((x) => x.id));
+  assert.ok(ids.length > 9 && !ids.some((id) => newest.has(id)));
+  assert.deepEqual(
+    chosen(many, STUDENT, ids).map((x) => x.id),
+    ids,
+  );
+  // A game that was deleted meanwhile takes its exercises with it.
+  assert.deepEqual(chosen(many, STUDENT, ["gone:12", ids[0]]).length, 1);
+  assert.deepEqual(chosen([], STUDENT, ids), []);
 });
 test("a loss on time is known in the words of every site", () => {
   const ends = (end: string, Result = "0-1", tag = "Termination") =>

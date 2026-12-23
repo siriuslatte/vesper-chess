@@ -59,9 +59,20 @@ export function limits(base: number, plus: number) {
   const share = (base + MOVES * plus) / MOVES;
   return { fast: Math.min(HASTE, share * FAST), slow: share * SLOW };
 }
-const fen = (g: Mine) => g.s.pgn.match(/\[FEN "([^"]+)"\]/)?.[1].split(" ");
+// Every move asks which side began, and a PGN is long to search each time.
+const starts = new WeakMap<Mine, string[]>();
+/** The fields of the position a game began from, none for the usual one. */
+function fen(g: Mine) {
+  let f = starts.get(g);
+  if (!f)
+    starts.set(
+      g,
+      (f = g.s.pgn.match(/\[FEN "([^"]+)"\]/)?.[1].split(" ") || []),
+    );
+  return f;
+}
 /** Whether White made the first move that is written down. */
-const whiteFirst = (g: Mine) => fen(g)?.[1] !== "b";
+const whiteFirst = (g: Mine) => fen(g)[1] !== "b";
 /** Whether the student made this half-move. */
 export const own = (g: Mine, i: number) =>
   ((i % 2 === 0) === whiteFirst(g)) === g.white;
@@ -69,7 +80,7 @@ export const own = (g: Mine, i: number) =>
 export function written(g: Mine, i: number) {
   const n = i + (whiteFirst(g) ? 0 : 1);
   return (
-    (Number(fen(g)?.[5]) || 1) +
+    (Number(fen(g)[5]) || 1) +
     Math.floor(n / 2) +
     (n % 2 ? "… " : ". ") +
     g.sans[i]
@@ -92,10 +103,10 @@ export function spent(g: Mine, i: number) {
 }
 /** The same three parts of a game as in the review, also without one. */
 function parts(g: Mine): Phase[] {
-  const start = fen(g),
+  const [board, , , , , count] = fen(g),
     black = whiteFirst(g) ? 0 : 1,
-    full = Number(start?.[5]) || 1;
-  let men = start ? start[0].replace(/[^a-z]/gi, "").length : 32;
+    full = Number(count) || 1;
+  let men = board ? board.replace(/[^a-z]/gi, "").length : 32;
   return g.sans.map((san, i) => {
     const phase =
       men <= 12
@@ -144,56 +155,58 @@ export function kinds(games: Mine[]): [Speed, number][] {
     .filter(([, n]) => n);
 }
 const mean = (list: number[]) => list.reduce((s, x) => s + x, 0) / list.length;
+/**
+ * The games against people, whose times the student's can be held against.
+ * Bots move at a pace of their own. When most games are against bots, the few
+ * others are no measure for all of the student's moves.
+ */
+export function people(games: Mine[]) {
+  const list = games.filter((g) => !g.bot);
+  return list.length * 2 >= games.length ? list : [];
+}
 export type Point = {
   move: number;
   /** Share of the starting time that is left, on average. */
   me: number;
   foe?: number;
-  /** Games that got this far. */
+  /** Games this rests on. */
   games: number;
 };
+/** Full moves of a game after which both clocks are known. */
+const rounds = (g: Mine) =>
+  Math.floor((g.clocks.findLastIndex((c) => c !== undefined) + 1) / 2);
 /**
- * How the clocks run down, move by move. It starts from the average after the
- * first move and then adds what each move took on average in the games that
- * had it. A plain average of the games still going would jump whenever one
- * ends, and a clock that gains time looks wrong and is wrong.
+ * How the clocks run down, move by move, on average over the games that lasted
+ * to the end of the line. All of its points rest on the same games. With every
+ * game in it for as long as it goes, the line would jump whenever one ends,
+ * and a clock that gains time looks wrong.
  *
- * The line stops once more than half of the games are over. Bots move at a
- * pace of their own and do not count as opponents here.
+ * The line is as long as half of the games are, so it neither ends with the
+ * shortest one nor rests on the few longest.
  */
 export function course(games: Mine[]): Point[] {
-  const out: Point[] = [],
-    people = games.filter((g) => !g.bot);
-  const left = (g: Mine, move: number, me: boolean) => {
-    const clock = g.clocks[(own(g, 0) === me ? 0 : 1) + 2 * (move - 1)];
-    return clock === undefined ? undefined : clock / g.base!;
+  const enough = Math.max(FEW, Math.ceil(games.length / 2)),
+    end = games.map(rounds).sort((a, b) => b - a)[enough - 1] || 0,
+    lasted = (g: Mine) => rounds(g) >= end,
+    list = games.filter(lasted),
+    foes = people(games).filter(lasted),
+    out: Point[] = [];
+  const left = (from: Mine[], move: number, me: boolean) => {
+    const shares = from.flatMap((g) => {
+      const clock = g.clocks[(own(g, 0) === me ? 0 : 1) + 2 * (move - 1)];
+      return clock === undefined ? [] : [clock / g.base!];
+    });
+    return shares.length < FEW ? undefined : mean(shares);
   };
-  const step = (list: Mine[], move: number, me: boolean) =>
-    list.flatMap((g) => {
-      const now = left(g, move, me),
-        before = move > 1 ? left(g, move - 1, me) : 0;
-      return now === undefined || before === undefined ? [] : [now - before];
-    });
-  for (let move = 1; ; move++) {
-    const me = step(games, move, true),
-      foe = step(people, move, false),
-      last = out.at(-1);
-    if (me.length < Math.max(FEW, games.length / 2)) return out;
-    const on = (from: number | undefined, list: number[]) =>
-      list.length < FEW || (last && from === undefined)
-        ? undefined
-        : Math.max(0, (from ?? 0) + mean(list));
-    out.push({
-      move,
-      me: on(last?.me, me)!,
-      foe: on(last?.foe, foe),
-      games: me.length,
-    });
+  for (let move = 1; move <= end; move++) {
+    const me = left(list, move, true);
+    if (me === undefined) break;
+    out.push({ move, me, foe: left(foes, move, false), games: list.length });
   }
+  return out;
 }
-/** Moves of the opponents who are people. */
 const others = (games: Mine[]) =>
-  games.filter((g) => !g.bot).flatMap((g) => thinks(g).filter((t) => !t.mine));
+  people(games).flatMap((g) => thinks(g).filter((t) => !t.mine));
 const yours = (games: Mine[]) =>
   games.flatMap((g) => thinks(g).filter((t) => t.mine));
 const gamesIn = (list: Think[]) => new Set(list.map((t) => t.g.id)).size;
