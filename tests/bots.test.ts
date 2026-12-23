@@ -9,6 +9,7 @@ import {
   advance,
   clocks,
   flag,
+  matchFrom,
   matchPgn,
   newMatch,
   resign,
@@ -20,6 +21,7 @@ import {
   viewMatch,
 } from "../src/match";
 import { rivals, rivalById, poolRating } from "../src/rivals";
+import { answer } from "../src/truce";
 import { defaults } from "../src/shared";
 import {
   position,
@@ -176,6 +178,22 @@ test("real Stockfish opponents, rejection, cancellation and full-strength review
     );
     assert.ok(legal(replay(root).p).includes(move));
     assert.ok(mood!.top < -300, "it sees that it is lost: " + mood!.top);
+    const lost = matchFrom(root, "bear", "Black");
+    assert.equal(answer(rivalById("bear"), lost, mood!.top), "agree");
+    // A knight up it hears nothing of a draw.
+    const up = {
+      fen: "r2q1rk1/pp2bppp/2n1pn2/3p4/3P4/2P1PN2/PP3PPP/R2Q1RK1 b - - 0 14",
+      moves: [],
+    };
+    const ahead = await bot.think("bear", [], undefined, 400, up.fen);
+    assert.equal(
+      answer(
+        rivalById("bear"),
+        matchFrom(up, "bear", "White"),
+        ahead.mood!.top,
+      ),
+      "refuse",
+    );
     await assert.rejects(bot.think("bear", [], undefined, 200, "x"), /FEN/);
     const task = bot.turn("wolf", moves);
     bot.close();
