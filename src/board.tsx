@@ -264,11 +264,14 @@ export function Diagram({
   theme,
   flip,
   last,
+  marks = [],
 }: {
   p: Chess;
   theme: Theme;
   flip: boolean;
   last?: string;
+  /** Squares the position is about. */
+  marks?: string[];
 }) {
   return (
     <div className="diagram" aria-hidden>
@@ -280,8 +283,9 @@ export function Diagram({
             key={n}
             style={{
               backgroundColor: (n + (n >> 3)) % 2 ? theme.light : theme.dark,
-              backgroundImage:
-                last?.startsWith(sq(n)) || last?.slice(2, 4) === sq(n)
+              backgroundImage: marks.includes(sq(n))
+                ? "linear-gradient(#e17457b3,#e17457b3)"
+                : last?.startsWith(sq(n)) || last?.slice(2, 4) === sq(n)
                   ? "linear-gradient(#edb84d80,#edb84d80)"
                   : undefined,
             }}

@@ -1,6 +1,6 @@
 // The first page: today's training, where the student stands and what to
 // work on. Everything on it is read from what the other rooms saved.
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Icon, type Theme as Skin } from "./art";
 import { Diagram } from "./board";
 import { Guide } from "./coach";
@@ -9,7 +9,8 @@ import { Connect, type Linked } from "./accounts";
 import { siteName } from "./sync";
 import { Ring, Spark } from "./bits";
 import { learned, lessons, upNext } from "./endings";
-import { mainTrace, parseGames } from "./game";
+import { Focus } from "./focus";
+import { INITIAL_FEN, mainTrace, parseGames, position } from "./game";
 import { dueSlips, names, slips } from "./mistakes";
 import {
   activeDays,
@@ -26,11 +27,13 @@ import {
   type Target,
 } from "./progress";
 import { average } from "./review";
+import { Portrait } from "./portraits";
 import { rivals } from "./rivals";
 import { RoomIcon } from "./rooms";
 import type { Study } from "./store";
 import { dayOf, read } from "./tactics";
 import { isDue, type Book } from "./training";
+import { weaknesses } from "./weakness";
 import "./train.css";
 function lines(): Book {
   try {
@@ -78,6 +81,28 @@ const icons = {
   endgames: "endgames",
   game: "bots",
 } as const;
+/** The title of a card, with a way to the page that says more. */
+function Head({
+  title,
+  to,
+  onClick,
+  children,
+}: {
+  title: string;
+  to: string;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="home-head">
+      <h2>{title}</h2>
+      {children}
+      <button className="home-go" title={to} aria-label={to} onClick={onClick}>
+        <Icon name="arrow" size={17} />
+      </button>
+    </div>
+  );
+}
 const share = (value: number, from: number, to: number) =>
   Math.max(0, Math.min(1, (value - from) / (to - from)));
 export function Today({
@@ -97,7 +122,8 @@ export function Today({
   choose: (name: string) => void;
   go: (to: Target) => void;
   add: () => void;
-  open: (s: Study) => void;
+  /** Opens a review, at a move to look at when one is given. */
+  open: (s: Study, ply?: number, look?: boolean) => void;
   /** Connected chess accounts. */
   linked: Linked;
   /** Opens the window with the accounts and their settings. */
@@ -107,7 +133,8 @@ export function Today({
     const log = readLog(localStorage.getItem("activity")),
       day = dayOf(),
       kept = read(localStorage.getItem("puzzles")),
-      todo = dueSlips(slips(items, me), loadBook("slips")),
+      all = slips(items, me),
+      todo = dueSlips(all, loadBook("slips")),
       openings = lines(),
       endgames = loadBook("endgames"),
       games = played(items, me),
@@ -128,6 +155,8 @@ export function Today({
     return {
       kept,
       games,
+      all,
+      problems: weaknesses(games),
       week,
       steps: plan({
         today: log[day] || empty(),
@@ -242,6 +271,17 @@ export function Today({
             </button>
           ))}
         </div>
+        <Focus
+          {...{ skin, go }}
+          problems={x.problems}
+          tip={x.tip}
+          slips={x.all}
+          themes={x.kept.themes}
+          open={(id, ply) => {
+            const item = items.find((s) => s.id === id);
+            if (item) open(item, ply, true);
+          }}
+        />
         <div className="card road">
           <h2>Road to candidate master</h2>
           {rows.map((r) => (
@@ -255,53 +295,58 @@ export function Today({
             </div>
           ))}
         </div>
-        <div className="card tip">
-          <h2>Work on this</h2>
-          <b>{x.tip.title}</b>
-          <button className="primary" onClick={() => go(x.tip.go)}>
-            {x.tip.cta} <Icon name="arrow" />
-          </button>
-        </div>
         <div className="card form">
-          <h2>Your games</h2>
-          {x.games.length ? (
-            <>
-              <div className="figures">
-                <div>
-                  <b>{x.recent.accuracy!.toFixed(1)}</b>
-                  <small>Accuracy</small>
+          <Head
+            title="Your games"
+            to="See your progress"
+            onClick={() => go({ room: "insights", tab: "trends" })}
+          >
+            {!!x.people.length && !linked.accounts.length && (
+              <label className="who">
+                You play as
+                <select
+                  aria-label="Your name in imported games"
+                  value={me}
+                  onChange={(e) => choose(e.target.value)}
+                >
+                  <option value="">Not sure</option>
+                  {x.people.slice(0, 12).map(([n]) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </Head>
+          <div className="figures">
+            <div>
+              <b>{x.recent.accuracy?.toFixed(1) ?? "—"}</b>
+              <small>Accuracy</small>
+            </div>
+            <div>
+              <b>
+                {x.recent.rating ? Math.round(x.recent.rating / 10) * 10 : "—"}
+              </b>
+              <small>Game rating</small>
+            </div>
+            <div>
+              <b>{x.games.length}</b>
+              <small>Reviewed</small>
+            </div>
+            {x.games.length > 2 && (
+              <Spark values={x.games.slice(-15).map((g) => g.accuracy)} />
+            )}
+          </div>
+          <div className="phases">
+            {x.parts.map((p) => (
+              <div key={p.phase}>
+                <span>{p.phase}</span>
+                <div className="track">
+                  <i style={{ width: (p.accuracy || 0) + "%" }} />
                 </div>
-                <div>
-                  <b>
-                    {x.recent.rating
-                      ? Math.round(x.recent.rating / 10) * 10
-                      : "—"}
-                  </b>
-                  <small>Game rating</small>
-                </div>
-                <div>
-                  <b>{x.games.length}</b>
-                  <small>Reviewed</small>
-                </div>
-                <Spark values={x.games.slice(-15).map((g) => g.accuracy)} />
+                <b>{p.accuracy === undefined ? "—" : Math.round(p.accuracy)}</b>
               </div>
-              <div className="phases">
-                {x.parts.map((p) => (
-                  <div key={p.phase}>
-                    <span>{p.phase}</span>
-                    <div className="track">
-                      <i style={{ width: (p.accuracy || 0) + "%" }} />
-                    </div>
-                    <b>
-                      {p.accuracy === undefined ? "—" : Math.round(p.accuracy)}
-                    </b>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            linked.accounts.length > 0 && <p>No reviewed games yet.</p>
-          )}
+            ))}
+          </div>
           {linked.accounts.length ? (
             <div className="linked">
               {linked.accounts.map((a) => (
@@ -328,24 +373,13 @@ export function Today({
             <Connect connect={linked.connect} />
           )}
           {linked.problem && <p className="connect-error">{linked.problem}</p>}
-          {!!x.people.length && !linked.accounts.length && (
-            <label className="who">
-              You play as
-              <select
-                aria-label="Your name in imported games"
-                value={me}
-                onChange={(e) => choose(e.target.value)}
-              >
-                <option value="">Not sure</option>
-                {x.people.slice(0, 12).map(([n]) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-          )}
         </div>
         <div className="card week">
-          <h2>Last seven days</h2>
+          <Head
+            title="Last seven days"
+            to="See your week"
+            onClick={() => go({ room: "insights", tab: "week" })}
+          />
           <div className="bars">
             {x.week.map((d, i) => (
               <div
@@ -383,6 +417,7 @@ export function Today({
           </h2>
           {x.paused ? (
             <div className="latest">
+              <Portrait b={x.paused.bot} />
               <div>
                 <b>Against {x.paused.bot.name}</b>
                 <small>
@@ -428,11 +463,14 @@ export function Today({
               </div>
             </div>
           ) : (
-            <>
-              <button className="outline" onClick={add}>
-                Import a game
-              </button>
-            </>
+            <div className="latest">
+              <Diagram p={position(INITIAL_FEN)} theme={skin} flip={false} />
+              <div>
+                <button className="outline" onClick={add}>
+                  Import a game
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </div>
