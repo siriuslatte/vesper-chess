@@ -21,6 +21,7 @@ import type { Chess } from "chessops/chess";
 import { makeFen } from "chessops/fen";
 import { attacks, between } from "chessops/attacks";
 import { CURVE } from "./accuracy";
+import { odds } from "./odds";
 import { parseSquare, makeSquare } from "chessops/util";
 export const labels = [
   "Brilliant",
@@ -45,7 +46,7 @@ export const notable = [
   "Miss",
   "Blunder",
 ];
-export const model = "vesper-6";
+export const model = "vesper-7";
 export const colors = [
   "#26b2a4",
   "#5a8fcf",
@@ -127,25 +128,6 @@ export type Report = {
   model: string;
   config: Config;
 };
-/** Moves that follow well-known paths, named or simply popular. */
-export function theory(
-  g: RecordGame,
-  book: string,
-  replies: Record<string, [string, number, number][]>,
-) {
-  const { history, nodes, root } = mainTrace(g);
-  let n = opening(g, book).count;
-  if (root.fen === INITIAL_FEN)
-    for (; n < nodes.length && n < 14; n++) {
-      const known = replies[makeFen(history[n].toSetup(), { epd: true })];
-      if (!known) break;
-      const total = known.reduce((s, r) => s + r[1], 0),
-        san = nodes[n].data.san.replace(/[+#]/g, ""),
-        played = known.find((r) => r[0] === san)?.[1] || 0;
-      if (played < 100 || played / total < 0.1) break;
-    }
-  return n;
-}
 export function opening(g: RecordGame, book: string) {
   let name = "",
     count = 0;
@@ -397,9 +379,14 @@ export function classify(
   c: Config,
   sac: boolean,
 ) {
-  const scale =
-    1 + Math.max(-0.25, Math.min(0.25, (rating - 1500) / 4000)) * c.sensitivity;
-  if (book && r.loss <= 0.1 && !r.best.mate) return "Book";
+  // What a score is worth depends on the player, and with it what the move
+  // gave away.
+  const level = 1500 + (rating - 1500) * c.sensitivity,
+    worth = (l: Line) => odds(l, level),
+    lost = (x: Row) => Math.max(0, worth(x.best) - worth(x.actual)),
+    loss = lost(r),
+    gap = r.second ? worth(r.best) - worth(r.second) : 0;
+  if (book && loss <= 0.15 && !r.best.mate) return "Book";
   if (r.forced) return "Best";
   if (!r.uncertain && r.refined) {
     const top = r.actual.pv[0] === r.best.pv[0],
@@ -415,39 +402,39 @@ export function classify(
       r.loss <= 0.02 &&
       r.a >= 0.475 &&
       other < 0.88 &&
-      (r.phase !== "Endgame" || (top && r.gap >= 0.11 * scale))
+      (r.phase !== "Endgame" || (top && gap >= 0.12))
     )
       return "Brilliant";
     // Great means finding the one move that changes the outcome: the only
     // good move, or the move that makes the opponent pay for a mistake and
     // turns a game that was not won into a won one. A move anyone finds is
-    // simply Best.
+    // simply Best, except for a beginner.
     if (
       top &&
       r.second &&
       !r.routine &&
-      !r.easy &&
+      (!r.easy || level < 1000) &&
       r.actual.mate !== 1 &&
-      r.gap >= 0.11 * scale &&
-      ((r.a >= 0.45 && other < 0.625) ||
+      gap >= 0.12 &&
+      ((worth(r.actual) >= 0.35 && worth(r.second) < 0.65) ||
         (prev &&
           !prev.uncertain &&
-          prev.loss >= 0.1 &&
-          1 - prev.b < 0.625 &&
-          r.a >= 0.625))
+          lost(prev) >= 0.1 &&
+          1 - worth(prev.best) < 0.65 &&
+          worth(r.actual) >= 0.6))
     )
       return "Great";
     const decided = mating(r);
     if (decided) return decided;
     if (r.threat && r.loss > 0.02 && r.loss <= 0.1) return "Tricky";
   }
-  if (r.loss === 0 && r.best.pv[0] !== r.actual.pv[0]) return "Excellent";
-  const label = quality(r.loss, c.cuts);
+  if (loss === 0 && r.best.pv[0] !== r.actual.pv[0]) return "Excellent";
+  const label = quality(loss, c.cuts);
   if (label !== "Mistake" && label !== "Blunder") return label;
-  // A Blunder loses material on the spot or runs into mate, or throws away
-  // more than half of everything. Any other large loss is a Mistake.
+  // A Blunder loses material on the spot or runs into mate. Any other large
+  // loss is a Mistake.
   const costly = (r.cost || 0) >= 1 || (!!r.actual.mate && r.actual.mate < 0),
-    blunder = label === "Blunder" && (costly || r.loss > 0.5);
+    blunder = label === "Blunder" && (costly || loss > 0.7);
   // A Miss lets the opponent's error go unpunished.
   if (
     !blunder &&
@@ -455,8 +442,8 @@ export function classify(
     !r.uncertain &&
     prev &&
     !prev.uncertain &&
-    prev.loss >= 0.1 &&
-    r.b >= 0.35
+    lost(prev) >= 0.1 &&
+    worth(r.best) >= 0.35
   )
     return "Miss";
   return blunder ? "Blunder" : "Mistake";
@@ -506,7 +493,7 @@ export type Chain = <T>(
 const SPAN = 8;
 export async function review(
   game: RecordGame,
-  book: number,
+  book: ReadonlySet<number>,
   c: Config,
   ask: Ask,
   emit: (row: Row, stage: string, done: number) => void,
@@ -630,7 +617,7 @@ export async function review(
     row.label = classify(
       row,
       prev,
-      i < book,
+      book.has(i),
       rate(p),
       c,
       f.sac || !!row.acceptance,
@@ -718,7 +705,8 @@ export async function review(
   }
   const revisit = all.filter(
       (i) =>
-        critical.has(i) || (c.preset === "Max" && i >= book && !rows[i].forced),
+        critical.has(i) ||
+        (c.preset === "Max" && rows[i].label !== "Book" && !rows[i].forced),
     ),
     settled = new Set<number>(),
     share = () => 0.15 + (0.85 * settled.size) / revisit.length,

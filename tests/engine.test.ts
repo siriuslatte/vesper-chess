@@ -21,7 +21,7 @@ test("real NNUE review, sound and unsound queen offers, only defense, missed mat
   const run = (raw: string) =>
     review(
       parseGames(raw)[0],
-      0,
+      new Set(),
       c,
       (x) => pool.search(x, c),
       () => {},
@@ -116,7 +116,7 @@ test("reviews repeat exactly with any number of parallel searches", async () => 
         (
           await review(
             parseGames(raw)[0],
-            0,
+            new Set(),
             cfg,
             (x) => pool.search(x, cfg),
             () => {},
@@ -216,7 +216,7 @@ test("a canceled parallel review stops and the next one still works", async () =
   try {
     const run = review(
       game,
-      0,
+      new Set(),
       cfg,
       (x) => pool.search(x, cfg, false, control.signal),
       () => {},
@@ -226,7 +226,7 @@ test("a canceled parallel review stops and the next one still works", async () =
     const quick: Config = { ...cfg, preset: "Quick" };
     const rows = await review(
       game,
-      0,
+      new Set(),
       quick,
       (x) => pool.search(x, quick),
       () => {},
@@ -268,7 +268,7 @@ test(
       assert.ok(constrained.lines[0].pv.length > 1);
       const rows = await review(
         parseGames("1. f3 e5 2. g4 Qh4# 0-1")[0],
-        0,
+        new Set(),
         cfg,
         (x) => pool.search(x, cfg),
         () => {},
@@ -305,7 +305,7 @@ test("Brilliant verifies a legal accepted line even when an equal defense declin
     let checked = false;
     const [row] = await review(
       game,
-      0,
+      new Set(),
       c,
       async (x) => {
         const search = await pool.search(x, c);

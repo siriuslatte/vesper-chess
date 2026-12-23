@@ -3,6 +3,8 @@
 // player of each game, and for each size of the search.
 import { readFileSync } from "node:fs";
 import type { Judged } from "../src/accuracy";
+import { odds } from "../src/odds";
+import type { Line } from "../src/shared";
 export type Side = {
   moves: Judged[];
   /** How many positions the engine read for each score. */
@@ -18,7 +20,8 @@ export type Scored = {
   id: number;
   group: number | string;
   ucis: string;
-  book: number;
+  /** One digit for each move, 1 for a known position. */
+  book: string;
   forced: string;
   nodes: number[];
   scores: string[];
@@ -39,12 +42,17 @@ export const scored = (file: string): Scored[] =>
 export function moves(g: Scored, k: number): Judged[] {
   const scores = g.scores[k].split(" ").map(Number),
     best = g.best?.[k].split(" ");
+  // As in classify(): a known move that gives a lot away is no book move.
+  const worth = (cp: number, i: number) =>
+    odds({ cp } as Line, g.rating[i % 2] || 1500);
   return g.ucis.split(" ").map((m, i) => ({
     before: scores[i],
     after: -scores[i + 1],
     ply: i,
     forced: g.forced[i] === "1",
-    book: i < g.book,
+    book:
+      g.book[i] === "1" &&
+      worth(scores[i], i) - worth(-scores[i + 1], i) <= 0.15,
     found: best && best[i] === m,
     nodes: g.nodes[k],
   }));

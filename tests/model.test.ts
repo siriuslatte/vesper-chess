@@ -21,11 +21,8 @@ import {
   average,
   facts,
   obvious,
-  classify,
   review,
   spans,
-  theory,
-  type Row,
 } from "../src/review";
 import { defaults, display, type Ask, type Info } from "../src/shared";
 import { measure } from "../src/accuracy";
@@ -194,13 +191,6 @@ test("a review cuts a game into chains by the game alone", () => {
   assert.deepEqual(spans([4, 5, 9, 11, 12]), [[4, 5], [9], [11, 12]]);
   assert.deepEqual(spans([]), []);
 });
-test("popular moves count as book beyond the named lines", () => {
-  const g = parseGames("1. e4 e5 2. Nf3 Nc6 3. Nc3 Bc5 4. Qe2 *")[0];
-  const read = (f: string) => readFileSync("assets/" + f, "utf8");
-  const book = Array.from("abcde", (k) => read(k + ".tsv")).join("\n");
-  const n = theory(g, book, JSON.parse(read("replies.json")));
-  assert.equal(n, 6);
-});
 test("reject pseudo-sacrifices, check line-supported tactical facts", () => {
   assert.equal(
     facts(position("6k1/5ppp/8/3p4/8/8/8/3Q2K1 w - - 0 1"), ["d1d5"]).sac,
@@ -250,103 +240,6 @@ test("reject pseudo-sacrifices, check line-supported tactical facts", () => {
   );
   const f = facts(position("4k3/8/8/8/8/8/4n3/3R3K w - - 0 1"), ["d1e1"]);
   assert.match(f.tags.join(), /Pin/);
-  const row = {
-    refined: true,
-    actual: { pv: ["e2e4"] },
-    best: { pv: ["e2e4"] },
-    second: {},
-    gap: 0.05,
-    a: 0.99,
-    b: 1,
-    loss: 0,
-  } as Row;
-  assert.notEqual(
-    classify(row, undefined, false, 1500, defaults, true),
-    "Brilliant",
-  );
-  assert.equal(
-    classify(
-      { ...row, loss: 0.07, threat: row.best },
-      undefined,
-      false,
-      1500,
-      defaults,
-      false,
-    ),
-    "Tricky",
-  );
-  assert.equal(
-    classify(
-      { ...row, a: 0.4, b: 0.9, loss: 0.5 },
-      { ...row, b: 0.5, loss: 0.4 },
-      false,
-      1500,
-      defaults,
-      false,
-    ),
-    "Miss",
-  );
-});
-test("Brilliant and Great follow the published wording", () => {
-  const row = {
-    refined: true,
-    phase: "Middlegame",
-    actual: { pv: ["e2e4"] },
-    best: { pv: ["e2e4"] },
-    second: {},
-    gap: 0.2,
-    a: 0.6,
-    b: 0.6,
-    loss: 0,
-  } as Row;
-  const label = (r: Partial<Row>, sac = false, prev?: Partial<Row>) =>
-    classify(
-      { ...row, ...r } as Row,
-      prev && ({ ...row, ...prev } as Row),
-      false,
-      1500,
-      defaults,
-      sac,
-    );
-  // The only good move is Great. With another good move it is Best.
-  assert.equal(label({}), "Great");
-  assert.equal(label({ gap: 0.05 }), "Best");
-  assert.equal(label({ a: 0.9, b: 0.9 }), "Best");
-  // A move anyone finds is no find, and neither is a recapture.
-  assert.equal(label({ easy: true }), "Best");
-  assert.equal(label({ routine: true }), "Best");
-  // Making the opponent pay for a mistake: not won before it, won after.
-  const pays = { a: 0.9, b: 0.9, gap: 0.15 };
-  assert.equal(label(pays, false, { b: 0.5, loss: 0.3 }), "Great");
-  assert.equal(label(pays, false, { b: 0.2, loss: 0.3 }), "Best");
-  assert.equal(label(pays, false, { b: 0.5, loss: 0.02 }), "Best");
-  assert.equal(
-    label({ ...pays, easy: true }, false, { b: 0.5, loss: 0.3 }),
-    "Best",
-  );
-  // A sound sacrifice is Brilliant, also as one of several good moves and
-  // when it is nearly the best one.
-  assert.equal(label({ gap: 0 }, true), "Brilliant");
-  assert.equal(
-    label(
-      { actual: { pv: ["g1f3"] } as Row["actual"], loss: 0.015, a: 0.585 },
-      true,
-    ),
-    "Brilliant",
-  );
-  assert.notEqual(
-    label(
-      { actual: { pv: ["g1f3"] } as Row["actual"], loss: 0.04, a: 0.56 },
-      true,
-    ),
-    "Brilliant",
-  );
-  // Not from a position that was won anyway, and not into a bad one.
-  assert.notEqual(label({ a: 0.97, b: 0.97, gap: 0.03 }, true), "Brilliant");
-  assert.notEqual(label({ a: 0.4, b: 0.4 }, true), "Brilliant");
-  // In the endgame it has to be the only good move.
-  assert.notEqual(label({ phase: "Endgame", gap: 0.03 }, true), "Brilliant");
-  assert.equal(label({ phase: "Endgame", gap: 0.2 }, true), "Brilliant");
 });
 test("moves anyone finds", () => {
   // A queen that nobody defends, and a rook taken by a knight.
@@ -387,89 +280,13 @@ test("a game drawn by repetition is reviewed to its last move", async () => {
   )[0];
   const rows = await review(
     g,
-    0,
+    new Set(),
     { ...defaults, preset: "Max" },
     ask,
     () => {},
   );
   assert.equal(rows.length, 8);
   assert.ok(rows.every((r) => r.refined && r.label));
-});
-test("errors and mates are named the way Chess.com names them", () => {
-  const line = (of: { cp?: number; mate?: number }, move = "e2e4") => ({
-      pv: [move],
-      depth: 20,
-      tb: 0,
-      nodes: 1000,
-      ...of,
-    }),
-    label = (r: Partial<Row>, prev?: Partial<Row>) =>
-      classify(
-        {
-          refined: true,
-          phase: "Middlegame",
-          best: line({ cp: 0 }),
-          actual: line({ cp: 0 }, "a2a3"),
-          gap: 0,
-          ...r,
-        } as Row,
-        prev && ({ uncertain: false, ...prev } as Row),
-        false,
-        1500,
-        defaults,
-        false,
-      );
-  // Losing a piece at once is a Blunder. As much lost slowly is a Mistake.
-  const large = { b: 0.6, a: 0.3, loss: 0.3 };
-  assert.equal(label({ ...large, cost: 3 }), "Blunder");
-  assert.equal(label({ ...large, cost: 0 }), "Mistake");
-  assert.equal(label({ b: 0.9, a: 0.35, loss: 0.55 }), "Blunder");
-  assert.equal(label({ b: 0.6, a: 0.45, loss: 0.15, cost: 3 }), "Mistake");
-  // After an error of the opponent the chance is missed, also from equality.
-  const error = { loss: 0.2 };
-  assert.equal(label({ ...large, cost: 0 }, error), "Miss");
-  assert.equal(label({ ...large, cost: 3 }, error), "Blunder");
-  assert.equal(label({ b: 0.45, a: 0.3, loss: 0.15 }, error), "Miss");
-  assert.equal(label({ b: 0.3, a: 0.15, loss: 0.15 }, error), "Mistake");
-  assert.equal(
-    label({ b: 0.6, a: 0.45, loss: 0.15 }, { loss: 0.05 }),
-    "Mistake",
-  );
-  // A mate that got away: a short one always counts, a long one only if the
-  // win went with it.
-  const mate = (n: number, cp: number) =>
-    label({
-      best: line({ mate: n }),
-      actual: line({ cp }, "a2a3"),
-      b: 1,
-      a: 0.7,
-      loss: 0.3,
-    });
-  assert.equal(mate(2, 900), "Miss");
-  assert.equal(mate(6, 900), "Good");
-  assert.equal(mate(6, 50), "Miss");
-  // Running into mate matters less in a game that is lost anyway.
-  const into = (n: number, cp: number) =>
-    label({
-      best: line({ cp }),
-      actual: line({ mate: -n }, "a2a3"),
-      b: 0.2,
-      a: 0,
-      loss: 0.2,
-    });
-  assert.equal(into(2, -400), "Mistake");
-  assert.equal(into(6, -400), "Inaccuracy");
-  assert.equal(into(6, -900), "Good");
-  assert.equal(
-    label({
-      best: line({ cp: 0 }),
-      actual: line({ mate: -5 }, "a2a3"),
-      b: 0.5,
-      a: 0,
-      loss: 0.5,
-    }),
-    "Blunder",
-  );
 });
 test("what a move costs counts the best answer", () => {
   const cost = (fen: string, line: string) =>

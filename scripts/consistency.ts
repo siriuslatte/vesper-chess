@@ -5,6 +5,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Row } from "../src/review";
+import { theory } from "../src/theory";
+import { known } from "./known";
 import type { Config, Mode } from "../src/shared";
 const [
   repeats = "5",
@@ -22,13 +24,10 @@ const { Pool, pathsAt } = (await use(
 const { parseGames, demo } = (await use(
   "game",
 )) as typeof import("../src/game");
-const { review, opening, average } = (await use(
+const { review, average } = (await use(
   "review",
 )) as typeof import("../src/review");
 const { defaults } = (await use("shared")) as typeof import("../src/shared");
-const book = Array.from("abcde", (k) =>
-  readFileSync("assets/" + k + ".tsv", "utf8"),
-).join("\n");
 export const games = [
   demo,
   '[Event "Center study"]\n\n1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7 5. e3 O-O 6. Nf3 Nbd7 7. Rc1 c6 8. Bd3 dxc4 9. Bxc4 Nd5 10. Bxe7 Qxe7 11. O-O Nxc3 12. Rxc3 e5 13. dxe5 Nxe5 14. Nxe5 Qxe5 15. f4 Qe7 16. f5 b5 *',
@@ -44,7 +43,7 @@ async function once(cfg: Config, budget?: number) {
       all.push(
         await review(
           g,
-          opening(g, book).count,
+          theory(g, known),
           cfg,
           (q) => pool.search(budget ? { ...q, budget } : q, cfg),
           () => {},
