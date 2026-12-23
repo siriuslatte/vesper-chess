@@ -1,0 +1,493 @@
+/* Guess the move: the shelf of famous games and one of them on the board. */
+.guess-crown {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: #e6c26a;
+}
+.guess-names {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.guess-names b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+.guess-names b.won {
+  color: #edf1ea;
+  font-weight: 700;
+}
+.guess-names .piece {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+    drop-shadow(0 0 0.5px #f4f3ea);
+}
+.guess-names b > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.guess-shelf .openings-head button {
+  padding: 8px;
+}
+.guess-shelf h2 {
+  font-variant-numeric: tabular-nums;
+}
+.guess-top {
+  display: flex;
+  gap: 13px;
+}
+.guess-top .guess-record {
+  flex: none;
+  width: 206px;
+}
+.guess-lead {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  justify-content: stretch;
+  align-items: stretch;
+  gap: 22px;
+  padding: 14px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid #4e5f3d;
+  border-radius: 15px;
+  background: linear-gradient(105deg, #2e3829, var(--panel) 78%);
+}
+.guess-lead:hover {
+  border-color: var(--green);
+  background: linear-gradient(105deg, #344030, var(--panel) 82%);
+}
+.guess-lead .diagram {
+  align-self: start;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.guess-about {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 0 3px;
+}
+.guess-about .guess-names {
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.guess-about .guess-names b {
+  gap: 9px;
+  font-size: 20px;
+}
+.guess-about .guess-names .piece {
+  width: 27px;
+  height: 27px;
+}
+.guess-about small {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.guess-about > i {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+  padding: 10px 17px;
+  border-radius: 9px;
+  background: var(--green);
+  color: #24301f;
+  font-style: normal;
+  font-weight: 700;
+}
+.guess-about .guess-bars {
+  height: 34px;
+  width: 100%;
+  max-width: 340px;
+  flex: 0 1 34px;
+  margin: 6px 0;
+}
+.guess-record {
+  display: grid;
+  align-content: space-around;
+  gap: 12px;
+}
+.guess-record > div {
+  display: grid;
+  grid-template-columns: 74px auto;
+  align-items: center;
+  gap: 12px;
+}
+.guess-record b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.guess-record .ring {
+  width: 58px;
+  height: 58px;
+  justify-self: center;
+}
+.guess-record small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.guess-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
+  gap: 13px;
+}
+.guess-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel);
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.guess-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--green);
+  background: var(--panel);
+}
+.guess-card > span {
+  display: grid;
+  gap: 6px;
+  padding: 10px 9px 12px 10px;
+}
+/* The longest names fit into the narrowest card. */
+.guess-card .guess-names b {
+  gap: 5px;
+}
+.guess-card .guess-names .piece {
+  width: 18px;
+  height: 18px;
+}
+.guess-card small {
+  font-weight: 500;
+  line-height: 1.35;
+}
+.guess-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.guess-way {
+  height: 4px;
+  margin-bottom: -4px;
+  position: relative;
+  z-index: 1;
+  background: var(--green);
+}
+/* One game. */
+.guess-panel .lesson-title {
+  padding-bottom: 8px;
+}
+.guess-panel .lesson-title h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.guess-panel .lesson-title small {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.guess-tally {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 4px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.guess-tally > div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.guess-tally b {
+  font-size: 27px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.guess-tally .guess-crown {
+  align-self: center;
+  width: 21px;
+  height: 21px;
+}
+.guess-tally .guess-bars {
+  flex: 1;
+}
+.guess-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 38px;
+  min-width: 0;
+}
+.guess-bars i {
+  flex: 1 1 0;
+  max-width: 14px;
+  min-width: 1px;
+  border-radius: 2px;
+  background: #343b38;
+  transition: height 0.3s;
+}
+.guess-bars .high {
+  background: #9bc375;
+}
+.guess-bars .mid {
+  background: #d3b862;
+}
+.guess-bars .fair {
+  background: #d99a63;
+}
+.guess-bars .low {
+  background: #d97f70;
+}
+.guess-bars .now {
+  box-shadow: 0 0 0 2px #edf1ea;
+}
+.guess-tally .guess-bars i[title] {
+  cursor: pointer;
+}
+.guess-panel .lesson-body {
+  display: flex;
+  flex-direction: column;
+  padding-top: 12px;
+}
+.guess-panel .lesson-body > * {
+  flex: none;
+}
+.guess-panel .say {
+  align-items: center;
+  min-height: 98px;
+  margin: 0 0 12px;
+}
+.guess-panel.done .say {
+  min-height: 0;
+  padding: 9px 14px;
+}
+.guess-panel.done .say .guide {
+  width: 58px;
+}
+.guess-panel .say .guide {
+  align-self: center;
+}
+.guess-panel .say h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.guess-panel .say h3 .piece {
+  width: 27px;
+  height: 27px;
+  flex: none;
+  filter: saturate(0.7) drop-shadow(0 0 0.6px #20241c);
+}
+.guess-verdict {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  margin-bottom: 12px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--deep);
+  animation: guess-in 0.18s ease-out;
+}
+.guess-verdict .badge {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.guess-verdict b {
+  font-size: 17px;
+}
+.guess-verdict span {
+  font-weight: 600;
+}
+.guess-verdict strong {
+  margin-left: auto;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.guess-verdict.high strong {
+  color: #b1d98c;
+}
+.guess-verdict.mid strong {
+  color: #e8c66d;
+}
+.guess-verdict.fair strong {
+  color: #e5a872;
+}
+.guess-verdict.low strong {
+  color: #eda093;
+}
+.guess-wait {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 3px solid var(--line-bright);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: guess-turn 0.8s linear infinite;
+}
+@keyframes guess-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@keyframes guess-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.guess-panel .guess-sheet {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+.guess-panel.done .guess-sheet {
+  flex: none;
+  overflow: visible;
+}
+.guess-sheet > div {
+  display: grid;
+  grid-template-columns: 26px 1fr 1fr 1.25fr 34px;
+  align-items: center;
+  min-height: 32px;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.guess-sheet > div:nth-child(even) {
+  background: #212929;
+}
+.guess-sheet small {
+  padding-left: 6px;
+}
+.guess-sheet button {
+  justify-content: flex-start;
+  justify-self: start;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.guess-sheet .known button {
+  color: var(--muted);
+  font-weight: 500;
+}
+.guess-sheet .now {
+  background: #495e39;
+  color: #f1f7ea;
+}
+.guess-mine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+}
+.guess-mine .badge {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.guess-sheet em {
+  margin: 0;
+  padding-right: 8px;
+  text-align: right;
+  font-weight: 700;
+}
+.guess-sheet em.high {
+  color: #b1d98c;
+}
+.guess-sheet em.mid {
+  color: #e8c66d;
+}
+.guess-sheet em.fair {
+  color: #e5a872;
+}
+.guess-sheet em.low {
+  color: #eda093;
+}
+.guess-panel .outcome {
+  margin: 0 0 12px;
+}
+.guess-panel .outcome b small {
+  font-size: 14px;
+}
+.guess-moments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.guess-moments button {
+  display: grid;
+  align-content: start;
+  justify-content: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--deep);
+}
+.guess-moments button:hover {
+  border-color: var(--green);
+}
+.guess-moments button > span {
+  display: grid;
+  gap: 5px;
+  padding: 9px 12px 11px;
+}
+.guess-moments b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.guess-moments .badge,
+.guess-moments .guess-crown {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+@media (max-width: 1280px) {
+  .guess-lead + .guess-lead {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guess-verdict,
+  .guess-wait {
+    animation: none;
+  }
+  .guess-card,
+  .guess-bars i {
+    transition: none;
+  }
+}
