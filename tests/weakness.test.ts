@@ -147,6 +147,17 @@ test("pins, missed and walked into", () => {
     short(walked, "e1f2 g8f7 f2f3", "h2h3 d8e8 e1d2 e8e4 d2d3"),
     "pinned e1 e4",
   );
+  // The queen goes to the very square on which the bishop pins it.
+  const queen =
+    "1r2k1nr/2qb2pp/5p2/p1bPp3/4P3/4Q3/PP3PPP/R1B1KBNR w KQk - 2 12";
+  assert.equal(
+    short(
+      queen,
+      "e3d3 f6f5 e4f5 g8f6",
+      "e3c3 c5b4 g1e2 b4c3 e2c3 g8e7 a2a3 c7d6",
+    ),
+    "pinned c3 e1",
+  );
   // The knight on e4 was pinned already, and only then attacked once more.
   const before = "4r1k1/8/8/8/4N3/7n/7P/4K3 w - - 0 1";
   assert.equal(short(before, "e1f1 g8f7", "e1e2 h3g5 e2e3 g5e4"), undefined);

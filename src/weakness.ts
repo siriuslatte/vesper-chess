@@ -221,7 +221,8 @@ function given(p: Chess, r: Row, best: number, net: number): Found | undefined {
     };
   const t = best - net >= 2 && banked < 2 && trick(q, r.actual.pv.slice(1));
   // Nobody walks into a pin that was there before the move.
-  if (t && (t.kind !== "pin" || legalFrom(p, t.marks[0])))
+  const stuck = (s: Square) => s !== to(move) && !legalFrom(p, s);
+  if (t && !(t.kind === "pin" && stuck(t.marks[0])))
     return {
       kind: walked[t.kind],
       theme: themes[t.kind],
