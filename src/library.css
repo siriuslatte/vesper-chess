@@ -1,6 +1,6 @@
 .library {
   height: calc(100dvh - 62px);
-  padding: clamp(12px, 2vh, 22px) clamp(14px, 2.4vw, 40px);
+  padding: clamp(12px, 2vh, 22px) clamp(14px, 2.4vw, 40px) 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -277,6 +277,7 @@
   align-items: center;
   gap: 9px;
   flex: none;
+  margin-bottom: 16px;
   padding: 9px 10px 9px 17px;
   border: 1px solid #4e5f3d;
   border-radius: 13px;
@@ -299,4 +300,14 @@
   gap: 8px;
   padding: 8px 12px;
   font-size: 13.5px;
+}
+@media (min-width: 1700px) {
+  .library {
+    max-width: 1680px;
+  }
+}
+@media (max-height: 800px) {
+  .library {
+    gap: 11px;
+  }
 }

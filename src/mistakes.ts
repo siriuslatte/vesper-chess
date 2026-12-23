@@ -29,7 +29,8 @@ const tag = (g: RecordGame, k: string) => {
 };
 const plain = (s: string) => s.trim().toLowerCase();
 const parsed = new Map<string, RecordGame>();
-function gameOf(s: Study) {
+/** The moves and tags of a saved game, read once. */
+export function gameOf(s: Study) {
   let g = parsed.get(s.pgn);
   if (!g) parsed.set(s.pgn, (g = parseGames(s.pgn)[0]));
   return g;

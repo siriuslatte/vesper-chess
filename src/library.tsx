@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Diagram } from "./board";
 import { Icon, type Theme } from "./art";
 import { Guide } from "./coach";
@@ -7,11 +7,14 @@ import { speeds } from "./online";
 import {
   describe,
   everything,
+  grouped,
   narrowed,
   shelf,
+  summary,
   type Card,
   type View,
 } from "./shelf";
+import { Band, Curve, Score } from "./shelf-band";
 import type { Study } from "./store";
 import { siteName, speedName } from "./sync";
 import "./library.css";
@@ -33,6 +36,13 @@ const sources = {
   file: "Pasted",
 };
 const SHOWN = 90;
+/** With a handful of games each one gets a larger card. */
+const sizeOf = (n: number) => (n <= 4 ? "large" : n <= 8 ? "roomy" : "");
+/** "1. e4 e5 2. Nf3 Nc6" */
+const written = (c: Card) =>
+  [...c.g.moves.mainline()]
+    .map((m, i) => (i % 2 ? "" : i / 2 + 1 + ". ") + m.san)
+    .join(" ");
 export function Library({
   items,
   book,
@@ -87,8 +97,26 @@ export function Library({
     [items, queue.on],
   );
   const list = useMemo(() => shelf(cards, view), [cards, view]);
-  const count = (tab: View["tab"]) =>
-    shelf(cards, { ...everything, tab }).length;
+  const sum = useMemo(() => summary(cards, view), [cards, view]);
+  // The headings count all of their games, also those that are not shown yet.
+  const shown = useMemo(() => {
+    let left = more;
+    return grouped(list, view).flatMap((g) => {
+      const some = g.cards.slice(0, left);
+      left -= some.length;
+      return some.length ? [{ ...g, cards: some }] : [];
+    });
+  }, [list, view, more]);
+  const counts = useMemo(() => {
+    const of = (tab: View["tab"]) =>
+      shelf(cards, { ...everything, tab }).length;
+    return { new: of("new"), all: of("all"), archive: of("archive") };
+  }, [cards]);
+  // Another choice of games is read from its first one.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollTo(0, 0);
+  }, [view]);
   const set = (patch: Partial<View>) => {
     setView({ ...view, ...patch });
     show(SHOWN);
@@ -127,7 +155,114 @@ export function Library({
       ))}
     </select>
   );
-  const fresh = count("new");
+  const fresh = counts.new,
+    size = sizeOf(list.length),
+    /** So few games that the ways to more of them stand next to them. */
+    short = size === "large" && view.tab === "all" && !narrowed(view);
+  const cardOf = (c: Card) => {
+    const { s } = c,
+      on = picked.has(s.id);
+    return (
+      <div
+        key={s.id}
+        role="button"
+        tabIndex={0}
+        className={"game" + (on ? " picked" : "") + (s.fresh ? " fresh" : "")}
+        onClick={() => (picked.size ? toggle(s.id) : open(s))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && e.target === e.currentTarget) open(s);
+        }}
+      >
+        <Diagram
+          p={c.p}
+          theme={theme}
+          last={c.last}
+          flip={c.mine === "black"}
+        />
+        <span className="game-text">
+          {[true, false].map((white) => {
+            const won = c.result === (white ? "1-0" : "0-1"),
+              elo = c.elo[white ? 0 : 1];
+            return (
+              <span
+                key={String(white)}
+                className={"player" + (won ? " won" : "")}
+              >
+                <i className={white ? "disc" : "disc black"} />
+                <b>{white ? c.white : c.black}</b>
+                {elo && <small>{elo}</small>}
+                {c.accuracy && (
+                  <strong title="Accuracy">
+                    {c.accuracy[white ? 0 : 1].toFixed(1)}
+                  </strong>
+                )}
+              </span>
+            );
+          })}
+          <span className="game-more">{c.opening || "Custom position"}</span>
+          {size &&
+            (s.report?.complete ? (
+              <Curve rows={s.report.rows} />
+            ) : (
+              <span className="band-moves">{written(c)}</span>
+            ))}
+          <span className="game-tags">
+            {c.outcome && <i className={c.outcome}>{c.outcome}</i>}
+            <i>{sources[c.from]}</i>
+            {c.speed && <i>{speedName[c.speed]}</i>}
+          </span>
+          <span className="game-foot">
+            <em
+              className={
+                c.state === "reviewed"
+                  ? "done"
+                  : c.state === "part" || inLine.has(s.id)
+                    ? "part"
+                    : ""
+              }
+            >
+              {s.fresh
+                ? "New review"
+                : c.state === "reviewed"
+                  ? "Reviewed"
+                  : queue.now === s.id
+                    ? "Reviewing…"
+                    : inLine.has(s.id)
+                      ? "In line"
+                      : c.state === "part"
+                        ? "Unfinished"
+                        : "Not reviewed"}
+            </em>
+            <small>
+              {c.result.replaceAll("1/2", "½").replace("*", "")}
+              {c.result && c.result !== "*" ? " · " : ""}
+              {c.moves} moves · {day(c)}
+            </small>
+          </span>
+        </span>
+        <button
+          className="pick"
+          aria-pressed={on}
+          aria-label={on ? "Deselect" : "Select"}
+          title={on ? "Deselect" : "Select"}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggle(s.id);
+          }}
+        />
+        <button
+          className="put"
+          title={s.archived ? "Back to the library" : "Archive"}
+          onClick={(e) => {
+            e.stopPropagation();
+            change([s.id], { archived: !s.archived });
+          }}
+        >
+          <Icon name={s.archived ? "undo" : "save"} size={16} />
+        </button>
+      </div>
+    );
+  };
   return (
     <section className="library">
       <div className="openings-head">
@@ -160,7 +295,7 @@ export function Library({
             >
               {name}
               <small className={tab === "new" && fresh ? "hot" : ""}>
-                {count(tab)}
+                {counts[tab]}
               </small>
             </button>
           ))}
@@ -235,111 +370,44 @@ export function Library({
           )}
         </div>
       )}
+      {view.tab !== "new" && counts[view.tab] > 2 && list.length > 0 && (
+        <Band
+          sum={sum}
+          opening={view.opening}
+          choose={(opening) => set({ opening })}
+        />
+      )}
       {list.length ? (
-        <div className="games">
-          {list.slice(0, more).map((c) => {
-            const { s } = c,
-              on = picked.has(s.id);
-            return (
-              <div
-                key={s.id}
-                role="button"
-                tabIndex={0}
-                className={
-                  "game" + (on ? " picked" : "") + (s.fresh ? " fresh" : "")
-                }
-                onClick={() => (picked.size ? toggle(s.id) : open(s))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && e.target === e.currentTarget)
-                    open(s);
-                }}
-              >
-                <Diagram
-                  p={c.p}
-                  theme={theme}
-                  last={c.last}
-                  flip={c.mine === "black"}
-                />
-                <span className="game-text">
-                  {[true, false].map((white) => {
-                    const won = c.result === (white ? "1-0" : "0-1"),
-                      elo = c.elo[white ? 0 : 1];
-                    return (
-                      <span
-                        key={String(white)}
-                        className={"player" + (won ? " won" : "")}
-                      >
-                        <i className={white ? "disc" : "disc black"} />
-                        <b>{white ? c.white : c.black}</b>
-                        {elo && <small>{elo}</small>}
-                        {c.accuracy && (
-                          <strong title="Accuracy">
-                            {c.accuracy[white ? 0 : 1].toFixed(1)}
-                          </strong>
-                        )}
-                      </span>
-                    );
-                  })}
-                  <span className="game-more">
-                    {c.opening || "Custom position"}
-                  </span>
-                  <span className="game-tags">
-                    {c.outcome && <i className={c.outcome}>{c.outcome}</i>}
-                    <i>{sources[c.from]}</i>
-                    {c.speed && <i>{speedName[c.speed]}</i>}
-                  </span>
-                  <span className="game-foot">
-                    <em
-                      className={
-                        c.state === "reviewed"
-                          ? "done"
-                          : c.state === "part" || inLine.has(s.id)
-                            ? "part"
-                            : ""
-                      }
-                    >
-                      {s.fresh
-                        ? "New review"
-                        : c.state === "reviewed"
-                          ? "Reviewed"
-                          : queue.now === s.id
-                            ? "Reviewing…"
-                            : inLine.has(s.id)
-                              ? "In line"
-                              : c.state === "part"
-                                ? "Unfinished"
-                                : "Not reviewed"}
-                    </em>
-                    <small>
-                      {c.result.replaceAll("1/2", "½").replace("*", "")}
-                      {c.result && c.result !== "*" ? " · " : ""}
-                      {c.moves} moves · {day(c)}
-                    </small>
-                  </span>
-                </span>
-                <button
-                  className="pick"
-                  aria-pressed={on}
-                  aria-label={on ? "Deselect" : "Select"}
-                  title={on ? "Deselect" : "Select"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggle(s.id);
-                  }}
-                />
-                <button
-                  className="put"
-                  title={s.archived ? "Back to the library" : "Archive"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    change([s.id], { archived: !s.archived });
-                  }}
-                >
-                  <Icon name={s.archived ? "undo" : "save"} size={16} />
+        <div
+          className={"games " + size + (short && list.length < 2 ? " one" : "")}
+          ref={box}
+        >
+          {shown.map((g) => (
+            <Fragment key={g.title}>
+              {g.title && (
+                <h2 className="shelf-date">
+                  {g.title}
+                  <small>{g.games}</small>
+                  <Score t={g} />
+                </h2>
+              )}
+              {g.cards.map(cardOf)}
+            </Fragment>
+          ))}
+          {short && (
+            <div className="shelf-add">
+              <button onClick={add}>
+                <Icon name="upload" size={26} />
+                Import a game
+              </button>
+              {connect && (
+                <button onClick={connect}>
+                  <Icon name="flip" size={26} />
+                  Connect an account
                 </button>
-              </div>
-            );
-          })}
+              )}
+            </div>
+          )}
           {list.length > more && (
             <button className="outline rest" onClick={() => show(more + SHOWN)}>
               Show {Math.min(SHOWN, list.length - more)} more

@@ -144,18 +144,34 @@ export function theory(
     }
   return n;
 }
+type Entry = { eco: string; title: string; arr: string[] };
+let entries: { book: string; list: Entry[] } | undefined;
+/** The lines of the book, read once. A library asks for thousands of games. */
+function entriesOf(book: string) {
+  if (entries?.book === book) return entries.list;
+  const list = book
+    .trim()
+    .split("\n")
+    .slice(1)
+    .map((row) => row.split("\t"))
+    .filter(([, , line]) => line)
+    .map(([eco, title, line]) => ({
+      eco,
+      title,
+      arr: line
+        .replace(/\d+\. /g, "")
+        .trim()
+        .split(" "),
+    }));
+  entries = { book, list };
+  return list;
+}
 export function opening(g: RecordGame, book: string) {
   let name = "",
     count = 0;
   if ((g.headers.get("FEN") || INITIAL_FEN) === INITIAL_FEN) {
     const moves = [...g.moves.mainline()].map((x) => x.san);
-    for (const row of book.trim().split("\n").slice(1)) {
-      const [eco, title, line] = row.split("\t");
-      if (!line) continue;
-      const arr = line
-        .replace(/\d+\. /g, "")
-        .trim()
-        .split(" ");
+    for (const { eco, title, arr } of entriesOf(book)) {
       let i = 0;
       while (i < arr.length && arr[i] === moves[i]) i++;
       count = Math.max(count, i);
