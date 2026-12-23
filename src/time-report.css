@@ -16,7 +16,7 @@
   gap: 5px;
 }
 .time-top button {
-  padding: 6px 13px;
+  padding: 7px 13px;
   border: 1px solid var(--line);
 }
 .time-top button[aria-pressed="true"] {
@@ -557,6 +557,23 @@
   }
   .time-slips button:hover {
     transform: none;
+  }
+}
+/* The usual window shows the whole page without scrolling. */
+@media (max-height: 940px) and (min-width: 1181px) {
+  .time,
+  .time-body,
+  .time-row {
+    gap: 11px;
+  }
+  .time-plot {
+    min-height: 156px;
+  }
+  .time-slips button {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+  .time-longest button {
+    padding-block: 4px;
   }
 }
 @media (max-width: 1180px) {

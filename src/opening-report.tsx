@@ -32,6 +32,8 @@ import { knownPositions, type Tree } from "./theory";
 import { walk, type Replies, type Side } from "./training";
 import "./opening-report.css";
 const replies = replyData as unknown as Replies;
+/** The labels of a move that cost something. */
+const wrong = ["Inaccuracy", "Mistake", "Miss", "Blunder"];
 let shelf: { book: string; all: Set<string> } | undefined;
 /** The positions of the opening book. Working them out takes a moment. */
 function positions(book: string) {
@@ -170,12 +172,13 @@ function Report({
     Object.assign(place, { family: f.name, branch: b?.name });
   }
   const top = all[0].games;
-  // After a visit to a game the opening may be far down the list.
   const rows = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    rows.current
-      ?.querySelector("[aria-current]")
-      ?.scrollIntoView({ block: "nearest" });
+    const box = rows.current!;
+    // After a visit to a game the opening may be far down the list.
+    box.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+    // The variations of an opening must not push the other openings away.
+    if (chosen === family && box.scrollHeight > box.clientHeight) expand(false);
   }, []);
   return (
     <div className="repertoire">
@@ -316,7 +319,14 @@ function Leaving({
     const top = (who: "you" | "foe") =>
       exits(list, who)
         .slice(0, 4)
-        .map((e) => ({ ...e, other: instead(e, book, replies) }));
+        .map((e) => ({
+          ...e,
+          // A good move needs no better one beside it.
+          other:
+            e.row && !wrong.includes(e.row.label)
+              ? undefined
+              : instead(e, book, replies),
+        }));
     return {
       you: top("you"),
       foe: top("foe"),
@@ -374,6 +384,7 @@ function Leaving({
           {(["you", "foe"] as const).map((w) => (
             <button
               key={w}
+              title={(w === "you" ? "You" : "They") + " left book"}
               aria-pressed={w === who && !!now}
               disabled={!x[w].length}
               onClick={() => {
@@ -383,7 +394,7 @@ function Leaving({
             >
               <i className={w} />
               <span>
-                {w === "you" ? "You" : "They"} leave<span> first</span>
+                {w === "you" ? "You" : "They"} left<span> book</span>
               </span>
               <b>{x.left(w)}</b>
             </button>
@@ -405,7 +416,10 @@ function Leaving({
                 )}
               </span>
               <b>
-                {e.times < e.games ? e.times + " of " + e.games : e.games + "×"}
+                {e.games > 1 &&
+                  (e.times < e.games
+                    ? e.times + " of " + e.games
+                    : e.games + "×")}
               </b>
             </button>
           ))}
@@ -637,10 +651,12 @@ function Weak({
             <Badge name="Best" />
             {best}
           </span>
-          <small className="often">
-            {x.wrong < x.reached && x.wrong + " of "}
-            {x.reached} {x.reached === 1 ? "game" : "games"}
-          </small>
+          {x.reached > 1 && (
+            <small className="often">
+              {x.wrong < x.reached && x.wrong + " of "}
+              {x.reached} games
+            </small>
+          )}
         </span>
       </button>
       <div className="repertoire-do">

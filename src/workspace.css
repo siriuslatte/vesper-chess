@@ -159,12 +159,16 @@ body {
   margin-block: 2px;
 }
 .review-workspace .bar {
-  width: 22px;
+  width: 24px;
   border-radius: 7px;
   background: #373938;
 }
 .review-workspace .bar div {
   background: #eeebdb;
+}
+.review-workspace .bar span {
+  font-size: 10.5px;
+  letter-spacing: -0.2px;
 }
 .review-workspace .transport {
   display: flex;
@@ -197,11 +201,11 @@ body {
   background: none;
   color: #c9cdc5;
 }
-.review-workspace .transport .step {
+.review-workspace .transport .ply-step {
   background: #ffffff10;
   color: #f3f5ef;
 }
-.review-workspace .transport button:hover {
+.review-workspace .transport button:not(:disabled):hover {
   background: #ffffff22;
 }
 .review-workspace .transport .play {
@@ -319,6 +323,10 @@ body {
   flex: none;
   min-width: 0;
 }
+/* "9." takes the room of "10.". */
+.move-card .moves.paired .move small:not(:empty) {
+  min-width: 17px;
+}
 .game-info {
   padding: 4px 10px;
   overflow: auto;
@@ -377,6 +385,12 @@ body {
   grid-template-rows: 50px minmax(0, 1fr);
 }
 
+/* As high as with a button in it, so it stays in place when a line opens. */
+@media (min-height: 831px) {
+  .review-workspace .report > footer {
+    min-height: 45px;
+  }
+}
 @media (max-width: 1150px) {
   .shell > header nav button {
     gap: 4px;
@@ -400,6 +414,16 @@ body {
   }
   .review-workspace.no-strip {
     grid-template-rows: 39px minmax(0, 1fr);
+  }
+  .game-info dl {
+    margin: 4px 0;
+    font-size: 13px;
+  }
+  .game-info dl div {
+    padding: 3px 0;
+  }
+  .game-info .wide {
+    margin: 4px 0;
   }
 }
 .review-workspace .left {

@@ -105,7 +105,7 @@ try {
   await page.getByLabel("Find a variation").fill("advance");
   await page
     .locator(".variations .group > div button")
-    .filter({ hasText: /^Advance Variation/ })
+    .filter({ hasText: /^Main line/ })
     .first()
     .click();
   await page

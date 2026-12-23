@@ -58,6 +58,14 @@ export default async function check(t) {
       await page.waitForTimeout(250);
       await shot(what + "-" + w);
       await fits(what + " at " + w);
+      // The move just played stays in sight in the list of a bot game.
+      assert.ok(
+        await page.evaluate(() => {
+          const e = document.querySelector(".bot-log");
+          return !e || e.scrollTop + e.clientHeight >= e.scrollHeight - 1;
+        }),
+        what + " ends at the last move at " + w,
+      );
     }
   };
 
@@ -122,9 +130,10 @@ export default async function check(t) {
   await page.locator(".moves .move").nth(8).click();
   // One game at a time.
   await button("Play from here").click();
-  await text("Your game against Miso is still running.").waitFor();
+  await text("Finish your game first").waitFor();
+  await text("Miso · 1700").waitFor();
   await views("busy");
-  await button("Resume it").click();
+  await button("Resume game").click();
   await myMove();
   await says("resume");
   await button("Take back").click();
@@ -133,6 +142,7 @@ export default async function check(t) {
   await myMove();
   await button("Resign").click();
   await button("Confirm resignation").click();
+  await text("Miso won by resignation").waitFor();
   await button("Review game").waitFor();
   const stored = await page.evaluate(async () => {
     const db = await new Promise((ok) => {
@@ -343,9 +353,8 @@ export default async function check(t) {
   }
   await button("Draw").click();
   await button("Offer draw").click();
-  await text("Draw agreed").waitFor();
+  await text("Draw by agreement").waitFor();
   await says("agree");
-  await text("Draw").first().waitFor();
   await shot("agreed");
   assert.equal(await button("Review game").count(), 1);
 

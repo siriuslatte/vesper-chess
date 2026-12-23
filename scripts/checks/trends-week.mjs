@@ -197,6 +197,9 @@ export default async function check(t) {
   assert.equal(await page.locator(".week-day.today").count(), 1);
   assert.ok(await t.button("Week after").isDisabled());
   await pictures("week-now");
+  // A week without a puzzle asks for one and draws no empty chart.
+  assert.equal(await text(".week-none button"), "Solve puzzles");
+  assert.equal(await page.locator(".week-solved").count(), 0);
   await t.button("Week before").click();
   await page.locator('[data-day="' + key(monday - 7) + '"]').waitFor();
   const last = games.filter(
@@ -224,6 +227,23 @@ export default async function check(t) {
     "0",
   ]);
   await pictures("week-last");
+  // The columns are as high as their numbers say, each against the tallest.
+  const columns = await page
+      .locator(".week-trend span")
+      .evaluateAll((all) =>
+        all.map((e) => [
+          parseInt(e.innerText),
+          e.querySelector("i").getBoundingClientRect().height,
+        ]),
+      ),
+    judged = columns.filter(([n]) => n),
+    tall = judged.reduce((a, b) => (b[1] > a[1] ? b : a));
+  assert.ok(tall[1] > 40, JSON.stringify(columns));
+  for (const [n, height] of judged)
+    assert.ok(
+      Math.abs(height / tall[1] - n / tall[0]) < 0.05,
+      JSON.stringify(columns),
+    );
   // The best game opens at its end, the most expensive move on the board.
   const played = await text(".week-move");
   await page.locator('[data-look="worst"]').click();

@@ -1,10 +1,16 @@
-/* The list of endgame lessons. The lesson itself is in openings.css and train.css. */
+/* The list of endgame lessons, and the panel beside one of them. The lesson
+   itself is in openings.css and train.css. */
 .endgame-room .sides button {
   padding: 7px 13px;
 }
-/* The page keeps its width when a filter leaves nothing to scroll. */
+/* The page keeps its width when a filter leaves nothing to scroll. The scroll
+   bar stands outside of it, so the cards end where the head ends. */
 .endgame-room .train-scroll {
+  margin-right: -13px;
   scrollbar-gutter: stable;
+}
+.endgame-room .endgame-group h2 {
+  margin-inline: 0;
 }
 .endgame-top {
   display: grid;
@@ -95,9 +101,16 @@
   grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
   gap: 11px;
 }
+/* Most kinds have a multiple of six lessons. */
+@media (min-width: 1181px) {
+  .endgame-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
 /* A few of them have room for larger boards. */
 .endgame-grid.few {
   grid-template-columns: repeat(auto-fill, minmax(226px, 1fr));
+  margin-top: 14px;
 }
 .endgame-group {
   animation: endgame-in 0.18s ease-out;
@@ -153,7 +166,52 @@
 .endgame-pips .on {
   background: #d9c58a;
 }
+/* What stands beside a lesson. It fills what the coach and the moves leave,
+   and endgames.tsx counts how many rows of boards fit into that. */
+.solve .lesson-body > .endgame-beside {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.endgame-others {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.endgame-others button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--deep);
+}
+.endgame-others button:hover {
+  border-color: var(--line-bright);
+}
+.endgame-others b {
+  padding: 3px 7px;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 16px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+/* In a very long lesson the first moves leave the panel, not the last ones. */
+.solve .lesson-body > .endgame-moves {
+  flex: 0 1 auto;
+  align-content: flex-end;
+  overflow: hidden;
+}
 @media (max-width: 1180px) {
+  .endgame-kind {
+    padding-inline: 8px;
+  }
   .endgame-kind b {
     font-size: 13px;
   }

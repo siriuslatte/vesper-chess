@@ -11,7 +11,6 @@ import { INITIAL_FEN, legal, play, position } from "./game";
 import { costly } from "./mistakes";
 import type { Played, Target } from "./progress";
 import type { Row } from "./review";
-import { themeOf } from "./tactics";
 export const kinds = {
   hung: "Hanging pieces",
   trade: "Losing trades",
@@ -464,7 +463,7 @@ export function training(w: Weakness): {
   if (w.kind === "endgame")
     return { name: "Endgames", icon: "endgames", go: { room: "endgames" } };
   return {
-    name: themeOf(w.theme)!.name,
+    name: "Puzzles",
     icon: "puzzles",
     go: { room: "puzzles", theme: w.theme },
   };

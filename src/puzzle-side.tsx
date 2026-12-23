@@ -138,22 +138,22 @@ const Pips = ({ done }: { done: number }) => (
     ))}
   </span>
 );
-const Bar = ({ share, color }: { share?: number; color?: string }) => (
+const Bar = ({ share, color }: { share: number; color?: string }) => (
   <i className="puzzle-track">
-    {share !== undefined && (
-      <i
-        className={color}
-        style={{ width: Math.max(share && 3, share * 100) + "%" }}
-      />
-    )}
+    <i
+      className={color}
+      style={{ width: Math.max(share && 3, share * 100) + "%" }}
+    />
   </i>
 );
+/** What a puzzle is about, without its part of the game and its length. */
+export const ideasOf = (puzzle: Puzzle) =>
+  puzzle.themes
+    .map(themeOf)
+    .filter((t) => t && !/game$|^opening$|long$/i.test(t.id));
 /** The ideas of a solved puzzle, and how the student does with each. */
 export function Ideas({ puzzle, kept }: { puzzle: Puzzle; kept: Kept }) {
-  const list = puzzle.themes
-    .map(themeOf)
-    .filter((t) => t && !/game$|^opening$/.test(t.id))
-    .slice(0, 4);
+  const list = ideasOf(puzzle).slice(0, 4);
   if (!list.length) return null;
   return (
     <div className="puzzle-ideas">
@@ -162,17 +162,16 @@ export function Ideas({ puzzle, kept }: { puzzle: Puzzle; kept: Kept }) {
         return (
           <div key={t!.id} title={t!.about}>
             <span>{t!.name}</span>
-            <Bar
-              share={share}
-              color={
-                share === undefined || share >= 0.75
-                  ? "high"
-                  : share < 0.5
-                    ? "low"
-                    : "mid"
-              }
-            />
-            <b>{share === undefined ? "–" : Math.round(share * 100) + "%"}</b>
+            {/* A few tries say nothing yet. */}
+            {share !== undefined && (
+              <>
+                <Bar
+                  share={share}
+                  color={share >= 0.75 ? "high" : share < 0.5 ? "low" : "mid"}
+                />
+                <b>{Math.round(share * 100)}%</b>
+              </>
+            )}
           </div>
         );
       })}

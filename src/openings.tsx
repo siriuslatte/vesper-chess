@@ -230,7 +230,7 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
       <div className="openings-head">
         <h1>Openings</h1>
         <label className="find">
-          <Icon name="analyze" size={17} />
+          <Icon name="search" size={17} />
           <input
             aria-label="Find an opening"
             placeholder={
@@ -489,7 +489,8 @@ function Detail({
                       {list.map((o) =>
                         row(
                           o,
-                          without(o.name).slice(g.name.length + 2) || g.name,
+                          without(o.name).slice(g.name.length + 2) ||
+                            "Main line",
                           g.list.filter((x) => x.name === o.name).length > 1,
                         ),
                       )}

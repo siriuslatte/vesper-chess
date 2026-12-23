@@ -23,19 +23,8 @@ export type Classic = {
   /** Half-moves before the most famous move of the game. */
   key: number;
 };
+/** From the oldest to the latest, as they stand on the shelf. */
 export const classics = games as Classic[];
-/** The games by their time, as they stand on the shelf. */
-export const eras = [
-  { name: "1851 – 1899", until: 1899 },
-  { name: "1900 – 1945", until: 1945 },
-  { name: "1946 – 1989", until: 1989 },
-  { name: "1990 – today", until: 9999 },
-].map((e, i, all) => ({
-  name: e.name,
-  games: classics.filter(
-    (c) => c.year <= e.until && c.year > (all[i - 1]?.until ?? 0),
-  ),
-}));
 export type Score = {
   points: number;
   of: number;
@@ -116,6 +105,13 @@ export function points(
           ? 2
           : 0;
 }
+/**
+ * The check has something against a move. The label weighs the loss for a
+ * player, so it may find fault where the loss itself is small.
+ */
+export const faulty = (x: { loss: number; label?: string }) =>
+  x.loss > defaults.cuts[1] ||
+  ["Inaccuracy", "Mistake", "Miss", "Blunder"].includes(x.label || "");
 /** The size of a search. Small enough to be done before the student is. */
 const budget = 150000;
 /** Asks the engine once for each question of a game, however often it is put. */
@@ -183,18 +179,14 @@ export async function judge(
       move,
       points: earned,
       // No reproach for a slip the master made as well.
-      label:
-        move !== real && earned >= 8 && mine.loss > defaults.cuts[1]
-          ? ""
-          : mine.label,
+      label: move !== real && earned >= 8 && faulty(mine) ? "" : mine.label,
       loss: Math.round(mine.loss * 1000) / 1000,
     },
     played,
   };
 }
 /** The master's move wears its badge only where the check agrees with it. */
-export const badgeOf = (row: Row) =>
-  row.loss <= defaults.cuts[1] ? row.label : undefined;
+export const badgeOf = (row: Row) => (faulty(row) ? undefined : row.label);
 /**
  * One short sentence about the master's move, or nothing when there is
  * nothing to say that the board would show.

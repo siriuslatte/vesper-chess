@@ -209,7 +209,7 @@
   grid-template-columns: 3fr 1fr;
 }
 .large.one .game {
-  grid-template-columns: min(100vh - 280px, 62%) minmax(0, 1fr);
+  grid-template-columns: min(100vh - 250px, 62%) minmax(0, 1fr);
   gap: 22px;
 }
 .large.one .shelf-add {
@@ -232,8 +232,28 @@
   line-height: 1.65;
   mask-image: linear-gradient(#000 60%, transparent);
 }
+.band-moves > span {
+  white-space: nowrap;
+}
 .large .game .player {
   font-size: 17px;
+}
+/* The only game has room for a score sheet. */
+.large.one .game .player {
+  font-size: clamp(17px, 1.5vw, 23px);
+}
+.large.one .game-more {
+  font-size: 16px;
+}
+.large.one .band-moves {
+  color: var(--muted);
+  font-size: clamp(14px, 1.15vw, 19px);
+  line-height: 1.5;
+  mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+}
+.large.one .band-moves > span {
+  display: grid;
+  grid-template-columns: 2.4em 1fr 1fr;
 }
 @media (max-width: 1250px) {
   .band {

@@ -38,11 +38,13 @@ const sources = {
 const SHOWN = 90;
 /** With a handful of games each one gets a larger card. */
 const sizeOf = (n: number) => (n <= 4 ? "large" : n <= 8 ? "roomy" : "");
-/** "1. e4 e5 2. Nf3 Nc6" */
-const written = (c: Card) =>
-  [...c.g.moves.mainline()]
-    .map((m, i) => (i % 2 ? "" : i / 2 + 1 + ". ") + m.san)
-    .join(" ");
+/** The moves in pairs: "1.", "e4" and "e5", then "2.", "Nf3" and "Nc6". */
+const written = (c: Card) => {
+  const sans = [...c.g.moves.mainline()].map((m) => m.san);
+  return sans.flatMap((san, i) =>
+    i % 2 ? [] : [[i / 2 + 1 + ".", san, sans[i + 1]]],
+  );
+};
 export function Library({
   items,
   book,
@@ -204,7 +206,15 @@ export function Library({
             (s.report?.complete ? (
               <Curve rows={s.report.rows} />
             ) : (
-              <span className="band-moves">{written(c)}</span>
+              <span className="band-moves">
+                {written(c).map(([n, white, black]) => (
+                  <Fragment key={n}>
+                    <span>
+                      <span>{n}</span> <span>{white}</span> <span>{black}</span>
+                    </span>{" "}
+                  </Fragment>
+                ))}
+              </span>
             ))}
           <span className="game-tags">
             {c.outcome && <i className={c.outcome}>{c.outcome}</i>}
@@ -212,30 +222,34 @@ export function Library({
             {c.speed && <i>{speedName[c.speed]}</i>}
           </span>
           <span className="game-foot">
-            <em
-              className={
-                c.state === "reviewed"
-                  ? "done"
-                  : c.state === "part" || inLine.has(s.id)
-                    ? "part"
-                    : ""
-              }
-            >
-              {s.fresh
-                ? "New review"
-                : c.state === "reviewed"
-                  ? "Reviewed"
-                  : queue.now === s.id
-                    ? "Reviewing…"
-                    : inLine.has(s.id)
-                      ? "In line"
-                      : c.state === "part"
-                        ? "Unfinished"
-                        : "Not reviewed"}
-            </em>
+            {/* The accuracy already says that a game is reviewed. */}
+            {(!c.accuracy || s.fresh) && (
+              <em
+                className={
+                  c.state === "reviewed"
+                    ? "done"
+                    : c.state === "part" || inLine.has(s.id)
+                      ? "part"
+                      : ""
+                }
+              >
+                {s.fresh
+                  ? "New review"
+                  : c.state === "reviewed"
+                    ? "Reviewed"
+                    : queue.now === s.id
+                      ? "Reviewing…"
+                      : inLine.has(s.id)
+                        ? "In line"
+                        : c.state === "part"
+                          ? "Unfinished"
+                          : "Not reviewed"}
+              </em>
+            )}
             <small>
-              {c.result.replaceAll("1/2", "½").replace("*", "")}
-              {c.result && c.result !== "*" ? " · " : ""}
+              {!c.outcome && c.result && c.result !== "*"
+                ? c.result.replaceAll("1/2", "½") + " · "
+                : ""}
               {c.moves} moves · {day(c)}
             </small>
           </span>
@@ -267,17 +281,6 @@ export function Library({
     <section className="library">
       <div className="openings-head">
         <h1>Library</h1>
-        <label className="find">
-          <Icon name="analyze" size={17} />
-          <input
-            aria-label="Search games"
-            placeholder="Search players, openings or dates"
-            value={view.text}
-            onChange={(e) => set({ text: e.target.value })}
-          />
-        </label>
-      </div>
-      <div className="shelf-bar">
         <div className="sides" role="tablist">
           {(
             [
@@ -300,48 +303,57 @@ export function Library({
             </button>
           ))}
         </div>
-        <div className="shelf-filters">
-          {choice("from", "Source", [
-            ["any", "Any source"],
-            ...(Object.entries(sources) as [Card["from"], string][]),
-          ])}
-          {choice("outcome", "Result", [
-            ["any", "Any result"],
-            ["won", "Won"],
-            ["lost", "Lost"],
-            ["drawn", "Drawn"],
-          ])}
-          {choice("side", "Side", [
-            ["any", "Both sides"],
-            ["white", "As White"],
-            ["black", "As Black"],
-          ])}
-          {choice("speed", "Time", [
-            ["any", "Any speed"],
-            ...speeds.map((k) => [k, speedName[k]] as [View["speed"], string]),
-          ])}
-          {choice("state", "Review", [
-            ["any", "Any state"],
-            ["reviewed", "Reviewed"],
-            ["open", "Not reviewed"],
-          ])}
-          {choice("sort", "Order", [
-            ["newest", "Newest first"],
-            ["oldest", "Oldest first"],
-            ["best", "Best accuracy"],
-            ["worst", "Worst accuracy"],
-          ])}
-          {narrowed(view) > 0 && (
-            <button
-              className="clear"
-              onClick={() =>
-                setView({ ...everything, tab: view.tab, sort: view.sort })
-              }
-            >
-              Clear
-            </button>
-          )}
-        </div>
+        <label className="find">
+          <Icon name="search" size={17} />
+          <input
+            aria-label="Search games"
+            placeholder="Search players, openings or dates"
+            value={view.text}
+            onChange={(e) => set({ text: e.target.value })}
+          />
+        </label>
+      </div>
+      <div className="shelf-filters">
+        {choice("from", "Source", [
+          ["any", "Any source"],
+          ...(Object.entries(sources) as [Card["from"], string][]),
+        ])}
+        {choice("outcome", "Result", [
+          ["any", "Any result"],
+          ["won", "Won"],
+          ["lost", "Lost"],
+          ["drawn", "Drawn"],
+        ])}
+        {choice("side", "Side", [
+          ["any", "Both sides"],
+          ["white", "As White"],
+          ["black", "As Black"],
+        ])}
+        {choice("speed", "Time", [
+          ["any", "Any speed"],
+          ...speeds.map((k) => [k, speedName[k]] as [View["speed"], string]),
+        ])}
+        {choice("state", "Review", [
+          ["any", "Any state"],
+          ["reviewed", "Reviewed"],
+          ["open", "Not reviewed"],
+        ])}
+        {choice("sort", "Order", [
+          ["newest", "Newest first"],
+          ["oldest", "Oldest first"],
+          ["best", "Best accuracy"],
+          ["worst", "Worst accuracy"],
+        ])}
+        {narrowed(view) > 0 && (
+          <button
+            className="clear"
+            onClick={() =>
+              setView({ ...everything, tab: view.tab, sort: view.sort })
+            }
+          >
+            Clear
+          </button>
+        )}
       </div>
       {view.tab === "new" && (queue.left > 0 || fresh > 0) && (
         <div className="due">

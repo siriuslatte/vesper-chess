@@ -345,32 +345,40 @@ export function Timed({
               ))}
             </div>
           )}
-          <Figures
-            list={[
-              ["Best", Math.max(before, phase === "done" ? score : 0) || "–"],
-              ["Missed", missed],
-              [
-                "Average",
-                right
-                  ? secs(mean(answers.filter((a) => a.ok).map((a) => a.ms))) +
-                    " s"
-                  : "–",
-              ],
-            ]}
-          />
-          <div className="vision-log">
-            {answers
-              .slice(-28)
-              .reverse()
-              .map((a, i) => (
-                <Tile
-                  key={answers.length - i}
-                  square={a.square}
-                  skin={skin}
-                  ok={a.ok}
-                />
-              ))}
-          </div>
+          {phase !== "ready" && (
+            <>
+              <Figures
+                list={[
+                  [
+                    "Best",
+                    Math.max(before, phase === "done" ? score : 0) || "–",
+                  ],
+                  ["Missed", missed],
+                  [
+                    "Average",
+                    right
+                      ? secs(
+                          mean(answers.filter((a) => a.ok).map((a) => a.ms)),
+                        ) + " s"
+                      : "–",
+                  ],
+                ]}
+              />
+              <div className="vision-log">
+                {answers
+                  .slice(-28)
+                  .reverse()
+                  .map((a, i) => (
+                    <Tile
+                      key={answers.length - i}
+                      square={a.square}
+                      skin={skin}
+                      ok={a.ok}
+                    />
+                  ))}
+              </div>
+            </>
+          )}
           {phase !== "run" && <Rounds values={sight.recent[drill] || []} />}
         </div>
         <div className="lesson-actions">

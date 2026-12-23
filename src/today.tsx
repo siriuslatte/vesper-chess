@@ -25,6 +25,7 @@ import {
   played,
   readLog,
   streak,
+  type Day,
   type Target,
 } from "./progress";
 import { average } from "./review";
@@ -199,14 +200,14 @@ export function Today({
   const level = x.real ?? x.recent.rating;
   const rows = [
     {
-      name: "Tactics",
+      name: "Puzzle rating",
       value: x.kept.played ? String(x.kept.rating) : "—",
       goal: master.tactics,
       part: x.kept.played ? share(x.kept.rating, 600, master.tactics) : 0,
       hint: "Your puzzle rating",
     },
     {
-      name: "Games",
+      name: x.real ? "Rating" : "Game rating",
       value: level ? String(Math.round(level / 10) * 10) : "—",
       goal: master.games,
       part: level ? share(level, 200, master.games) : 0,
@@ -229,17 +230,30 @@ export function Today({
       hint: "Opening lines you have learned",
     },
   ];
+  // All that makes a day count for the streak. One game fills the column.
   const work = (d: (typeof x.week)[number]) =>
-      d.puzzles + d.fixes + 3 * d.endgames + 3 * d.openings + 5 * d.games,
-    most = Math.max(10, ...x.week.map(work)),
-    sum = (k: "puzzles" | "fixes" | "endgames" | "openings" | "games") =>
-      x.week.reduce((s, d) => s + d[k], 0);
-  const totals = [
-    [sum("puzzles") + sum("fixes"), "puzzle", "puzzles"],
-    [sum("endgames"), "endgame", "endgames"],
-    [sum("openings"), "opening line", "opening lines"],
-    [sum("games"), "game", "games"],
-  ] as const;
+      d.puzzles +
+      d.fixes +
+      3 * (d.endgames + d.openings + d.reviews + d.drills) +
+      5 * d.games,
+    most = Math.max(5, ...x.week.map(work));
+  /** "12 puzzles · 1 game" */
+  const did = (days: typeof x.week) => {
+    const sum = (k: keyof Day | "games") => days.reduce((s, d) => s + d[k], 0);
+    const all = [
+      [sum("puzzles") + sum("fixes"), "puzzle", "puzzles"],
+      [sum("endgames"), "endgame", "endgames"],
+      [sum("openings"), "opening line", "opening lines"],
+      [sum("drills"), "exercise", "exercises"],
+      [sum("games"), "game", "games"],
+      [sum("reviews"), "review", "reviews"],
+    ] as const;
+    return all
+      .filter(([n]) => n)
+      .map(([n, one, many]) => n + " " + (n === 1 ? one : many))
+      .join(" · ");
+  };
+  const total = did(x.week);
   const newest = x.newest,
     rowsOf = newest?.s.report?.complete ? newest.s.report.rows : [];
   return (
@@ -271,8 +285,7 @@ export function Today({
               <RoomIcon name={icons[s.id as keyof typeof icons]} />
               <b>{s.title}</b>
               <i>
-                {s.done >= s.goal ? "Done" : s.cta}
-                {s.done < s.goal && <Icon name="arrow" size={16} />}
+                {s.done >= s.goal ? "Done" : <Icon name="arrow" size={18} />}
               </i>
             </button>
           ))}
@@ -307,20 +320,42 @@ export function Today({
             to="See your progress"
             onClick={() => go({ room: "insights", tab: "trends" })}
           >
-            {!!x.people.length && !linked.accounts.length && (
-              <label className="who">
-                You play as
-                <select
-                  aria-label="Your name in imported games"
-                  value={me}
-                  onChange={(e) => choose(e.target.value)}
+            {linked.accounts.length ? (
+              <>
+                <button
+                  className="home-go"
+                  title="Check for new games"
+                  aria-label="Check for new games"
+                  disabled={linked.busy}
+                  onClick={() => void linked.sync()}
                 >
-                  <option value="">Not sure</option>
-                  {x.people.slice(0, 12).map(([n]) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
+                  <Icon name="flip" size={17} />
+                </button>
+                <button
+                  className="home-go"
+                  title="Accounts"
+                  aria-label="Accounts"
+                  onClick={manage}
+                >
+                  <Icon name="sliders" size={17} />
+                </button>
+              </>
+            ) : (
+              !!x.people.length && (
+                <label className="who">
+                  You play as
+                  <select
+                    aria-label="Your name in imported games"
+                    value={me}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    <option value="">Not sure</option>
+                    {x.people.slice(0, 12).map(([n]) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              )
             )}
           </Head>
           <div className="figures">
@@ -362,18 +397,6 @@ export function Today({
                   <small>{siteName[a.site]}</small>
                 </span>
               ))}
-              <div className="spacer" />
-              <button
-                title="Check for new games"
-                disabled={linked.busy}
-                onClick={() => void linked.sync()}
-              >
-                <Icon name="flip" size={16} />
-                {linked.busy ? "Checking…" : "Check"}
-              </button>
-              <button title="Accounts" onClick={manage}>
-                <Icon name="sliders" size={16} />
-              </button>
             </div>
           ) : (
             <Connect connect={linked.connect} />
@@ -391,7 +414,7 @@ export function Today({
               <div
                 key={d.key}
                 className={i === 6 ? "now" : ""}
-                title={d.puzzles + d.fixes + " puzzles · " + d.games + " games"}
+                title={did([d]) || undefined}
               >
                 <i
                   style={{
@@ -402,14 +425,7 @@ export function Today({
               </div>
             ))}
           </div>
-          {totals.some(([n]) => n) && (
-            <p>
-              {totals
-                .filter(([n]) => n)
-                .map(([n, one, many]) => n + " " + (n === 1 ? one : many))
-                .join(" · ")}
-            </p>
-          )}
+          {total && <p>{total}</p>}
         </div>
         <div className="card resume">
           <h2>

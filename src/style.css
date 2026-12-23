@@ -39,6 +39,11 @@ summary {
   cursor: pointer;
   font-weight: 600;
 }
+/* Bolder than 600 would be 900, which is far too black. */
+button b,
+button strong {
+  font-weight: 700;
+}
 button {
   padding: 9px 12px;
   display: inline-flex;
@@ -1015,7 +1020,6 @@ dd {
 }
 .guideStart button {
   margin: 0;
-  justify-content: space-between;
 }
 .filters > b {
   font-size: 12px;
@@ -1163,6 +1167,7 @@ dd {
   padding: 10px 0;
 }
 .modal .tabs {
+  padding: 0;
   margin-bottom: 14px;
 }
 .modal label {
@@ -1239,6 +1244,10 @@ dd {
 .taken .piece,
 .match .piece {
   filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+    drop-shadow(0 0 0.5px #f4f3ea);
+}
+.taken[data-dark] .piece {
+  filter: brightness(1.9) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 header .update {

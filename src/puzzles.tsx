@@ -737,7 +737,7 @@ function Solve({
           <h2>{title}</h2>
           {task.kind === "puzzle" && task.rated && <InARow kept={kept} />}
         </div>
-        <Marks list={marks} now={marks.length === before} />
+        {!!marks.length && <Marks list={marks} now={marks.length === before} />}
         <div className="lesson-body" aria-live="polite">
           <div className="say">
             <Guide

@@ -54,7 +54,7 @@
 }
 .repertoire-columns {
   flex: none;
-  padding: 10px 18px 5px 10px;
+  padding: 10px 20px 5px 10px;
   text-align: right;
 }
 .repertoire-columns small:first-child {
@@ -64,7 +64,9 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 2px 6px 4px 2px;
+  /* The numbers stay under their titles when the list gets a scroll bar. */
+  scrollbar-gutter: stable;
+  padding: 2px 3px 4px 2px;
 }
 .repertoire-line {
   grid-template-columns: 16px minmax(0, 1fr) 28px 48px 52px;
@@ -183,6 +185,12 @@
 }
 .repertoire .repertoire-who {
   gap: 6px;
+  container-type: inline-size;
+}
+@container (width < 312px) {
+  .repertoire-who span span {
+    display: none;
+  }
 }
 .repertoire .repertoire-who button {
   flex: 1;
@@ -212,7 +220,7 @@
 }
 .repertoire-exits button {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(18px, auto);
   justify-content: stretch;
   gap: 8px;
   padding: 7px 10px;
@@ -350,6 +358,7 @@
 .repertoire-facts {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 9px;
   padding: 3px 0;
   min-width: 0;
@@ -425,9 +434,6 @@
   }
   .repertoire-line:not(.part) b {
     font-size: 13.5px;
-  }
-  .repertoire-who span span {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

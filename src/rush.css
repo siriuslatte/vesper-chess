@@ -342,20 +342,16 @@
   animation: puzzle-pop 0.22s cubic-bezier(0.3, 1.5, 0.6, 1);
 }
 .rush-lives {
-  gap: 2px;
+  gap: 4px;
 }
 .rush-lives .piece {
   display: block;
   width: 44px;
   height: 44px;
-  transform-origin: 50% 88%;
-  transition:
-    transform 0.4s cubic-bezier(0.5, 0, 0.8, 1.2),
-    opacity 0.4s;
+  transition: opacity 0.4s;
 }
 .rush-lives .fallen .piece {
-  opacity: 0.38;
-  transform: translate(-22%, -3px) rotate(82deg) scale(0.86);
+  opacity: 0.2;
 }
 .rush .dots.puzzle-marks {
   flex-wrap: wrap;
@@ -459,7 +455,6 @@
 }
 .rush .puzzle-standing {
   flex: none;
-  margin: 0;
 }
 .rush-cards {
   display: grid;
@@ -550,6 +545,15 @@
   .rush-end .chips {
     max-height: calc(1lh + 8px);
     overflow: hidden;
+  }
+}
+/* The steps would be too low to read, so the rest takes their room. */
+@container rush-panel (height < 640px) {
+  .rush-end {
+    justify-content: space-between;
+  }
+  .rush-end .rush-steps {
+    display: none;
   }
 }
 @container rush-panel (height > 860px) {

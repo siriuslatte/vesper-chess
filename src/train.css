@@ -182,7 +182,7 @@
   flex-wrap: wrap;
   gap: 5px;
   min-height: 9px;
-  padding: 0 20px 10px 22px;
+  padding: 0 16px 10px 18px;
 }
 .dots small {
   font-weight: 600;
@@ -204,9 +204,22 @@
 .solve .lesson-body {
   display: flex;
   flex-direction: column;
+  gap: 12px;
 }
 .solve .lesson-body > * {
   flex: none;
+  margin: 0;
+}
+.solve .said {
+  padding: 0 2px;
+}
+@media (max-height: 760px) {
+  .solve .lesson-body .say {
+    padding-block: 8px;
+  }
+  .solve .lesson-body .say .guide {
+    width: 54px;
+  }
 }
 .lesson-body .tipline {
   margin: auto 0 0;
@@ -247,9 +260,6 @@
   height: 27px;
   flex: none;
   filter: saturate(0.7) drop-shadow(0 0 0.6px #20241c);
-}
-.solve .say {
-  margin-bottom: 14px;
 }
 .outcome {
   display: flex;
@@ -293,23 +303,6 @@
   background: var(--surface);
   color: var(--muted);
   font-size: 12.5px;
-}
-.aim {
-  padding: 4px 11px;
-  border-radius: 20px;
-  font-size: 12.5px;
-  font-weight: 700;
-}
-.aim.win {
-  background: #2e422f;
-  color: #b1d98c;
-}
-.aim.draw {
-  background: #2d3c46;
-  color: #9dc7e0;
-}
-.solve .strip {
-  margin-top: 12px;
 }
 .solve .strip span {
   font-variant-numeric: tabular-nums;
@@ -675,6 +668,22 @@
   min-height: 44px;
   height: auto;
 }
+/* A day without work still has its column. */
+.home .bars > div::before {
+  content: "";
+  grid-area: 1 / 1;
+  align-self: stretch;
+  width: 100%;
+  max-width: 46px;
+  border-radius: 6px;
+  background: #ffffff0a;
+}
+.home .bars i {
+  grid-area: 1 / 1;
+}
+.home .bars small {
+  grid-area: 2 / 1;
+}
 .home .week p {
   margin: 6px 0 0;
 }
@@ -695,6 +704,63 @@
 @media (min-width: 1700px) and (min-height: 900px) {
   .openings.home {
     max-width: 1680px;
+  }
+}
+/* A full screen has the room to set the cards larger. */
+@media (min-width: 1700px) and (min-height: 960px) {
+  .home .step {
+    grid-template-columns: 46px 30px minmax(0, 1fr) auto;
+  }
+  .home .step b {
+    font-size: 17.5px;
+  }
+  .home .ring {
+    width: 46px;
+    height: 46px;
+  }
+  .home .step .room-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .home .mark span {
+    font-size: 17px;
+  }
+  .home .mark b {
+    font-size: 26px;
+  }
+  .home .mark small {
+    font-size: 14.5px;
+  }
+  .home .track {
+    height: 10px;
+  }
+  .home .figures {
+    gap: 32px;
+  }
+  .home .figures b {
+    font-size: 35px;
+  }
+  .home .figures .spark {
+    max-width: none;
+    max-height: 150px;
+  }
+  .home .phases > div {
+    grid-template-columns: 110px 1fr 34px;
+    margin: 10px 0;
+    font-size: 15.5px;
+  }
+  .home .bars i,
+  .home .bars > div::before {
+    max-width: none;
+  }
+  .home .latest b {
+    font-size: 19px;
+  }
+  .home .figures small,
+  .home .bars small,
+  .home .week p,
+  .home .latest small {
+    font-size: 14px;
   }
 }
 @media (max-height: 880px) {
@@ -768,6 +834,9 @@
   .home .connect,
   .home .linked {
     margin-top: 5px;
+  }
+  .home .linked span {
+    padding-block: 3px;
   }
   .home .linked + .connect-error {
     margin-top: 5px;
@@ -888,11 +957,6 @@
   height: 8px;
   border-radius: 50%;
   background: #9bc375;
-}
-.linked button {
-  padding: 6px 9px;
-  color: var(--muted);
-  font-size: 13px;
 }
 .accounts {
   display: grid;

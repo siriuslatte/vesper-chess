@@ -115,12 +115,21 @@ export default async function check(t) {
       }
       await still();
       await sound(name + " at " + w);
-      if (name === "Overview") await whole("Overview at " + w);
+      if (name !== "Analysis") await whole(name + " at " + w);
       await shot(w + "-" + name.toLowerCase());
     }
   }
   await fit(1394, 900);
   await tab("Coach");
+  // The moves stand in two columns, with an icon or without one.
+  const columns = await page.locator(".move-card .move").evaluateAll((list) =>
+    list.map((x) => {
+      const san = document.createRange();
+      san.selectNode([...x.childNodes].find((n) => n.nodeType === 3));
+      return Math.round(san.getBoundingClientRect().x);
+    }),
+  );
+  assert.equal(new Set(columns).size, 2, String(columns));
   // An icon leads to its move, by mouse and by keyboard.
   const pin = pins.nth(3);
   const third = await pin.getAttribute("aria-label");
@@ -143,6 +152,8 @@ export default async function check(t) {
   await page.mouse.move(5, 5);
   // The two boards: the move as played and the better one.
   await pin.click();
+  // The label is gone as soon as its move is on the board.
+  await page.locator(".review-line-tip").waitFor({ state: "detached" });
   assert.equal(await page.locator(".review-ways button").count(), 2);
   await page.locator(".review-ways button").nth(1).click();
   await button("Return to position").waitFor();
@@ -162,7 +173,13 @@ export default async function check(t) {
   await button("Return to position").click();
   // The reply has the evaluation of the move it answers.
   const score = await page.locator(".strip-eval strong").innerText();
-  await page.getByRole("button", { name: /^Show (threat|reply)$/ }).click();
+  // The bar rounds the same number and leaves out its sign.
+  assert.match(score, /^[+−]\d+\.\d\d$/);
+  assert.equal(
+    await page.locator(".bar span").innerText(),
+    (Math.round(+score.slice(1) * 10) / 10).toFixed(1),
+  );
+  await page.getByRole("button", { name: /^(Threat|Reply)$/ }).click();
   await button("Return to position").waitFor();
   assert.match(await page.locator(".strip-eval strong").innerText(), /\d/);
   await button("Return to position").click();
@@ -190,6 +207,10 @@ export default async function check(t) {
     await page.getByRole("slider", { name: "Evaluation timeline" }).count(),
     0,
   );
+  // The controls stay below the board. Only those that lead away rest.
+  assert.ok(await button("Next move").isDisabled());
+  assert.ok(await button("Play from here").isDisabled());
+  assert.ok(await button("Flip board (F)").isEnabled());
   await still();
   await sound("Practice");
   await shot("retry");
@@ -197,8 +218,12 @@ export default async function check(t) {
   await move("e5e7");
   await page.locator(".review-tries span").first().waitFor();
   assert.match(
+    await page.locator(".review-tries span").first().innerText(),
+    /Qxe7/,
+  );
+  assert.match(
     await page.locator(".review-focus .bubble").innerText(),
-    /Try again\. Qxe7/,
+    /Try again\. You /,
   );
   await still();
   await shot("tried");
@@ -214,8 +239,18 @@ export default async function check(t) {
   await still();
   await shot("start");
   await page.locator(".move-card .tabs button").nth(1).click();
-  await still();
-  await shot("info");
+  assert.match(
+    await page.locator(".game-info").innerText(),
+    /Date\s+[A-Z][a-z]{2} \d{1,2}, \d{4}/,
+  );
+  for (const [w, h] of [sizes[0], sizes[2]]) {
+    await fit(w, h);
+    const [all, seen] = await page
+      .locator(".game-info")
+      .evaluate((x) => [x.scrollHeight, x.clientHeight]);
+    assert.ok(all <= seen + 1, `Info at ${w} needs ${all} and has ${seen}`);
+    await shot("info-" + w);
+  }
   await page.locator(".move-card .tabs button").nth(0).click();
   // Without critical moments there is no card, and the moves get its room.
   const list = () =>
@@ -363,6 +398,8 @@ export default async function check(t) {
       .evaluate((x) => x.style.backgroundImage),
     /225, 116, 87/,
   );
+  // No arrow over the move that was played, when nothing was better.
+  assert.equal(await page.locator(".board .arrows path").count(), 0);
   await still();
   await shot("brilliant");
   // The end of the game under Analysis.

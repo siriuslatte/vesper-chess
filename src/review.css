@@ -171,7 +171,7 @@
 }
 .sheet > button {
   padding: 0;
-  height: clamp(19px, calc(6.2vh - 33px), 36px);
+  height: clamp(19px, max(6.2vh - 33px, 8.4vh - 52.8px), 38px);
   border-radius: 6px;
   font-weight: 600;
   font-size: 14px;
@@ -189,7 +189,7 @@
   font-variant-numeric: tabular-nums;
 }
 .sheet > button strong.none {
-  opacity: 0.45;
+  color: #7f877b;
 }
 .sheet .badge {
   justify-self: center;
@@ -253,6 +253,12 @@
   height: 18px;
   margin: 0 2px 0 0;
 }
+/* The others keep its place free, so that all moves start in one line. A long
+   move may use some of it. */
+.move-card .move .slot {
+  flex: 0 1 18px;
+  margin-right: 2px;
+}
 .move-card .move {
   font-weight: 600;
 }
@@ -300,7 +306,7 @@
     display: none;
   }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1180px), (max-height: 800px) {
   .talk {
     grid-template-columns: 60px minmax(0, 1fr);
   }
@@ -321,6 +327,8 @@
   .review-workspace .bubble p {
     font-size: 14px;
   }
+}
+@media (max-width: 1180px) {
   .sheet > * {
     grid-template-columns: minmax(0, 1fr) 66px 30px 66px;
   }
@@ -343,6 +351,26 @@
   }
   .sheet > button {
     height: 17px;
+  }
+}
+/* Next to a large board the report is larger too. */
+@media (min-width: 1700px) and (min-height: 950px) {
+  .sheet > * {
+    grid-template-columns: minmax(0, 1fr) 110px 44px 110px;
+  }
+  .sheet > button,
+  .sheet > .row-line {
+    font-size: 15.5px;
+  }
+  .sheet .heads b {
+    font-size: 14.5px;
+  }
+  .sheet > button strong {
+    font-size: 17px;
+  }
+  .sheet .badge {
+    width: 22px;
+    height: 22px;
   }
 }
 

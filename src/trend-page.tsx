@@ -424,15 +424,15 @@ function Meter({ value }: { value?: number }) {
 }
 function PartBar({ p }: { p: Part }) {
   return (
-    <div className="trends-part">
+    <div
+      className="trends-part"
+      title={p.games + (p.games === 1 ? " game" : " games")}
+    >
       <span>
         {p.id === "white" && <Piece k="K" />}
         {p.id === "black" && <Piece k="k" />}
         {p.name}
       </span>
-      <small title={p.games + (p.games === 1 ? " game" : " games")}>
-        {p.games}
-      </small>
       <Meter value={p.value} />
       <b>{p.value === undefined ? "—" : Math.round(p.value)}</b>
     </div>

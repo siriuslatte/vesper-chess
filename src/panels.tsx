@@ -12,6 +12,17 @@ import { Ways } from "./ways";
 import type { Chess } from "chessops/chess";
 export const tag = (g: RecordGame, s: string) =>
   g.headers.get(s) === "?" ? "" : g.headers.get(s) || "";
+/** "Nov 22, 2026", or as much of the date as the PGN knows. */
+export function dateOf(g: RecordGame) {
+  const date = tag(g, "Date");
+  return /^\d{4}\.\d\d\.\d\d$/.test(date)
+    ? new Date(date.replaceAll(".", "-") + "T12:00").toLocaleDateString("en", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : date.replaceAll(".??", "");
+}
 export const nameOf = (g: RecordGame, w: boolean) =>
   tag(g, w ? "White" : "Black") || (w ? "White" : "Black");
 export const num = (p: Chess) =>
@@ -132,7 +143,10 @@ export function Overview({
             (x) => x.filter((r) => r.label === l).length,
           );
           const count = (n: number) => (
-            <strong className={n ? "" : "none"} style={{ color: colorOf(l) }}>
+            <strong
+              className={n ? "" : "none"}
+              style={n ? { color: colorOf(l) } : undefined}
+            >
               {n}
             </strong>
           );
@@ -198,7 +212,8 @@ export function CoachActions({
   retry,
   next,
 }: CoachPosition & { retry: () => void; next?: () => void }) {
-  const reply = sans(p, r.actual.pv)[1];
+  const reply = sans(p, r.actual.pv)[1],
+    answer = r.threat || reply?.match(/[x+#]/) ? "Threat" : "Reply";
   return (
     <div className="row actions coach-actions">
       {r.loss > 0.02 && (
@@ -210,12 +225,10 @@ export function CoachActions({
       {(r.threat || (reply && r.loss > 0.02)) && (
         <button
           onClick={() =>
-            r.threat
-              ? browse("Threat", r.threat.pv, 1)
-              : browse("Reply", r.actual.pv.slice(1), 1)
+            browse(answer, r.threat ? r.threat.pv : r.actual.pv.slice(1), 1)
           }
         >
-          {r.threat || reply?.match(/[x+#]/) ? "Show threat" : "Show reply"}
+          {answer}
         </button>
       )}
       <button onClick={() => browse("Best line", r.best.pv)}>Best line</button>

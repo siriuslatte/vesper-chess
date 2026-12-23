@@ -9,7 +9,7 @@ import {
   answered,
   badgeOf,
   classics,
-  eras,
+  faulty,
   full,
   judge,
   length,
@@ -54,8 +54,7 @@ const Crown = () => (
  * The badge of a guess. A move of the master wears a crown instead where the
  * check has something against it: it earns full points all the same.
  */
-const crowned = (turn: Turn, found: boolean) =>
-  found && turn.loss > defaults.cuts[1];
+const crowned = (turn: Turn, found: boolean) => found && faulty(turn);
 const Mark = ({ turn, found }: { turn: Turn; found: boolean }) =>
   crowned(turn, found) ? <Crown /> : turn.label && <Badge name={turn.label} />;
 /** "17. Bc5" or "17...Be6". */
@@ -175,7 +174,7 @@ function Games({
                   <small>
                     {c.event}, {c.year}
                   </small>
-                  <small>{c.opening}</small>
+                  <small>{c.opening.split(":")[0]}</small>
                   {open && <Bars c={c} turns={turns} />}
                   <i>
                     {open ? "Continue" : "Play"} <Icon name="arrow" />
@@ -201,21 +200,16 @@ function Games({
             </div>
           </div>
         </div>
-        {eras.map((era) => (
-          <div key={era.name}>
-            <h2>{era.name}</h2>
-            <div className="guess-grid">
-              {era.games.map((c) => (
-                <Card
-                  key={c.id}
-                  {...{ c, skin }}
-                  kept={shelf[c.id]}
-                  start={() => start(c)}
-                />
-              ))}
-            </div>
-          </div>
-        ))}
+        <div className="guess-grid">
+          {classics.map((c) => (
+            <Card
+              key={c.id}
+              {...{ c, skin }}
+              kept={shelf[c.id]}
+              start={() => start(c)}
+            />
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -507,11 +501,11 @@ function Play({
         <div className="lesson-actions">
           {done ? (
             <>
-              <button className="outline" onClick={meant(restart)}>
-                <Icon name="undo" /> Play again
-              </button>
               <button className="primary" onClick={meant(next)}>
                 Next game <Icon name="arrow" />
+              </button>
+              <button className="outline" onClick={meant(restart)}>
+                Play again
               </button>
             </>
           ) : view !== undefined ? (
@@ -673,6 +667,7 @@ function End({
 }) {
   const score = total(c, turns),
     percent = share(score),
+    top = share(kept?.best || score),
     { best, worst } = moments(c, turns);
   return (
     <>
@@ -694,10 +689,12 @@ function End({
             <small>/ {score.moves}</small>
           </b>
         </div>
-        <div>
-          <small>Best</small>
-          <b>{share(kept?.best || score)}%</b>
-        </div>
+        {top > percent && (
+          <div>
+            <small>Best</small>
+            <b>{top}%</b>
+          </div>
+        )}
       </div>
       <div className="guess-moments">
         {(

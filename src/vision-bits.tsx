@@ -141,7 +141,8 @@ export function Rounds({ values }: { values: number[] }) {
       {list.map((v, i) => (
         <div key={i}>
           <small>{v}</small>
-          <i style={{ height: Math.max(4, (54 * v) / top) }} />
+          {/* The number above the bar takes 20px. */}
+          <i style={{ height: "calc((100% - 20px) * " + v / top + ")" }} />
         </div>
       ))}
     </div>
@@ -151,7 +152,7 @@ export function Ends({ again, leave }: Pick<RoundProps, "again" | "leave">) {
   return (
     <>
       <button className="primary" autoFocus onClick={again}>
-        Again
+        Play again
       </button>
       <button className="outline" onClick={leave}>
         Done

@@ -48,7 +48,7 @@ const aim = (l: Lesson) => (l.goal === "win" ? "Win" : "Draw");
 const spoken = (l: Lesson, s = "") =>
   [l.title, levels[l.level], aim(l), ...(s ? [s] : [])].join(", ");
 /** The level as one to four dots. */
-const Pips = ({ level }: { level: number }) => (
+export const Pips = ({ level }: { level: number }) => (
   <span className="endgame-pips" title={levels[level]}>
     {levels.slice(1).map((name, i) => (
       <i key={name} className={i < level ? "on" : ""} />
@@ -95,6 +95,7 @@ export function EndgameList({
     next =
       upNext(book, "", Date.now(), shown) ||
       shown.reduce((a, b) => (book[b.id].due < book[a.id].due ? b : a)),
+    few = !!(kind || view.level),
     // A level has few lessons of each kind, so there they stand together.
     groups =
       view.level && !kind
@@ -179,12 +180,9 @@ export function EndgameList({
           ({ name, list }) =>
             list.length > 0 && (
               <div key={name + view.level + kind} className="endgame-group">
-                <h2>{name}</h2>
-                <div
-                  className={
-                    "endgame-grid" + (kind || view.level ? " few" : "")
-                  }
-                >
+                {/* A single group has its name on the button that is pressed. */}
+                {!few && <h2>{name}</h2>}
+                <div className={"endgame-grid" + (few ? " few" : "")}>
                   {list.map((l) => {
                     const s = state(book[l.id]);
                     return (

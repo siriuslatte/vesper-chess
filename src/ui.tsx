@@ -70,6 +70,7 @@ import {
   Phases,
   Coach,
   CoachActions,
+  dateOf,
   nameOf,
   num,
   tag,
@@ -89,7 +90,7 @@ import {
 } from "./ways";
 import "./style.css";
 import "./workspace.css";
-import { BotRoom, BotIcon, sparring } from "./bots";
+import { BotRoom, BotIcon, running, sparring } from "./bots";
 import { HereSheet } from "./here-sheet";
 import { Openings, type Entry } from "./openings";
 import { explain } from "./explain";
@@ -646,7 +647,11 @@ function App({ initial, env, restored }: Start) {
               }
             >
               <div className="row">
-                <h2>{modal}</h2>
+                <h2>
+                  {modal === "Play from here" && running()
+                    ? "Finish your game first"
+                    : modal}
+                </h2>
                 <button title="Close" onClick={() => show("")}>
                   <Icon name="close" />
                 </button>
@@ -988,7 +993,11 @@ function StudyView({
       p.turn === "white"
         ? { val: "0–1", percent: 0 }
         : { val: "1–0", percent: 100 };
-  const { val, percent } = gauge.current;
+  const { val, percent } = gauge.current,
+    // The bar has room for "2.5". Its side already says who is better.
+    short = val
+      .replace(/^[+−]/, "")
+      .replace(/^\d+\.\d+$/, (n) => (Math.round(+n * 10) / 10).toFixed(1));
   const busy = !!stage;
   const [again, setAgain] = useState(false),
     [pickCfg, setPick] = useState<Partial<Config>>({});
@@ -1217,7 +1226,6 @@ function StudyView({
         const ok =
           q.loss <= 0.02 &&
           !((q.best.mate ?? 0) > 0 && (q.actual.mate ?? 0) < 0);
-        const a = sans(view.p, q.actual.pv);
         const told = explain(
           view.p,
           { ...r, ...q, label: quality(q.loss, cfg.cuts), threat: undefined },
@@ -1226,7 +1234,7 @@ function StudyView({
           undefined,
           view.p.turn,
         );
-        say((ok ? "Strong choice! " : "Try again. " + a[0] + ": ") + told.why);
+        say((ok ? "Strong choice! " : "Try again. ") + told.why);
         patch({ attempts: [...s.attempts, { i: r.i, move: m, ok }] });
       } catch (e) {
         say(err(e));
@@ -1333,7 +1341,7 @@ function StudyView({
             {rating && <span>{rating}</span>}
           </div>
           {!!taken.length && (
-            <div className="taken">
+            <div className="taken" data-dark={w || undefined}>
               {taken.map((k, i) => (
                 <Piece key={i} k={k} theme={theme} />
               ))}
@@ -1377,7 +1385,11 @@ function StudyView({
         onClick={() => jump(i + 1)}
       >
         <small>{paired && p.turn === "black" && i ? "" : num(p)}</small>
-        {marked && <Badge name={row!.label} />}
+        {marked ? (
+          <Badge name={row!.label} />
+        ) : (
+          !!rows.length && <i className="slot" />
+        )}
         {n.data.san}
         {n.data.nags?.map(
           (n) => ["", "!", "?", "!!", "??", "!?", "?!"][n] || "$" + n,
@@ -1492,7 +1504,7 @@ function StudyView({
                 title={val && "White-perspective evaluation " + val}
                 className={percent < 50 ? "negative" : ""}
               >
-                {val.length > 4 && !val.includes("M") ? val.slice(0, -1) : val}
+                {short}
               </span>
             </div>
           )}
@@ -1518,7 +1530,10 @@ function StudyView({
                   : []
                 : featured
                   ? [
-                      ...(opt.best ? [featured.best.pv[0]] : []),
+                      // The best move itself is on the board already.
+                      opt.best && featured.best.pv[0] !== featured.actual.pv[0]
+                        ? featured.best.pv[0]
+                        : "",
                       ...(opt.coach && last
                         ? featured.marks.map((t) => last.slice(2, 4) + t)
                         : []),
@@ -1530,101 +1545,103 @@ function StudyView({
           />
         </div>
         {player(!flip)}
-        {!retry && (
-          <>
-            <div className="transport">
-              <div className="transport-side">
-                <button title="Flip board (F)" onClick={() => setFlip(!flip)}>
-                  <Icon name="flip" />
-                </button>
-                <button
-                  title="Position editor"
-                  onClick={() => editor(makeFen(p.toSetup()))}
-                >
-                  <Icon name="edit" />
-                </button>
-              </div>
+        <div className="transport">
+          <div className="transport-side">
+            <button title="Flip board (F)" onClick={() => setFlip(!flip)}>
+              <Icon name="flip" />
+            </button>
+            <button
+              title="Position editor"
+              disabled={retry}
+              onClick={() => editor(makeFen(p.toSetup()))}
+            >
+              <Icon name="edit" />
+            </button>
+          </div>
+          <button
+            title="Start"
+            disabled={retry}
+            onClick={() =>
+              line ? setLine({ ...line, step: 0, auto: false }) : jump(0)
+            }
+          >
+            <Icon name="first" />
+          </button>
+          <button
+            className="ply-step"
+            title="Previous move"
+            disabled={retry}
+            onClick={() => nav(-1)}
+          >
+            <Icon name="back" size={23} />
+          </button>
+          <button
+            className="play"
+            title="Autoplay"
+            disabled={retry}
+            onClick={() =>
+              line
+                ? setLine({
+                    ...line,
+                    auto: !line.auto,
+                    step: line.step === line.moves.length ? 0 : line.step,
+                  })
+                : setAuto(!auto)
+            }
+          >
+            <Icon name={line?.auto || auto ? "pause" : "play"} />
+          </button>
+          <button
+            className="ply-step"
+            title="Next move"
+            disabled={retry}
+            onClick={() => nav(1)}
+          >
+            <Icon name="next" size={23} />
+          </button>
+          <button
+            title="End"
+            disabled={retry}
+            onClick={() =>
+              line
+                ? setLine({ ...line, step: line.moves.length, auto: false })
+                : jump(length)
+            }
+          >
+            <Icon name="last" />
+          </button>
+          <div className="transport-side end">
+            {!!undo.length && (
               <button
-                title="Start"
-                onClick={() =>
-                  line ? setLine({ ...line, step: 0, auto: false }) : jump(0)
-                }
+                title="Undo my move"
+                disabled={busy || retry}
+                onClick={() => {
+                  const last = undo.at(-1)!;
+                  patch({ pgn: last.pgn, report: last.report });
+                  setUndo(undo.slice(0, -1));
+                  go(last.path);
+                }}
               >
-                <Icon name="first" />
+                <Icon name="undo" />
               </button>
-              <button
-                className="step"
-                title="Previous move"
-                onClick={() => nav(-1)}
-              >
-                <Icon name="back" size={23} />
-              </button>
-              <button
-                className="play"
-                title="Autoplay"
-                disabled={retry}
-                onClick={() =>
-                  line
-                    ? setLine({
-                        ...line,
-                        auto: !line.auto,
-                        step: line.step === line.moves.length ? 0 : line.step,
-                      })
-                    : setAuto(!auto)
-                }
-              >
-                <Icon name={line?.auto || auto ? "pause" : "play"} />
-              </button>
-              <button className="step" title="Next move" onClick={() => nav(1)}>
-                <Icon name="next" size={23} />
-              </button>
-              <button
-                title="End"
-                onClick={() =>
-                  line
-                    ? setLine({ ...line, step: line.moves.length, auto: false })
-                    : jump(length)
-                }
-              >
-                <Icon name="last" />
-              </button>
-              <div className="transport-side end">
-                {!!undo.length && (
-                  <button
-                    title="Undo my move"
-                    disabled={busy || retry}
-                    onClick={() => {
-                      const last = undo.at(-1)!;
-                      patch({ pgn: last.pgn, report: last.report });
-                      setUndo(undo.slice(0, -1));
-                      go(last.path);
-                    }}
-                  >
-                    <Icon name="undo" />
-                  </button>
-                )}
-                <button
-                  title="Play from here"
-                  disabled={!!end}
-                  onClick={() =>
-                    // A line can also end in a third repetition.
-                    terminal(p, replay(spot).history)
-                      ? tell("This position is already a draw.")
-                      : playFrom(spot)
-                  }
-                >
-                  <BotIcon />
-                </button>
-                <button
-                  title="Review settings"
-                  onClick={() => show("Settings")}
-                >
-                  <Icon name="sliders" />
-                </button>
-              </div>
-            </div>
-          </>
-        )}
+            )}
+            <button
+              title="Play from here"
+              disabled={!!end || retry}
+              onClick={() =>
+                // A line can also end in a third repetition.
+                terminal(p, replay(spot).history)
+                  ? tell("This position is already a draw.")
+                  : playFrom(spot)
+              }
+            >
+              <BotIcon />
+            </button>
+            <button title="Review settings" onClick={() => show("Settings")}>
+              <Icon name="sliders" />
+            </button>
+          </div>
+        </div>
       </div>
       <section
         className={"report " + (retry || line ? "study" : tab.toLowerCase())}
@@ -1710,10 +1727,7 @@ function StudyView({
                 }
                 title="Find a stronger move"
               >
-                {feedback ||
-                  "It is your turn with " +
-                    (r.white ? "White" : "Black") +
-                    ". Look again before you play."}
+                {feedback}
               </Talk>
               <Tries
                 list={s.attempts
@@ -2111,12 +2125,15 @@ function StudyView({
           ) : (
             <div className="game-info">
               <dl>
-                {["White", "Black", "Event", "Date", "Result"].map(
-                  (field) =>
-                    /[^?.*]/.test(tag(g, field)) && (
+                {[
+                  ["Event", tag(g, "Event")],
+                  ["Date", dateOf(g)],
+                ].map(
+                  ([field, value]) =>
+                    /[^?.*]/.test(value) && (
                       <div key={field}>
                         <dt>{field}</dt>
-                        <dd>{tag(g, field)}</dd>
+                        <dd>{value}</dd>
                       </div>
                     ),
                 )}

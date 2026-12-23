@@ -63,6 +63,8 @@ export default async function check({
   assert.equal(await speed("Blitz").getAttribute("aria-pressed"), "true");
   assert.equal(await slips.count(), 4);
   await picture("usual");
+  const over = await scroll.evaluate((e) => e.scrollHeight - e.clientHeight);
+  assert.ok(over <= 0, "The usual window is too low by " + over);
   await picture("usual-end", true);
   // The columns are as high as their numbers say, each against the tallest.
   const columns = await page

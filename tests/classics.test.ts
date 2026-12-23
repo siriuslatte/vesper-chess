@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {
   again,
   answered,
+  badgeOf,
   classics,
-  eras,
   full,
   judge,
   length,
@@ -27,6 +27,7 @@ import {
   type Turn,
 } from "../src/classics";
 import { legal } from "../src/game";
+import type { Row } from "../src/review";
 import type { Line, Query } from "../src/shared";
 const game = (id: string) => classics.find((c) => c.id === id)!;
 const line = (cp: number, ...pv: string[]): Line =>
@@ -84,11 +85,21 @@ test("The shelf has both sides, many players, women among them", () => {
     "Hou Yifan",
   ])
     assert.ok(winners.has(name), name);
-  assert.equal(
-    eras.reduce((s, e) => s + e.games.length, 0),
-    classics.length,
+  // Every time has its games, and they stand in the order of their years.
+  const years = classics.map((c) => c.year);
+  assert.deepEqual(
+    years,
+    years.toSorted((a, b) => a - b),
   );
-  for (const e of eras) assert.ok(e.games.length >= 6, e.name);
+  for (const [from, to] of [
+    [1851, 1899],
+    [1900, 1945],
+    [1946, 1989],
+    [1990, 2026],
+  ])
+    assert.ok(years.filter((y) => y >= from && y <= to).length >= 6, "" + from);
+  // Rows of six and rows of four are full.
+  assert.equal(classics.length % 12, 0);
 });
 test("The famous moves stand where the shelf shows them", () => {
   for (const [id, san] of [
@@ -147,6 +158,14 @@ test("A guess is judged next to the move of the game", async () => {
   assert.equal(better.turn.points, 8);
   assert.equal(better.turn.label, "");
   assert.notEqual((await judge(c, c.key, real, slip)).turn.label, "");
+});
+test("A move of the master wears no badge that blames it", () => {
+  const badge = (label: string, loss: number) =>
+    badgeOf({ label, loss } as Row);
+  assert.equal(badge("Great", 0), "Great");
+  assert.equal(badge("Good", 0.04), "Good");
+  assert.equal(badge("Inaccuracy", 0.04), undefined);
+  assert.equal(badge("Good", 0.06), undefined);
 });
 test("A question is asked again only after it failed", async () => {
   let calls = 0;

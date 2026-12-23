@@ -61,6 +61,47 @@ export default async function check({
       [],
       at,
     );
+  /** One group without a heading: the pressed buttons above name it. */
+  const alone = async (level, name) => {
+    const pressed = page.locator('.endgame-room [aria-pressed="true"]');
+    assert.equal(await page.locator(".endgame-group").count(), 1);
+    assert.equal(await page.locator(".endgame-group h2").count(), 0);
+    assert.equal(await pressed.first().innerText(), level);
+    assert.equal(await pressed.count(), name ? 2 : 1);
+    if (name) assert.match(await pressed.last().innerText(), new RegExp(name));
+    assert.equal(
+      await page.locator('.endgame-grid [title="' + level + '"]').count(),
+      await cards.count(),
+    );
+  };
+  /** The panel beside a lesson is full, and nothing in it is cut or scrolls. */
+  const beside = async (at, least) => {
+    const seen = await page.evaluate(() => {
+      const box = (css) => document.querySelector(css)?.getBoundingClientRect(),
+        body = document.querySelector(".lesson-body"),
+        room = box(".endgame-beside"),
+        boards = [...document.querySelectorAll(".endgame-others button")].map(
+          (e) => e.getBoundingClientRect(),
+        );
+      return {
+        boards: boards.length,
+        low: boards.filter((r) => r.bottom > room.bottom + 1).length,
+        // What is left below the last row is less than another one needs.
+        full:
+          !boards.length ||
+          room.bottom - boards.at(-1).bottom < boards.at(-1).height + 9,
+        over: box(".puzzle-standing").bottom > room.bottom + 1,
+        scrolls: body.scrollHeight > body.clientHeight + 1,
+      };
+    });
+    assert.ok(seen.boards >= least, at + ": " + seen.boards + " boards");
+    assert.equal(seen.boards % 3, 0, at);
+    assert.deepEqual(
+      [seen.low, seen.full, seen.over, seen.scrolls],
+      [0, true, false, false],
+      at,
+    );
+  };
   /** A picture once the list has faded in and the pieces stand. */
   const picture = async (what) => {
     await page.waitForFunction(() =>
@@ -126,22 +167,14 @@ export default async function check({
   // A level stands together instead of one card in each row.
   for (const level of ["Club", "Advanced", "Master", "First steps"]) {
     await button(level).click();
-    assert.deepEqual(await page.locator(".endgame-group h2").allInnerTexts(), [
-      level,
-    ]);
+    await alone(level);
     await fits(level);
     await picture(level.toLowerCase().replace(" ", "-"));
   }
   // Then one kind of it. A kind without such lessons is off.
   assert.ok(await kind("Rook endings").isDisabled());
-  assert.equal(
-    await page.locator('.endgame-grid [title="First steps"]').count(),
-    await cards.count(),
-  );
   await kind("Pawn endings").click();
-  assert.deepEqual(await page.locator(".endgame-group h2").allInnerTexts(), [
-    "Pawn endings",
-  ]);
+  await alone("First steps", "Pawn endings");
   assert.equal(
     await page.locator(".endgame-next b").innerText(),
     "The rook pawn",
@@ -149,7 +182,7 @@ export default async function check({
   );
   await picture("filter");
   await button("Club").click();
-  assert.equal(await page.locator(".endgame-group").count(), 1);
+  await alone("Club", "Pawn endings");
   assert.equal(
     await page.locator(".endgame-next b").innerText(),
     "The opposition",
@@ -158,16 +191,37 @@ export default async function check({
   await button("All").click();
   await kind("Pawn endings").click();
   assert.equal(await cards.count(), total);
+  assert.equal(await page.locator(".endgame-group h2").count(), 5);
   // The rook gives itself room, and the other side takes the pawn at once.
   const card = page.locator("[data-lesson=skewer]");
   await card.click();
   await page.locator(".say h3").getByText("White to win").waitFor();
-  await picture("lesson");
+  const boxes = page.locator(".endgame-beside .puzzle-standing");
+  assert.match(await boxes.innerText(), /^Rook endings\s+1 \/ 12\s+Slips\s+0$/);
+  for (const [name, w, h, least] of [
+    ["small", 1044, 681, 3],
+    ["large", 1920, 1080, 9],
+    ["", 1394, 900, 6],
+  ]) {
+    await size(w, h);
+    await page.waitForTimeout(300);
+    await beside("A lesson at " + w, least);
+    await picture("lesson" + (name && "-" + name));
+  }
   const asked = requests.length;
   for (const m of tables.skewer.filter((_, i) => i % 2 === 0)) await move(m);
   await page.locator(".say h3").getByText("That’s won").waitFor();
   assert.match(await page.locator(".strip").innerText(), /Rxa7\s+2\. Rh7\+/);
   assert.ok(requests.length > asked, "the tablebase judged the moves");
+  assert.equal(
+    await page.locator(".say p").innerText(),
+    "Without a single slip.",
+  );
+  assert.match(
+    await boxes.innerText(),
+    /^Rook endings\s+2 \/ 12\s+Comes back\s+Tomorrow$/,
+  );
+  await beside("After the lesson", 6);
   await picture("done");
   // Back in the list, the same card is in sight and says so.
   await button("All endgames").click();
@@ -204,13 +258,22 @@ export default async function check({
   // half of the win here, which has to be enough to tell the moves apart.
   await page.locator("[data-lesson=saavedra]").click();
   await page.locator(".lesson-title h2").getByText("Saavedra").waitFor();
+  const top = await boxes.evaluate((e) => e.offsetTop);
   await move("c6c7");
+  await page.locator(".strip").getByText("Rd6+").waitFor();
+  assert.equal(
+    await boxes.evaluate((e) => e.offsetTop),
+    top,
+    "The first moves push nothing down",
+  );
   await move("b6c5");
   await page.locator(".verdict.wrong").getByText("Kc5 lets the win").waitFor();
   for (const m of ["b6b5", "b5b4", "b4b3"]) await move(m);
   await page.locator(".strip").getByText("Rd3+").waitFor();
   assert.equal(await page.locator(".verdict.wrong").count(), 0);
   await size(1044, 681);
+  await page.waitForTimeout(300);
+  await beside("The study in the smallest window", 0);
   await picture("study");
   assert.deepEqual(
     await page.evaluate(() =>

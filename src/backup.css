@@ -16,11 +16,6 @@
   font-size: 13px;
   color: var(--green);
 }
-.backup h3 em {
-  margin-left: 10px;
-  font-weight: 500;
-  color: var(--muted);
-}
 .backup-holdings {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -56,7 +51,7 @@
 .backup-holdings span svg {
   color: var(--muted);
 }
-.backup-holdings s ~ b {
+.backup-holdings [data-turn] b {
   font-size: 16px;
 }
 .backup-holdings [data-turn="1"] b {

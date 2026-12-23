@@ -136,6 +136,9 @@ export default async function check(t) {
   await move(list[0].real);
   await verdict.waitFor();
   assert.equal(await points(), 10);
+  // A move of the master is praised and not blamed at the same time.
+  const blame = /Inaccuracy|Mistake|Miss|Blunder/;
+  assert.doesNotMatch(await verdict.innerText(), blame);
   await shot("hit");
   // It goes on by itself, with the reply on the board.
   await page.getByText("You are Marshall").waitFor();
@@ -194,6 +197,8 @@ export default async function check(t) {
   await verdict.waitFor();
   await page.locator(".guess-panel.done").waitFor();
   assert.equal(await page.locator(".guess-moments button").count(), 2);
+  // The first result is the best one, so it stands there once.
+  assert.equal(await page.locator(".guess-panel .outcome > div").count(), 2);
   const art = await page.locator(".guess-moments .piece").first().boundingBox();
   assert.ok(art.width > 10 && art.height > 10);
   await everywhere("result", ".guess-panel");

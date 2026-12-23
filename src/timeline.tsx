@@ -136,7 +136,7 @@ export function Timeline({
           <Badge name={r.label} />
         </button>
       ))}
-      {hover > 0 && points[hover] !== undefined && (
+      {hover > 0 && hover !== cursor && points[hover] !== undefined && (
         <div className="review-line-tip" style={{ left: within(x(hover), 80) }}>
           {pointed && <Badge name={pointed.label} />}
           <b>{names[hover - 1]}</b>

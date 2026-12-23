@@ -208,6 +208,19 @@ export default async function check(t) {
     }
     await fit(1394, 900);
   };
+  /** The result has no chart in the smallest window, and no hole either. */
+  const even = async () => {
+    await fit(1044, 681);
+    const gaps = await page.evaluate(() => {
+      const parts = [...document.querySelector(".rush-end").children]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.height);
+      return parts.slice(1).map((r, i) => r.top - parts[i].bottom);
+    });
+    assert.equal(gaps.length, 4);
+    assert.ok(Math.max(...gaps) - Math.min(...gaps) < 1, "Gaps of " + gaps);
+    await fit(1394, 900);
+  };
   await fit(1394, 900);
   await room("Puzzles");
   await page.getByText("Puzzle rush").click();
@@ -226,6 +239,17 @@ export default async function check(t) {
   }
   assert.equal(await score(), 7);
   assert.equal(await page.locator(".rush-lives .fallen").count(), 2);
+  assert.equal(
+    await page
+      .locator(".rush-lives .piece")
+      .evaluateAll(
+        (all) =>
+          new Set(all.map((e) => Math.round(e.getBoundingClientRect().top)))
+            .size,
+      ),
+    1,
+    "The kings stand on one line",
+  );
   await all("run");
   shown.push(await fail());
   await page.locator("[data-over=lives]").waitFor();
@@ -236,6 +260,7 @@ export default async function check(t) {
   await page.locator(".rush-line .strip button").nth(9).click();
   assert.equal(await page.locator(".rush-line .strip button").count(), 10);
   await all("over-long");
+  await even();
   assert.ok(
     await page.evaluate(() => {
       const box = document.querySelector(".rush-line .strip"),
@@ -247,6 +272,7 @@ export default async function check(t) {
   await page.locator(".rush-line .strip button.on").nth(0).waitFor();
   await page.keyboard.press("ArrowRight");
   await all("over");
+  await even();
   const saved = await page.evaluate(() => ({
     puzzles: JSON.parse(localStorage.getItem("puzzles")),
     runs: JSON.parse(localStorage.getItem("rush")),
@@ -408,9 +434,23 @@ async function panel(t, { all, solve, fail, id, changed }) {
       /Fork|Hanging|Pin|Sacrifice|Puzzle\n/,
     );
   };
+  /** Its ideas, without its length, and a bar only where there is a score. */
+  const ideas = async () => {
+    const rows = page.locator(".puzzle-ideas > div");
+    assert.ok(await rows.count());
+    for (const row of await rows.all()) {
+      assert.match(await row.innerText(), /^[A-Z][a-z ]+(\s+\d+%)?$/);
+      assert.doesNotMatch(await row.innerText(), /moves/);
+      assert.equal(
+        await row.locator(".puzzle-track").count(),
+        await row.locator("b").count(),
+      );
+    }
+  };
   await page.locator(".puzzle-course").waitFor();
   assert.match(await page.locator(".puzzle-standing").innerText(), /1164/);
   await closed();
+  assert.equal(await page.locator(".puzzle-marks").count(), 0);
   await all("panel-first");
   for (let i = 0; i < 5; i++) {
     const at = await solve();
@@ -428,7 +468,7 @@ async function panel(t, { all, solve, fail, id, changed }) {
   await all("panel");
   let at = await solve();
   await page.locator(".puzzle-ideas").waitFor();
-  assert.ok(await page.locator(".puzzle-ideas > div").count());
+  await ideas();
   await all("panel-solved");
   // The first move of the next one joins the panel without moving anything.
   const [early, late] = await page.evaluate(async () => {
@@ -455,6 +495,7 @@ async function panel(t, { all, solve, fail, id, changed }) {
   await all("panel-wrong");
   await button("Solution").click();
   await page.locator(".outcome").waitFor();
+  await ideas();
   await all("panel-missed");
   await button("Back to the puzzles").click();
   // A puzzle that was missed earlier.

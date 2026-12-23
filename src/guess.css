@@ -37,9 +37,6 @@
 .guess-shelf .openings-head button {
   padding: 8px;
 }
-.guess-shelf h2 {
-  font-variant-numeric: tabular-nums;
-}
 .guess-top {
   display: flex;
   gap: 13px;
@@ -107,28 +104,29 @@
   font-style: normal;
   font-weight: 700;
 }
+/* Low enough for the text to end with the board beside it. */
 .guess-about .guess-bars {
-  height: 34px;
+  height: 26px;
   width: 100%;
   max-width: 340px;
-  flex: 0 1 34px;
-  margin: 6px 0;
+  flex: 0 1 26px;
+  margin: 4px 0;
 }
 .guess-record {
   display: grid;
-  align-content: space-around;
-  gap: 12px;
+  grid-auto-rows: 1fr;
 }
 .guess-record > div {
-  display: grid;
-  grid-template-columns: 74px auto;
+  display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+}
+.guess-record > div + div {
+  border-top: 1px solid var(--line);
 }
 .guess-record b {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 6px;
   font-size: 21px;
   font-variant-numeric: tabular-nums;
@@ -136,16 +134,17 @@
 .guess-record .ring {
   width: 58px;
   height: 58px;
-  justify-self: center;
 }
 .guess-record small {
   font-size: 13px;
   font-weight: 500;
 }
+/* Rows of six, and of four in a small window: 48 games fill both. */
 .guess-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 13px;
+  margin-top: 13px;
 }
 .guess-card {
   position: relative;
@@ -218,7 +217,7 @@
   display: flex;
   align-items: flex-end;
   gap: 16px;
-  padding: 4px 20px 12px;
+  padding: 4px 16px 12px;
   border-bottom: 1px solid var(--line);
 }
 .guess-tally > div {
@@ -479,6 +478,9 @@
 @media (max-width: 1280px) {
   .guess-lead + .guess-lead {
     display: none;
+  }
+  .guess-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (prefers-reduced-motion: reduce) {

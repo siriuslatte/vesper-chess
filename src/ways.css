@@ -107,12 +107,13 @@
   min-height: 100%;
 }
 .review-focus .talk {
-  grid-template-columns: clamp(66px, 14vh, 132px) minmax(0, 1fr);
+  --face: clamp(66px, min(19vh, 11vw), 190px);
+  grid-template-columns: var(--face) minmax(0, 1fr);
   align-items: center;
 }
 .review-focus .guide {
-  width: clamp(66px, 14vh, 132px);
-  height: clamp(66px, 14vh, 132px);
+  width: var(--face);
+  height: var(--face);
 }
 .review-focus .bubble {
   align-self: center;
@@ -124,6 +125,16 @@
   justify-content: center;
 }
 /* The moves of a line, with their numbers. */
+.wrap.review-moves {
+  gap: 2px;
+}
+.review-moves button {
+  gap: 5px;
+  padding: 7px 9px;
+}
+.review-moves small:empty {
+  display: none;
+}
 .review-moves small {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -288,6 +299,48 @@
   }
   .review-ways em {
     display: none;
+  }
+  /* The same number stands below the little board and in the strip. */
+  .bubble .eval {
+    display: none;
+  }
+  .report.coach .content {
+    padding-bottom: 4px;
+  }
+  .report.coach .talk {
+    margin: 0 0 9px;
+  }
+  .report .better {
+    padding: 8px 12px;
+    margin: 0 0 9px;
+  }
+  .review-ways {
+    margin-bottom: 4px;
+  }
+  .report .evidence {
+    margin-top: 4px;
+  }
+}
+@media (max-width: 1180px) and (max-height: 700px) {
+  .review-ways .diagram {
+    width: min(100%, 12.5vh);
+  }
+  .review-ways button > span {
+    height: 30px;
+  }
+  .report.coach .bubble-head:not(:only-child) {
+    margin-bottom: 5px;
+  }
+}
+/* Next to a large board the words are larger too. */
+@media (min-width: 1700px) and (min-height: 950px) {
+  .review-idea b,
+  .review-idea strong {
+    font-size: 19px;
+  }
+  .review-idea em {
+    font-size: 15.5px;
+    line-height: 1.6;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -192,6 +192,7 @@ export function Follow({
     length = now?.sans.length || level,
     over = phase === "told" || phase === "done",
     blind = phase === "moves" || phase === "ask",
+    best = Math.max(before, longest.current) || "–",
     truth = now?.ask.answer || "",
     p =
       now &&
@@ -317,13 +318,19 @@ export function Follow({
             </div>
           )}
           <Figures
-            list={[
+            list={
+              // At the end the ring shows the longest one.
               phase === "done"
-                ? ["Right", won + "/" + GAMES]
-                : ["Moves", length],
-              ["Longest", longest.current || "–"],
-              ["Best", Math.max(before, longest.current) || "–"],
-            ]}
+                ? [
+                    ["Right", won + "/" + GAMES],
+                    ["Best", best],
+                  ]
+                : [
+                    ["Moves", length],
+                    ["Longest", longest.current || "–"],
+                    ["Best", best],
+                  ]
+            }
           />
           {p && (phase === "look" || phase === "told") && <Places p={p} />}
           {(phase === "look" || phase === "done") && (

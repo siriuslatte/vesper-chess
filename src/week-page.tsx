@@ -178,9 +178,14 @@ export function WeekPage({
                     }
                     onClick={() => turn(away + w.away)}
                   >
-                    <b>{value === undefined ? "" : Math.round(value)}</b>
                     <span>
-                      <i style={{ height: part + "%" }} />
+                      <b>{value === undefined ? "" : Math.round(value)}</b>
+                      {/* The highest one leaves room for the number above it. */}
+                      <i
+                        style={{
+                          height: "calc((100% - 20px) * " + part / 100 + ")",
+                        }}
+                      />
                     </span>
                     <small>
                       {new Date(w.week.from).toLocaleDateString("en", {
@@ -270,14 +275,14 @@ export function WeekPage({
         )}
         <div className="card week-puzzles">
           <h2>Puzzles</h2>
-          {!puzzles.ever ? (
+          {!puzzles.solved && !puzzles.failed ? (
             <div className="week-none">
               <RoomIcon name="puzzles" />
               <button
                 className="outline"
                 onClick={() => go({ room: "puzzles", mode: "rated" })}
               >
-                Solve your first
+                {puzzles.ever ? "Solve puzzles" : "Solve your first"}
               </button>
             </div>
           ) : (

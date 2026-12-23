@@ -107,7 +107,8 @@ export default async function check(t) {
   await chips.nth(1).click();
   await says(".focus h3", "Opening mistakes");
   await says(".focus-rate", "per game");
-  await button("Openings").waitFor();
+  const other = page.locator(".focus-do .outline");
+  assert.equal(await other.innerText(), "Openings");
   await shot("home-second");
   await page.getByRole("button", { name: "Hanging pieces" }).click();
 
@@ -119,7 +120,8 @@ export default async function check(t) {
   // The theme that trains it. No puzzles are served here, so the request for
   // them has to do.
   await room("Home");
-  await button("Hanging piece").click();
+  assert.equal(await other.innerText(), "Puzzles");
+  await other.click();
   await button("Try again").waitFor();
   assert.ok(requests.some((r) => r.url.href.includes("hangingPiece")));
   // A board opens the game at that move.
@@ -148,6 +150,11 @@ export default async function check(t) {
   assert.match(await band.innerText(), /31\s+Games\s+19\s*1\s*10/);
   assert.match(await band.innerText(), /\d\d\.\d\s+Accuracy/);
   assert.ok((await page.locator(".shelf-date").count()) > 2);
+  // Each thing once: "Won" says the result, the accuracy that it is reviewed.
+  assert.match(
+    await text(".game-text:has(strong)"),
+    /Won\s+Chess\.com\s+Blitz\s+40 moves · \w+ \d+$/,
+  );
   for (const s of sizes) {
     await resize(s);
     assert.deepEqual(await cut(page, ".library"), [], s[0]);

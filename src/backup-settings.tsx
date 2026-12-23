@@ -49,7 +49,7 @@ function Holdings({ now, next }: { now: About; next?: About }) {
         <li key={key} data-turn={next && Math.sign(next[key] - now[key])}>
           {icon}
           <span>
-            {next && (
+            {next && next[key] !== now[key] && (
               <>
                 <s>{count(now[key])}</s>
                 <Icon name="next" size={10} />
@@ -141,12 +141,7 @@ export function BackupSettings({
     <section className="backup" aria-label="Backup">
       <h3>
         Backup
-        {found && (
-          <time>
-            {found.head.made > 0 && day(found.head.made)}
-            <em>Vesper {found.head.app}</em>
-          </time>
-        )}
+        {found && found.head.made > 0 && <time>{day(found.head.made)}</time>}
       </h3>
       <Holdings now={now} next={next} />
       {work ? (

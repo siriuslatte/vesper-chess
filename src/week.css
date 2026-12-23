@@ -47,7 +47,7 @@
   display: grid;
   grid-template-rows: auto auto 1fr;
   gap: 9px;
-  min-height: clamp(96px, 14.5vh, 168px);
+  min-height: clamp(96px, 12vh, 128px);
   padding: 10px 12px 11px;
   border-top: 3px solid transparent;
 }
@@ -179,25 +179,27 @@
   gap: 3px;
   flex: 1;
   min-height: 62px;
-  margin: 7px -6px -4px;
+  margin: 14px -6px -4px;
 }
 .week-trend button {
   display: grid;
-  grid-template-rows: 15px minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 3px;
   padding: 3px 2px;
   font-weight: 600;
 }
 .week-trend span {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
   height: 100%;
 }
 .week-trend i {
-  position: absolute;
-  inset: auto 50% 0 auto;
-  width: 20px;
+  flex: none;
+  width: 26px;
   min-height: 3px;
-  margin-right: -10px;
   border-radius: 4px 4px 1px 1px;
   background: #4d5d4a;
 }
@@ -391,8 +393,8 @@
   margin-block: auto;
 }
 .week-none .room-icon {
-  width: 46px;
-  height: 46px;
+  width: clamp(46px, 8vh, 84px);
+  height: clamp(46px, 8vh, 84px);
 }
 .week-work > div {
   display: grid;
@@ -441,6 +443,21 @@
 }
 .week-tip .primary {
   padding-block: 9px;
+}
+/* Bigger boards and days where there is room for them. */
+@media (min-height: 860px) and (min-width: 1181px) {
+  .week-look .week-board {
+    width: min(28vh, 62%);
+  }
+  .week-marks button {
+    width: 34px;
+    height: 28px;
+    font-size: 13.5px;
+  }
+  .week-done .room-icon {
+    width: 20px;
+    height: 20px;
+  }
 }
 /* The smallest window shows the whole week too. */
 @media (max-height: 780px) {

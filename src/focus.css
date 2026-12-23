@@ -1,5 +1,6 @@
 /* The problem to work on, on Home. The three positions take what room the
-   card has, by its height or by its width, whichever is less. */
+   card has, by its height or by its width, whichever is less. The numbers next
+   to them are as high as a position with the line under it. */
 .card.focus {
   background: linear-gradient(165deg, #2a2521, var(--panel) 58%);
   border-color: #4d3f38;
@@ -27,6 +28,7 @@
   color: #edf1ea;
 }
 .focus-body {
+  --side: min(calc((100cqw - 206px) / 3), calc(100cqh - 26px));
   container-type: size;
   flex: 1;
   display: flex;
@@ -41,7 +43,6 @@
   }
 }
 .focus-case {
-  --side: min(calc((100cqw - 206px) / 3), calc(100cqh - 26px));
   display: grid;
   justify-content: stretch;
   gap: 6px;
@@ -76,7 +77,8 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  align-self: stretch;
+  gap: 10px;
+  height: calc(var(--side) + 26px);
   min-width: 0;
   padding: 0 0 26px 6px;
 }
@@ -117,12 +119,10 @@
   align-items: end;
   gap: 2px;
   min-height: 30px;
-  max-height: 110px;
-  margin-top: auto;
 }
 .focus-counts i {
   flex: 1;
-  max-width: 12px;
+  max-width: 26px;
   height: 4px;
   border-radius: 3px;
   background: #3a3f3b;
@@ -195,14 +195,15 @@
     font-size: 19px;
   }
   .focus-body {
+    --side: min(calc((100cqw - 160px) / 3), calc(100cqh - 22px));
     gap: 10px;
     min-height: 104px;
   }
   .focus-case {
-    --side: min(calc((100cqw - 160px) / 3), calc(100cqh - 22px));
     gap: 2px;
   }
   .focus-rate {
+    height: calc(var(--side) + 22px);
     padding-bottom: 22px;
   }
   .focus-rate b {

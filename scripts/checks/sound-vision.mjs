@@ -190,7 +190,7 @@ export default async function check(t) {
   await page.getByLabel("Find a variation").fill("advance");
   await page
     .locator(".variations .group > div button")
-    .filter({ hasText: /^Advance Variation/ })
+    .filter({ hasText: /^Main line/ })
     .first()
     .click();
   await page
@@ -302,6 +302,11 @@ export default async function check(t) {
     await page.locator(".square small").first().isVisible(),
     false,
     "The names on the board are hidden",
+  );
+  assert.equal(
+    await page.locator(".outcome").count(),
+    0,
+    "Nothing is counted before the start",
   );
   await freeze();
   await page.keyboard.press("Enter");
@@ -520,6 +525,10 @@ export default async function check(t) {
     if (i < 6) await page.locator('.vision-round[data-phase="look"]').waitFor();
   }
   await stage("done");
+  assert.deepEqual(await page.locator(".outcome small").allInnerTexts(), [
+    "Right",
+    "Best",
+  ]);
   await fits("follow-done");
   await button("Done").click();
   assert.equal(await drills(), 4);

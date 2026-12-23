@@ -20,7 +20,7 @@ export function SoundSettings() {
   return (
     <div className={"sound-settings" + (now.on ? "" : " off")}>
       <span className="sound-art">
-        <Icon name="sound" size={22} />
+        <Icon name={now.on ? "sound" : "mute"} size={22} />
       </span>
       <b>Sounds</b>
       <input

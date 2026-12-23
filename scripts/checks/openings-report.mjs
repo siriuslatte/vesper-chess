@@ -93,13 +93,22 @@ export default async function check(t) {
       });
       assert.ok(Math.abs(side) <= 1, what + ": the side is off by " + side);
     };
+  await size(1044, 681);
   await show();
   await page.locator(".repertoire .board").waitFor();
   // The list holds every game of the side, the most played opening first.
-  const first = page.locator(".repertoire-line").first();
+  const first = page.locator(".repertoire-line").first(),
+    parts = page.locator(".repertoire-line.part");
   assert.match(await first.innerText(), /^Italian Game\s+6\s+67%\s+\d\d\.\d$/);
-  assert.equal(await first.getAttribute("aria-expanded"), "true");
-  assert.equal(await page.locator(".repertoire-line.part").count(), 4);
+  // Its variations would push the last openings out of the smallest window.
+  assert.equal(await first.getAttribute("aria-expanded"), "false");
+  assert.equal(await parts.count(), 0);
+  assert.ok(
+    await page
+      .locator(".repertoire-rows")
+      .evaluate((e) => e.scrollHeight <= e.clientHeight),
+    "Every opening is in sight",
+  );
   // Two games are too few for a score or an accuracy.
   assert.match(
     (await texts(".repertoire-line")).find((x) => /^Scand/.test(x)),
@@ -114,21 +123,30 @@ export default async function check(t) {
     await size(w, h);
     await tight("White at " + w);
     await shot("white-" + w);
+    await first.click();
+    assert.equal(await parts.count(), 4);
+    await tight("White with its variations at " + w);
+    await first.click();
   }
+  await first.click();
+  await shot("variations");
   // Another turn of the same opening, then the ones the opponent left.
   const board = () =>
     page.locator(".repertoire-board .piece").evaluateAll((all) => all.length);
   await page.locator(".repertoire-exits button").nth(1).click();
   assert.match(
     await page.locator('.repertoire-exits [aria-pressed="true"]').innerText(),
-    /^5\. e5\s+O-O\s+1×$/,
+    /^5\. e5\s+O-O\s*$/,
   );
   assert.ok((await board()) > 20);
   await page.locator(".repertoire-who button").nth(1).click();
   assert.equal(await page.locator(".repertoire-moves .left").count(), 1);
+  // Both answers were good, so none has a better one beside it.
+  assert.equal(await page.locator(".repertoire-exits button").count(), 2);
+  assert.equal(await page.locator(".repertoire-exits .played").count(), 0);
   await shot("they-leave");
   // One variation narrows the board and, when asked, the weak spots.
-  await page.locator(".repertoire-line.part").first().click();
+  await parts.first().click();
   assert.equal(
     await page.locator(".repertoire-side h3").innerText(),
     "Two Knights Defense",
@@ -137,7 +155,7 @@ export default async function check(t) {
   assert.ok((await page.locator(".repertoire-spot").count()) < 12);
   await page.locator(".repertoire-line").first().click();
   await page.locator(".repertoire-line").first().click();
-  assert.equal(await page.locator(".repertoire-line.part").count(), 0);
+  assert.equal(await parts.count(), 0);
   // Black has a list, a board and weak spots of its own.
   await page.locator(".repertoire-list .sides button").nth(1).click();
   assert.match(await first.innerText(), /^Caro-Kann Defense\s+7\s+57%/);
@@ -155,6 +173,9 @@ export default async function check(t) {
   await size(1044, 681);
   await tight("Black in the smallest window");
   await shot("black-small");
+  await first.click();
+  assert.equal(await parts.count(), 6);
+  await tight("Black with its variations");
   await size(1394, 900);
   // A weak spot opens its game at that move.
   const spot = page.locator(".repertoire-spot").first(),
@@ -187,6 +208,7 @@ export default async function check(t) {
   await page.locator(".repertoire .board").waitFor();
   await tight("repeated games");
   assert.match((await texts(".repertoire-exits b"))[0], /^[2-9]×$/);
+  assert.match((await texts(".repertoire-spot .often"))[0], /^[2-9] games$/);
   // The bars of the chart are as high as their numbers say.
   const bars = await page
     .locator(".repertoire-depth > div")
@@ -232,6 +254,8 @@ export default async function check(t) {
   await show();
   await page.locator(".repertoire .board").waitFor();
   assert.match(await first.innerText(), /^King's Knight Opening\s+3\s*$/);
+  // A list this short has room for the variations from the start.
+  assert.equal(await first.getAttribute("aria-expanded"), "true");
   assert.deepEqual(
     await page
       .locator(".repertoire-who button")
@@ -249,7 +273,7 @@ export default async function check(t) {
   );
   assert.match(
     await page.locator(".repertoire-exits button").innerText(),
-    /^3\. Na3\s+\S+\s+1×$/,
+    /^3\. Na3\s+\S+\s*$/,
   );
   // The game without a result is missing from the bars: two and one are left.
   const [whole, part] = await page

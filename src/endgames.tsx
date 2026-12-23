@@ -1,22 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Chess } from "chessops/chess";
-import { Board } from "./board";
+import { Board, Diagram } from "./board";
 import { Icon, Piece, type Theme as Skin } from "./art";
 import { Guide } from "./coach";
-import { EndgameList, wide } from "./endgame-list";
+import { EndgameList, Pips, wide } from "./endgame-list";
 import { legal, makeFen, play, position, sans as write } from "./game";
 import type { Table } from "./online";
+import { Cell } from "./puzzle-side";
 import { compare } from "./review";
 import { defaults, type Query } from "./shared";
-import { grade, when, type Progress } from "./training";
+import { grade, when, type Book, type Progress } from "./training";
 import {
   best,
   ended,
   holds,
   keeps,
   lessons,
+  path,
   reply,
   scripted,
+  tally,
   upNext,
   verdictOf,
   type Lesson,
@@ -42,7 +52,7 @@ export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
         key={open!.n}
         l={lesson}
         skin={skin}
-        old={book[lesson.id]}
+        book={book}
         next={upNext(book, lesson.id)}
         leave={() => setOpen(undefined)}
         go={go}
@@ -65,7 +75,7 @@ export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
 function Play({
   l,
   skin,
-  old,
+  book,
   next,
   leave,
   go,
@@ -73,7 +83,7 @@ function Play({
 }: {
   l: Lesson;
   skin: Skin;
-  old?: Progress;
+  book: Book;
   next?: Lesson;
   leave: () => void;
   go: (id: string) => void;
@@ -276,9 +286,7 @@ function Play({
             <Icon name="back" />
           </button>
           <h2>{l.title}</h2>
-          <span className={"aim " + l.goal}>
-            {l.goal === "win" ? "Win" : "Draw"}
-          </span>
+          <Pips level={l.level} />
         </div>
         <div className="lesson-body" aria-live="polite">
           <div className="say">
@@ -319,23 +327,20 @@ function Play({
               </h3>
               <p>
                 {state === "done"
-                  ? (l.mate && par
-                      ? "Mate in " +
-                        count +
-                        (count === 1 ? " move" : " moves") +
-                        ". Best play needs " +
-                        par +
-                        ". "
-                      : slips
-                        ? slips +
-                          (slips === 1 ? " slip" : " slips") +
-                          " on the way. "
-                        : helped.current
-                          ? "With a hint. "
-                          : "Without a single slip. ") +
-                    (result
-                      ? "Comes back: " + when(result).toLowerCase() + "."
-                      : "")
+                  ? l.mate && par
+                    ? "Mate in " +
+                      count +
+                      (count === 1 ? " move" : " moves") +
+                      ". Best play needs " +
+                      par +
+                      "."
+                    : slips
+                      ? slips +
+                        (slips === 1 ? " slip" : " slips") +
+                        " on the way."
+                      : helped.current
+                        ? "With a hint."
+                        : "Without a single slip."
                   : state === "failed"
                     ? l.goal === "win"
                       ? "The win was there. Try it once more."
@@ -349,20 +354,23 @@ function Play({
               {said.text}
             </p>
           )}
-          {!!listed.length && (
-            <div className="strip">
-              {listed.map((x, i) => (
-                <span key={i}>
-                  {(i + firstMove) % 2 === 0
-                    ? (i + firstMove) / 2 + 1 + ". "
-                    : i === 0
-                      ? "1... "
-                      : ""}
-                  {x}
-                </span>
-              ))}
-            </div>
-          )}
+          <Beside
+            {...{ l, skin, book, slips, go }}
+            back={state === "done" ? result : undefined}
+          />
+          {/* At the bottom, so a new line of moves pushes nothing down. */}
+          <div className="strip endgame-moves">
+            {listed.map((x, i) => (
+              <span key={i}>
+                {(i + firstMove) % 2 === 0
+                  ? (i + firstMove) / 2 + 1 + ". "
+                  : i === 0
+                    ? "1... "
+                    : ""}
+                {x}
+              </span>
+            ))}
+          </div>
           {!exact && first.board.occupied.size() <= 7 && (
             <div className="warn">
               <span>No connection. Stockfish is judging the moves.</span>
@@ -421,3 +429,84 @@ function Play({
     </section>
   );
 }
+/** The other lessons: first those of the same kind, from this one onward. */
+function others(l: Lesson) {
+  const at = path.indexOf(l),
+    order = [...path.slice(at + 1), ...path.slice(0, at)];
+  return [
+    ...order.filter((x) => x.group === l.group),
+    ...order.filter((x) => x.group !== l.group),
+  ];
+}
+// The two boxes and the space below them, the name under a small board and the
+// space between boards, as puzzle-side.css and endgame-list.css draw them.
+const BOXES = 68,
+  SPACE = 12,
+  NAME = 22,
+  GAP = 9;
+/**
+ * How far this kind is learned and how the lesson goes, then as many full rows
+ * of other lessons as the panel has room for.
+ */
+const Beside = memo(function Beside({
+  l,
+  skin,
+  book,
+  slips,
+  back,
+  go,
+}: {
+  l: Lesson;
+  skin: Skin;
+  book: Book;
+  slips: number;
+  /** When the lesson comes back, once it is done. */
+  back?: Progress;
+  go: (id: string) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null),
+    [{ w, h }, measure] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = root.current!,
+      read = () => measure({ w: el.clientWidth, h: el.clientHeight }),
+      eye = new ResizeObserver(read);
+    read();
+    eye.observe(el);
+    return () => eye.disconnect();
+  }, []);
+  const { known, all } = tally(book).find((x) => x.kind === l.group)!,
+    card = (w - 2 * GAP) / 3 + NAME,
+    rows = Math.max(0, Math.floor((h - BOXES - SPACE + GAP) / (card + GAP)));
+  return (
+    <div className="endgame-beside" ref={root} aria-live="off">
+      {h >= BOXES && (
+        <div className="puzzle-standing">
+          <Cell name={l.group}>
+            {known} / {all}
+          </Cell>
+          {back ? (
+            <Cell name="Comes back">{when(back)}</Cell>
+          ) : (
+            <Cell name="Slips">{slips}</Cell>
+          )}
+        </div>
+      )}
+      {rows > 0 && (
+        <div className="endgame-others">
+          {others(l)
+            .slice(0, 3 * rows)
+            .map((x) => (
+              <button key={x.id} title={x.title} onClick={() => go(x.id)}>
+                <Diagram
+                  p={position(x.fen)}
+                  theme={skin}
+                  flip={x.side === "black"}
+                />
+                <b>{x.title}</b>
+              </button>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+});

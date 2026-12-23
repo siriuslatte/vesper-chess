@@ -12,7 +12,7 @@ import { running, takeUp } from "./bots";
 import { replay, type Root } from "./game";
 import { viewMatch, type Color } from "./match";
 import { Portrait } from "./portraits";
-import { rivalById, rivals } from "./rivals";
+import { rivals } from "./rivals";
 import "./here.css";
 
 export function HereSheet({
@@ -60,9 +60,11 @@ export function HereSheet({
       {other ? (
         <div className="here-side here-busy">
           <Portrait b={bot} />
-          <p>Your game against {rivalById(other.bot).name} is still running.</p>
+          <p>
+            {bot.name} · {bot.elo}
+          </p>
           <button className="primary" ref={go} onClick={enter}>
-            Resume it <Icon name="arrow" />
+            Resume game <Icon name="arrow" />
           </button>
         </div>
       ) : (

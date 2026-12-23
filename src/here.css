@@ -1,7 +1,7 @@
 /* Playing on from a position of a review: the position on the left, the
    opponents on the right. */
 .modal.here-modal {
-  width: min(780px, 93vw);
+  width: min(93vw, clamp(780px, 50vw, 960px));
 }
 .here {
   display: grid;
@@ -40,8 +40,7 @@
   background: color-mix(in srgb, var(--tone) 6%, var(--deep));
   transition:
     background 0.15s,
-    border-color 0.15s,
-    transform 0.15s;
+    border-color 0.15s;
 }
 .here-bots button:hover {
   background: color-mix(in srgb, var(--tone) 14%, var(--deep));
@@ -49,19 +48,18 @@
 .here-bots button[aria-pressed="true"] {
   border-color: var(--tone);
   background: color-mix(in srgb, var(--tone) 20%, var(--deep));
-  transform: translateY(-2px);
 }
 .here-bots .rival-portrait {
-  width: min(100%, 62px);
+  width: min(100%, clamp(62px, 4.1vw, 78px));
   aspect-ratio: 1;
 }
 .here-bots b {
-  font-size: 13px;
+  font-size: clamp(13px, 0.8vw, 15px);
   letter-spacing: -0.2px;
 }
 .here-bots strong {
   color: var(--tone);
-  font-size: 12px;
+  font-size: clamp(12px, 0.73vw, 14px);
   font-variant-numeric: tabular-nums;
 }
 .here-colors {
@@ -88,7 +86,7 @@
   height: 26px;
 }
 .here-colors button:last-child .piece {
-  filter: brightness(1.4);
+  filter: brightness(1.9);
 }
 .here .primary {
   height: 46px;

@@ -323,6 +323,8 @@ export default async function check(t) {
   await button("Restore").click();
   await button("Replace everything").waitFor();
   assert.equal((await holdings())[2], "12,901 12,840");
+  // What stays the same is one number.
+  assert.equal((await holdings())[0], "33");
   await looks("wide");
   await button("Cancel").click();
   await page.getByTitle("Close").first().click();

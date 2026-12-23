@@ -18,6 +18,7 @@ type Props = {
   last?: string;
   badge?: string;
   marks?: string[];
+  /** The better move first, or "" for none, then those of a threat. */
   arrows?: string[];
   move?: (m: string) => void;
   edit?: (s: number) => void;
@@ -255,6 +256,7 @@ export function Board({
       })}
       <svg className="arrows" viewBox="0 0 8 8">
         {[...arrows, ...draw.filter((m) => m.length === 4)].map((m, i) => {
+          if (!m) return null;
           return (
             <path
               key={i}

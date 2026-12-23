@@ -98,6 +98,19 @@ const traits: Record<Rival["style"], number[]> = {
   calculator: [5, 5, 5, 5],
 };
 const skills = ["Attack", "Defense", "Tactics", "Endgame"];
+/** How a game ended, in the words that follow "You won" or "Draw". */
+const endings: Record<string, string> = {
+  Checkmate: "by checkmate",
+  Resignation: "by resignation",
+  "Time out": "on time",
+  "Draw agreed": "by agreement",
+  Stalemate: "by stalemate",
+  "Threefold repetition": "by repetition",
+  "Fifty-move draw": "by the fifty-move rule",
+  "Insufficient material": "by insufficient material",
+  "Time out · insufficient material": "by insufficient material",
+  "Move limit": "by the move limit",
+};
 let names: { book: string; all: Named[] } | undefined;
 /** Named openings, read once. */
 function known(book: string) {
@@ -658,6 +671,15 @@ function BoardMatch({
       void window.desk.botStop();
     };
   }, []);
+  // The last move stays in sight when the list gets less room.
+  useEffect(() => {
+    const el = list.current!,
+      watch = new ResizeObserver(() => {
+        el.scrollTop = el.scrollHeight;
+      });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
     if (m.end || error) return;
@@ -757,11 +779,11 @@ function BoardMatch({
         <div className="bot-who">
           <div>
             <b>{bot ? b.name : "You"}</b>
-            <span>{bot ? "~" + b.elo : side}</span>
+            <span>{bot ? b.elo : side}</span>
             {active && <i />}
           </div>
           {!!taken.length && (
-            <div className="taken">
+            <div className="taken" data-dark={side === "White" || undefined}>
               {taken.map((k, i) => (
                 <Piece key={i} k={k} theme={theme} />
               ))}
@@ -843,8 +865,10 @@ function BoardMatch({
           </div>
         )}
         <div className="bot-status" role="status">
-          <h2>{title}</h2>
-          {m.end && <span>{m.end.reason}</span>}
+          <h2>
+            {title}
+            {m.end && <span> {endings[m.end.reason] ?? m.end.reason}</span>}
+          </h2>
           {offer ? (
             <span>Draw offered</span>
           ) : (
@@ -881,7 +905,11 @@ function BoardMatch({
             <div key={n}>
               <small>{n}.</small>
               {[white, black].map((x, i) => (
-                <b key={i} data-given={(x && x.i < (m.from ?? 0)) || undefined}>
+                <b
+                  key={i}
+                  data-given={(x && x.i < (m.from ?? 0)) || undefined}
+                  data-last={x?.i === m.moves.length - 1 || undefined}
+                >
                   {x ? x.san : i ? "" : "…"}
                 </b>
               ))}
@@ -942,7 +970,6 @@ function BoardMatch({
                   disabled={!canUndo}
                   onClick={() => apply(takeBack(m))}
                 >
-                  <Icon name="undo" />
                   Take back
                 </button>
                 {canUndo && (
@@ -951,9 +978,6 @@ function BoardMatch({
                     disabled={!canOffer}
                     onClick={() => confirm("draw")}
                   >
-                    <i className="bot-half" aria-hidden>
-                      ½
-                    </i>
                     Draw
                   </button>
                 )}

@@ -10,7 +10,7 @@ import { play, position, sans } from "./game";
 import type { Puzzle } from "./online";
 import { note } from "./progress";
 import { RoomIcon } from "./rooms";
-import { Cell, Marks } from "./puzzle-side";
+import { Cell, Marks, ideasOf } from "./puzzle-side";
 import {
   LIVES,
   Stock,
@@ -40,7 +40,7 @@ import {
   type Way,
 } from "./rush";
 import { sound } from "./sound";
-import { aside, dayOf, right, themeOf, unfold, type Kept } from "./tactics";
+import { aside, dayOf, right, unfold, type Kept } from "./tactics";
 import "./rush.css";
 // Leftovers of a run serve the next one, also after a visit to another room.
 const stock = new Stock((level) => window.desk.puzzles(level, ""));
@@ -346,7 +346,7 @@ function Watch({
     </div>
   );
 }
-/** Three kings. One falls with every mistake. */
+/** Three kings. One fades with every mistake. */
 const Lives = ({ lost }: { lost: number }) => (
   <div
     className="rush-lives"
@@ -597,10 +597,7 @@ function Over({
     return () => window.removeEventListener("keydown", key);
   });
   const seconds = pace(run),
-    themes = card.puzzle.themes
-      .map(themeOf)
-      .filter((t) => t && !/game$|^opening$/.test(t.id))
-      .slice(0, 3);
+    themes = ideasOf(card.puzzle).slice(0, 3);
   return (
     <section className="lesson rush" data-over={run.over}>
       <div className="lesson-board">
