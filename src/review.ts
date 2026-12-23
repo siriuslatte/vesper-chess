@@ -144,23 +144,39 @@ export function theory(
     }
   return n;
 }
+let shelved: { book: string; rows: [string, string[]][] } | undefined;
+/** The opening book, split up once: a whole library is held against it. */
+function openings(book: string) {
+  if (shelved?.book !== book)
+    shelved = {
+      book,
+      rows: book
+        .trim()
+        .split("\n")
+        .slice(1)
+        .map((row) => row.split("\t"))
+        .filter(([, , line]) => line)
+        .map(([eco, title, line]) => [
+          eco + " · " + title,
+          line
+            .replace(/\d+\. /g, "")
+            .trim()
+            .split(" "),
+        ]),
+    };
+  return shelved.rows;
+}
 export function opening(g: RecordGame, book: string) {
   let name = "",
     count = 0;
   if ((g.headers.get("FEN") || INITIAL_FEN) === INITIAL_FEN) {
     const moves = [...g.moves.mainline()].map((x) => x.san);
-    for (const row of book.trim().split("\n").slice(1)) {
-      const [eco, title, line] = row.split("\t");
-      if (!line) continue;
-      const arr = line
-        .replace(/\d+\. /g, "")
-        .trim()
-        .split(" ");
+    for (const [title, arr] of openings(book)) {
       let i = 0;
       while (i < arr.length && arr[i] === moves[i]) i++;
       count = Math.max(count, i);
       if (i === arr.length && i >= Number(name.split("|")[0] || 0))
-        name = i + "|" + eco + " · " + title;
+        name = i + "|" + title;
     }
   }
   return {
