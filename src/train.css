@@ -358,11 +358,59 @@
   font-size: 24px;
   font-variant-numeric: tabular-nums;
 }
+/* The cards share the height of the window. Only when it is too low for them
+   does the page scroll. */
 .home-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: minmax(min-content, 1.08fr) repeat(
+      2,
+      minmax(min-content, 0.5fr)
+    );
   gap: 14px;
+  flex: 1 0 auto;
+}
+.home-grid .card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.home-grid .plan {
+  grid-column: span 5;
+}
+.home-grid .focus {
+  grid-column: span 7;
+}
+.home-grid .road {
+  grid-area: 2 / span 3 / span 2;
+}
+.home-grid .form {
+  grid-area: 2 / span 5 / span 2;
+}
+.home-grid .week,
+.home-grid .resume {
+  grid-column: span 4;
+}
+.home-head,
+.train.home .card > h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex: none;
+  height: 26px;
+  margin: -4px -6px 7px 0;
+  white-space: nowrap;
+}
+.train.home .home-head h2 {
+  flex: 1;
+  margin: 0;
+}
+.home-go {
+  padding: 5px;
+  color: var(--muted);
+}
+.home-go:hover {
+  color: var(--green);
 }
 .card {
   padding: 14px 18px 15px;
@@ -465,16 +513,6 @@
   margin: 2px 0 0;
   font-size: 12.5px;
 }
-.tip > b {
-  display: block;
-  font-size: 18px;
-  margin-bottom: 14px;
-}
-.tip p {
-  margin: 7px 0 14px;
-  font-size: 14.5px;
-  color: #d3d8ce;
-}
 .figures {
   display: flex;
   align-items: center;
@@ -513,13 +551,14 @@
 .who {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 13px;
+  gap: 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 .who select {
-  padding: 5px 9px;
+  max-width: 130px;
+  padding: 3px 7px;
   background: var(--deep);
   border: 1px solid var(--line);
   color: #edf1ea;
@@ -594,6 +633,159 @@
   border: 1px solid #44523a;
   border-radius: 17px;
   background: linear-gradient(100deg, #2b3427, var(--panel) 70%);
+}
+/* What stands in a card spreads over its height. */
+.home .plan,
+.home .road,
+.home .form {
+  justify-content: space-between;
+}
+.home .step {
+  flex: 1;
+  max-height: 76px;
+  margin-top: 6px;
+  background: #ffffff06;
+}
+.home .step:hover {
+  background: var(--surface);
+}
+.home .mark {
+  margin: auto 0;
+}
+.home .figures {
+  flex: 1;
+  margin: 0;
+}
+.home .figures .spark {
+  flex: 1;
+  min-width: 0;
+  max-width: 340px;
+  height: auto;
+  max-height: 100px;
+}
+.home .connect,
+.home .linked {
+  margin-top: 12px;
+}
+.home .linked + .connect-error {
+  margin-top: 6px;
+}
+.home .bars {
+  flex: 1;
+  min-height: 44px;
+  height: auto;
+}
+.home .week p {
+  margin: 6px 0 0;
+}
+.home .latest {
+  container-type: size;
+  flex: 1;
+  min-height: 104px;
+}
+.home .latest .diagram,
+.home .latest .rival-portrait {
+  flex: none;
+  width: min(100cqh, 44cqw);
+  height: auto;
+}
+.home .latest > div:last-child {
+  min-width: 0;
+}
+@media (min-width: 1700px) and (min-height: 900px) {
+  .openings.home {
+    max-width: 1680px;
+  }
+}
+@media (max-height: 880px) {
+  .home {
+    gap: 10px;
+    padding-block: 10px;
+  }
+  .home-grid {
+    gap: 10px;
+  }
+  .home .card {
+    padding: 10px 14px;
+  }
+  .home .hello {
+    padding: 4px 14px;
+  }
+  .home .hello .guide {
+    width: 44px;
+    height: 44px;
+  }
+  .home .hello h1 {
+    font-size: 23px;
+  }
+  .home .streak {
+    padding: 4px 13px;
+    border: 0;
+  }
+  .home .streak b {
+    font-size: 20px;
+  }
+  .home .home-head,
+  .train.home .card > h2 {
+    margin-bottom: 3px;
+  }
+  .train.home .card h2 {
+    font-size: 12px;
+    letter-spacing: 0.7px;
+  }
+  .home .step {
+    gap: 10px;
+    margin-top: 3px;
+    padding: 1px 6px;
+    grid-template-columns: 34px 24px minmax(0, 1fr) auto;
+  }
+  .home .step b {
+    font-size: 14px;
+  }
+  .home .ring {
+    width: 34px;
+    height: 34px;
+  }
+  .home .figures {
+    gap: 18px;
+  }
+  .home .figures b {
+    font-size: 20px;
+  }
+  .home .phases > div {
+    margin: 3px 0;
+  }
+  .home .connect {
+    gap: 6px;
+  }
+  .home .connect .sides button {
+    padding: 3px 12px;
+  }
+  .home .connect input:not([type="checkbox"]),
+  .home .connect .primary {
+    padding-block: 6px;
+  }
+  .home .connect,
+  .home .linked {
+    margin-top: 5px;
+  }
+  .home .linked + .connect-error {
+    margin-top: 5px;
+    padding-block: 4px;
+  }
+  .home .latest {
+    min-height: 74px;
+  }
+  .home .latest > div:last-child {
+    gap: 2px;
+  }
+  .home .latest b {
+    font-size: 15px;
+  }
+  .home .latest button {
+    margin-top: 3px;
+    padding-block: 5px;
+  }
 }
 @media (max-width: 1180px) {
   .modes {
