@@ -714,12 +714,26 @@
   color: var(--green);
   background: var(--play-raised);
 }
+/* Moves that were on the board before the game began. */
+.bot-log b[data-given] {
+  color: var(--muted);
+  font-weight: 500;
+}
 .bot-actions {
   gap: 9px;
+}
+.bot-half {
+  font-style: normal;
+  font-size: 19px;
+  line-height: 1;
 }
 .bot-actions > div button {
   flex: 1;
   padding: 11px 8px;
+}
+/* Three buttons side by side take the room their words need. */
+.bot-actions > div:has(> :nth-child(3)) button {
+  flex: auto;
 }
 .bot-actions > button:not(.primary) {
   color: var(--muted);

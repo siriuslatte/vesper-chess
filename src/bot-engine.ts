@@ -176,14 +176,18 @@ export class BotSession {
     b: Rival = rivalById(id),
     /** The longest it may think, in milliseconds. Less in a fast game. */
     time = 1100,
+    /** Where the game began, when that was not the usual position. */
+    fen = INITIAL_FEN,
   ): Promise<{ move: string; mood?: Mood }> {
-    const { p, history } = replay({ fen: INITIAL_FEN, moves });
+    const { p, history } = replay({ fen, moves }),
+      usual = fen === INITIAL_FEN;
     if (terminal(p, history)) throw Error("Game already over");
     if (this.pending || this.engine?.key !== id || this.engine.closed)
       this.close();
     const book =
       !b.plain &&
-      (repertoire(b, moves, p) || habit(b, p, moves.length, this.replies));
+      ((usual && repertoire(b, moves, p)) ||
+        habit(b, p, moves.length, this.replies));
     if (book) return { move: book };
     if (!existsSync(this.paths.sf))
       throw Error(
@@ -216,7 +220,7 @@ export class BotSession {
       // A clean start each turn keeps the first glance a real first glance.
       await u.wait(
         (b.plain ? "" : "ucinewgame\n") +
-          "position startpos" +
+          (usual ? "position startpos" : "position fen " + fen) +
           (moves.length ? " moves " + moves.join(" ") : "") +
           "\ngo nodes " +
           b.nodes +

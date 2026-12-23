@@ -2,7 +2,7 @@
 // next. All of it is worked out from what is already saved on this computer.
 import { accuracy, rated } from "./accuracy";
 import { lessons } from "./endings";
-import { sideOf, statedRating, usualRating } from "./mistakes";
+import { sideOf, statedRating, takenUp, usualRating } from "./mistakes";
 import { dayOf, themeOf, type Kept } from "./tactics";
 import type { Book } from "./training";
 import type { Row } from "./review";
@@ -114,7 +114,7 @@ export function played(items: Study[], me: string): Played[] {
   const out: Played[] = [],
     usual = usualRating(items, me);
   for (const s of items) {
-    if (s.example || !s.report?.complete) continue;
+    if (s.example || takenUp(s) || !s.report?.complete) continue;
     const side = sideOf(s, me);
     if (!side) continue;
     const white = side === "white",

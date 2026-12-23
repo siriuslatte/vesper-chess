@@ -18,7 +18,7 @@ import { Insights } from "./insights";
 import { Accounts, useAccounts } from "./accounts";
 import { Puzzles } from "./puzzles";
 import { Endgames } from "./endgames";
-import { owner, usualRating } from "./mistakes";
+import { owner, ownRows, usualRating } from "./mistakes";
 import type { Target } from "./progress";
 import { Icon, Logo, Piece, Skin, upgradeTheme, type Theme } from "./art";
 import { create, library, remove, save, type Study, type Env } from "./store";
@@ -39,7 +39,9 @@ import {
   INITIAL_FEN,
   position,
   play,
+  replay,
   type RecordGame,
+  type Root,
 } from "./game";
 import {
   average,
@@ -75,6 +77,7 @@ import {
 import "./style.css";
 import "./workspace.css";
 import { BotRoom, BotIcon, sparring } from "./bots";
+import { HereSheet } from "./here-sheet";
 import { Openings, type Entry } from "./openings";
 import { explain } from "./explain";
 import { bookNote, catalog, named } from "./training";
@@ -125,6 +128,7 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
     [modal, show] = useState(""),
     [message, tell] = useState("");
   const [editorFen, setEditorFen] = useState(INITIAL_FEN);
+  const [spot, setSpot] = useState<Root>();
   const [start, setStart] = useState<number>(),
     [raw, paste] = useState(""),
     [picker, pick] = useState<RecordGame[]>([]);
@@ -574,6 +578,10 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               setEditorFen(fen);
               show("Position editor");
             }}
+            playFrom={(root) => {
+              setSpot(root);
+              show("Play from here");
+            }}
             key={s.id + "-" + start}
             {...{ s, items, patch, c, theme, tell, show, start, modal, usual }}
             watch={watching}
@@ -602,7 +610,12 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
           >
             <section
               className={
-                "modal " + (modal === "Position editor" ? "large" : "")
+                "modal " +
+                (modal === "Position editor"
+                  ? "large"
+                  : modal === "Play from here"
+                    ? "here-modal"
+                    : "")
               }
             >
               <div className="row">
@@ -693,6 +706,15 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               {modal === "Position editor" && (
                 <Editor initial={editorFen} {...{ theme, launch, tell }} />
               )}
+              {modal === "Play from here" && spot && (
+                <HereSheet
+                  root={spot}
+                  bot={s.match?.bot}
+                  theme={theme}
+                  enter={() => destination("bots")}
+                  close={() => show("")}
+                />
+              )}
               {modal === "Game details" && (
                 <>
                   <dl>
@@ -772,6 +794,8 @@ type Props = {
   train: (entry: Entry) => void;
   library: () => void;
   editor: (fen: string) => void;
+  /** Takes a position to a bot, with the moves that led to it. */
+  playFrom: (root: Root) => void;
   showOverview: Ref<() => void>;
   s: Study;
   items: Study[];
@@ -802,6 +826,7 @@ function StudyView({
   train,
   library,
   editor,
+  playFrom,
   showOverview,
   s,
   items,
@@ -858,6 +883,8 @@ function StudyView({
   const ply = path.length,
     onMain = path.every((i) => !i),
     rows = s.report?.rows || [],
+    // In a game taken up from a position, what the two players did themselves.
+    own = ownRows(s, rows),
     r = onMain ? rows[ply - 1] : undefined;
   const selected = trace(g, path),
     base = retry ? path.slice(0, -1) : line?.base || path,
@@ -867,12 +894,17 @@ function StudyView({
   if (line) for (const m of line.moves.slice(0, line.step)) play(p, m);
   const last = line?.step ? line.moves[line.step - 1] : view.root.moves.at(-1);
   const end = terminal(p, view.history);
+  const spot = {
+    fen: view.root.fen,
+    moves: [...view.root.moves, ...(line?.moves.slice(0, line.step) || [])],
+  };
   // Name the opening only on the move that reaches it.
   const names = useMemo(() => catalog(env.book), [env.book]);
   // The coach talks to the player whose game this is, when that is known.
   const mine =
       s.match?.side || s.own || (opt.side !== "Both" ? opt.side : undefined),
-    you = mine ? (mine === "White" ? "white" : "black") : undefined;
+    you = mine ? (mine === "White" ? "white" : "black") : undefined,
+    given = !!r && !own.includes(r);
   const story = useMemo(() => {
     if (!r) return;
     const line = main.nodes.map((n) => n.data.san);
@@ -884,9 +916,9 @@ function StudyView({
       line[ply - 2],
       title(ply) !== title(ply - 1) ? title(ply) : undefined,
       main.root.fen === INITIAL_FEN ? bookNote(line.slice(0, ply)) : undefined,
-      you,
+      given ? undefined : you,
     );
-  }, [r, names, you]);
+  }, [r, names, you, given]);
   const reviewMode = tab !== "Analysis";
   // What the review found for this position, when it is on the main line.
   const stored = r?.actual || (!ply ? rows[0]?.best : undefined),
@@ -1180,7 +1212,10 @@ function StudyView({
     go(to);
   }
   function matchesSide(row: Row) {
-    return opt.side === "Both" || (row.white ? "White" : "Black") === opt.side;
+    return (
+      own.includes(row) &&
+      (opt.side === "Both" || (row.white ? "White" : "Black") === opt.side)
+    );
   }
   const filtered = rows.filter(
     (x) =>
@@ -1323,7 +1358,7 @@ function StudyView({
     ));
   const pv = line ? sans(view.p, line.moves) : [];
   const overview =
-    !line && !retry && tab === "Overview" && !!rows.length && onMain;
+    !line && !retry && tab === "Overview" && !!own.length && onMain;
   const featured =
     reviewMode && !retry && !line && tab === "Coach" ? r : undefined;
   const resultTag = tag(g, "Result");
@@ -1333,7 +1368,7 @@ function StudyView({
   const visibleMoves = moves.filter(Boolean);
   const momentIndex = filtered.findIndex((row) => row.i === ply - 1);
   const reportAccuracy = [true, false].map((white) =>
-    average(rows, (row) => row.white === white),
+    average(own, (row) => row.white === white),
   );
   return (
     <main className="review-workspace">
@@ -1493,6 +1528,18 @@ function StudyView({
                     <Icon name="undo" />
                   </button>
                 )}
+                <button
+                  title="Play from here"
+                  disabled={!!end}
+                  onClick={() =>
+                    // A line can also end in a third repetition.
+                    terminal(p, replay(spot).history)
+                      ? tell("This position is already a draw.")
+                      : playFrom(spot)
+                  }
+                >
+                  <BotIcon />
+                </button>
                 <button
                   title="Review settings"
                   onClick={() => show("Settings")}
@@ -1657,10 +1704,12 @@ function StudyView({
                     ))}
                 </div>
               )}
-              <Summary g={g} rows={rows} jump={jump} you={you} />
+              {!!own.length && (
+                <Summary g={g} rows={own} jump={jump} you={you} />
+              )}
               <Overview
                 g={g}
-                rows={rows}
+                rows={own}
                 complete={!!s.report?.complete}
                 theirs={s.source?.accuracy}
                 known={[true, false].map(
@@ -1682,7 +1731,7 @@ function StudyView({
                     (x) => x.label === l && matchesSide(x),
                   );
                   if (!sameSide) change({ ...opt, side: "Both" });
-                  jump((sameSide || rows.find((x) => x.label === l)!).i + 1);
+                  jump((sameSide || own.find((x) => x.label === l)!).i + 1);
                 }}
               />
             </>
@@ -1888,7 +1937,7 @@ function StudyView({
                     <dd>{tag(g, field) || "—"}</dd>
                   </div>
                 ))}
-                <Phases rows={rows} />
+                <Phases rows={own} />
               </dl>
               {main.root.fen === INITIAL_FEN && length > 2 && (
                 <button

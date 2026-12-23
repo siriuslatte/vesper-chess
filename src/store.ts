@@ -28,6 +28,8 @@ declare global {
         id: string,
         moves: string[],
         time?: number,
+        /** Where the game began, when that was not the usual position. */
+        fen?: string,
       ): Promise<{ move: string; mood?: Mood }>;
       ready(): Promise<string | undefined>;
       checkUpdate(): Promise<string | undefined>;
@@ -60,7 +62,16 @@ export type Study = {
   attempts: { i: number; move: string; ok: boolean }[];
   date: number;
   example?: boolean;
-  match?: { bot: string; side: "White" | "Black"; result: string };
+  match?: {
+    bot: string;
+    side: "White" | "Black";
+    result: string;
+    /**
+     * Half-moves that were already on the board, in a game that was taken up
+     * from a position of another one.
+     */
+    from?: number;
+  };
   /** Where a game of a connected account came from. */
   source?: {
     site: Site;

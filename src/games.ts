@@ -1,7 +1,7 @@
 // The student's own games, read once for every page that looks back at them:
 // the opening, the clock after each move, the result and what the review said.
 import { mainTrace } from "./game";
-import { statedRating } from "./mistakes";
+import { statedRating, takenUp } from "./mistakes";
 import type { Speed } from "./online";
 import { played, type Target } from "./progress";
 import type { Row } from "./review";
@@ -61,7 +61,7 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
   const seen = new Map(played(items, me).map((p) => [p.id, p])),
     out: Mine[] = [];
   for (const s of items) {
-    if (s.example) continue;
+    if (s.example || takenUp(s)) continue;
     const old = kept.get(s.id),
       rows = s.report?.complete ? s.report.rows : undefined;
     let game = old?.game;
