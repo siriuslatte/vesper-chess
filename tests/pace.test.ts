@@ -28,8 +28,8 @@ const book = Array.from("abcde", (k) =>
 ).join("\n");
 const all = mine(season(), STUDENT, book);
 let made = 0;
-const near = (a: number | undefined, b: number) =>
-  assert.ok(Math.abs(a! - b) < 1e-9, a + " is not " + b);
+const near = (a: number | undefined, b: number, by = 1e-9) =>
+  assert.ok(Math.abs(a! - b) < by, a + " is not " + b);
 /** A game against Birch from moves and the clock after each of them. */
 function game(
   moves: string,
@@ -229,6 +229,15 @@ test("the clocks run down without jumps when games end", () => {
   assert.ok(line.at(-1)!.me > 0.3 && line.at(-1)!.me < 0.8);
   // Two games are no average, and a bot is no opponent.
   assert.deepEqual(course(rapid.slice(0, 2)), []);
+  // A few missing clocks do not matter, a file without the first ones does.
+  const holes = rapid.map((g, n) => ({
+      ...g,
+      clocks: g.clocks.map((c, i) => (i % 11 === n ? undefined : c)),
+    })),
+    late = rapid.map((g) => ({ ...g, clocks: g.clocks.with(0, undefined) }));
+  course(holes).forEach((p, i) => near(p.me, line[i].me, 0.03));
+  assert.ok(course(holes).length > 20);
+  assert.deepEqual(course(late.map((g) => ({ ...g, white: true }))), []);
   const bots = rapid.map((g) => ({ ...g, bot: "x" }));
   assert.ok(course(bots).every((p) => p.foe === undefined && p.me));
   assert.ok(byPhase(bots).every((p) => p.foe === undefined));
