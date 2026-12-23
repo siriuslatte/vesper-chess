@@ -165,6 +165,18 @@ test("real Stockfish opponents, rejection, cancellation and full-strength review
     );
     for (const b of rivals)
       assert.ok(legal(p).includes(await bot.turn(b.id, moves)));
+    // A game that did not begin the usual way: Black moves first, a rook up.
+    const root = { fen: "4k2r/8/8/8/8/8/8/4K3 b k - 0 40", moves: ["e8g8"] };
+    const { move, mood } = await bot.think(
+      "bear",
+      root.moves,
+      undefined,
+      200,
+      root.fen,
+    );
+    assert.ok(legal(replay(root).p).includes(move));
+    assert.ok(mood!.top < -300, "it sees that it is lost: " + mood!.top);
+    await assert.rejects(bot.think("bear", [], undefined, 200, "x"), /FEN/);
     const task = bot.turn("wolf", moves);
     bot.close();
     await assert.rejects(task, /canceled|disconnected/i);
