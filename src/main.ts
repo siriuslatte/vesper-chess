@@ -95,7 +95,7 @@ else
         : {},
     );
     // The desktop tests work in a window that stays off the screen and never
-    // takes the focus, so they can run while the PC is in use.
+    // takes the focus or makes a sound, so they can run while the PC is in use.
     const unseen = process.argv.includes("--vesper-test");
     const win = new BrowserWindow({
       width: 1410,
@@ -114,7 +114,10 @@ else
         backgroundThrottling: !unseen,
       },
     });
-    if (unseen) win.showInactive();
+    if (unseen) {
+      win.showInactive();
+      win.webContents.setAudioMuted(true);
+    }
     win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());

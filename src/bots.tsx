@@ -12,6 +12,8 @@ import { Piece, Icon, type Theme } from "./art";
 import { create, type Study } from "./store";
 import { rivals, rivalById, band, type Rival } from "./rivals";
 import { Portrait } from "./portraits";
+import { lowTime } from "./hear";
+import { sound } from "./sound";
 import { greet, nudge, react, remember, type Past } from "./banter";
 import {
   newMatch,
@@ -498,6 +500,7 @@ function BoardMatch({
     latest = useRef<Match | undefined>(initial),
     since = useRef(performance.now()),
     pausedForError = useRef(false),
+    warned = useRef(false),
     study = useRef<Study | undefined>(undefined);
   const elapsed = () => Math.max(0, performance.now() - since.current);
   const say = (text?: string) => {
@@ -540,6 +543,7 @@ function BoardMatch({
       stored(next, tell);
       return;
     }
+    sound("end");
     localStorage.removeItem(live);
     void window.desk.botStop();
     if (next.moves.length) {
@@ -572,6 +576,11 @@ function BoardMatch({
           if (timeLeft(m, moving, t) <= 0) apply(flag(m));
           else {
             refresh(t);
+            const low = timeLeft(m, moving, t) < lowTime(m.clock);
+            if (myTurn && low && !warned.current) {
+              warned.current = true;
+              sound("low");
+            }
             // Not in the fastest games, where a low clock is the normal state.
             if (tc.seconds >= 180 && timeLeft(m, moving, t) < 20000)
               say(nudge(b, m, chat.memory, myTurn ? "hurry" : "rush"));

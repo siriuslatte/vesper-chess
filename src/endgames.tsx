@@ -22,6 +22,7 @@ import {
   type Lesson,
 } from "./endings";
 import { loadBook, note } from "./progress";
+import { sound } from "./sound";
 import "./train.css";
 const search = (q: Query) => window.desk.search(q, { ...defaults, threads: 4 });
 export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
@@ -180,6 +181,7 @@ function Play({
     setHint("");
     const end = ended(l, q, all, held.current);
     if (end) {
+      sound(end === "done" ? "right" : "wrong");
       setState(end);
       setResult(
         finish(end === "done" ? slips + +helped.current : Math.max(3, slips)),
@@ -273,6 +275,7 @@ function Play({
       apply(m, true);
       return;
     }
+    sound("wrong");
     slip(slips + 1);
     const lost = losing ? "loses" : "lets the win slip";
     say({

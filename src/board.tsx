@@ -6,6 +6,8 @@ import { parseSquare } from "chessops/util";
 import { Piece, type Theme } from "./art";
 import { legal, sq } from "./game";
 import { slides } from "./slides";
+import { heard } from "./hear";
+import { sound } from "./sound";
 import { arrow } from "./arrow";
 import { Badge } from "./badge";
 type Props = {
@@ -54,6 +56,8 @@ export function Board({
     );
     dropped.current = "";
     if (!before || edit || !root.current) return;
+    const noise = heard(before, shown.current, last, !!pos?.isCheck());
+    sound(noise.kind, noise.soft);
     select("");
     setDraw([]);
     promote([]);
