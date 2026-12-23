@@ -44,7 +44,7 @@ Stockfish has no level below 1320, so the first four values rest on games betwee
 
 ## Repeatable reviews
 
-Stockfish reviews used to share four threads and a warm hash between positions. Over six fresh reviews of four games (127 half-moves), 43 moves received more than one label. Each search now uses one thread, and up to eight searches run side by side. The first look clears the hash before every search. The deeper look goes through moves that follow each other in one chain, from the last to the first, and clears the hash where a chain starts. The same settings give identical labels, scores and best moves on every run.
+Stockfish reviews used to share four threads and a warm hash between positions. Over six fresh reviews of four games (127 half-moves), 43 moves received more than one label. Each search now uses one thread, and up to eight searches run side by side. The first look clears the hash before every search. The deeper look clears it before every move. The same settings give identical labels, scores and best moves on every run.
 
 The table compares Stockfish presets with a reference of 10 million nodes per search. It comes from the same engine, so it measures depth and not absolute truth. Large errors are moves whose expected score loss is off by more than 0.05.
 
@@ -54,7 +54,18 @@ The table compares Stockfish presets with a reference of 10 million nodes per se
 | Deep         |                           0 |             103 |                  90 |            8 |                 14 s |
 | Max, default |                           0 |             112 |                  98 |            6 |                 62 s |
 
-These numbers use the vesper-2 scoring curve and come from before the deeper look ran in chains. The earlier shared-thread Balanced setup matched 93 to 108 labels depending on the run, measured with the old curve.
+These numbers use the vesper-2 scoring curve. The earlier shared-thread Balanced setup matched 93 to 108 labels depending on the run, measured with the old curve.
+
+Version 1.8.0 let up to eight moves in a row share one engine memory, from the last to the first, to judge them better. On 11 of the made-up games in `tests/fixtures` (537 moves in the deeper look, preset Max) it did not:
+
+| Setup             | Labels matching | Best moves matching | Average error of the loss | Time with 8 engines |
+| ----------------- | --------------: | ------------------: | ------------------------: | ------------------: |
+| Eight moves share |           82.1% |               83.1% |                   0.00623 |               590 s |
+| Four moves share  |           82.1% |               82.1% |                   0.00606 |               483 s |
+| Every move alone  |           83.2% |               84.0% |                   0.00619 |               430 s |
+| Alone, half nodes |           84.2% |               83.4% |                   0.00744 |               222 s |
+
+The reference is a search of 10 million nodes for every move alone, which favors the last two rows a little. The time is worked out from the length of each job on a machine with four processors. Half the nodes would save half the time, but the error grows by a fifth. So every move is searched alone with the full budget.
 
 Lc0 alone changed one label in two Deep runs. Rerun with `node_modules\.bin\tsx.cmd scripts/consistency.ts 5 sf Max`. Build the reference first with `scripts/consistency.ts 1 reference Max 8 256`, about ten minutes. [Raw results](consistency.txt).
 

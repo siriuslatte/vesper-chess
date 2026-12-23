@@ -152,8 +152,11 @@
   position: relative;
   isolation: isolate;
 }
+/* On a surface of its own, since drawing one takes a while and the card around
+   it changes under the pointer. */
 .rival-portrait {
   display: block;
+  will-change: transform;
   width: 60px;
   height: auto;
   aspect-ratio: 1;

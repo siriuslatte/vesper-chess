@@ -120,6 +120,57 @@ export const costly = (r: Row) =>
   r.loss >= 0.08 &&
   r.b >= 0.1 &&
   r.best.pv[0] !== r.actual.pv[0];
+type Known = Pick<Study, "id" | "pgn" | "date" | "match"> & {
+  side?: string;
+  list: Slip[];
+};
+const known = new WeakMap<Row[], Known>();
+/** The exercises of one game. It is played through once and remembered. */
+function slipsOf(s: Study, all: Row[], side?: "white" | "black"): Slip[] {
+  const old = known.get(all),
+    { id, pgn, date, match } = s;
+  if (
+    old?.pgn === pgn &&
+    old.id === id &&
+    old.date === date &&
+    old.match === match &&
+    old.side === side
+  )
+    return old.list;
+  const list: Slip[] = [],
+    rows = ownRows(s, all).filter(
+      (r) => costly(r) && (!side || r.white === (side === "white")),
+    );
+  known.set(all, { id, pgn, date, match, side, list });
+  if (!rows.length) return list;
+  let g: RecordGame;
+  try {
+    g = gameOf(s);
+  } catch {
+    return list;
+  }
+  const { root, nodes } = mainTrace(g);
+  const foe = side
+    ? tag(g, side === "white" ? "Black" : "White")
+    : [tag(g, "White"), tag(g, "Black")].filter(Boolean).join(" – ");
+  for (const r of rows) {
+    if (!nodes[r.i]) continue;
+    list.push({
+      id: id + ":" + r.i,
+      study: id,
+      i: r.i,
+      fen: root.fen,
+      moves: root.moves.slice(0, r.i),
+      last: nodes[r.i - 1]?.data.san,
+      played: nodes[r.i].data.san,
+      row: r,
+      white: r.white,
+      title: foe ? (side ? "Against " + foe : foe) : "Your game",
+      date,
+    });
+  }
+  return list;
+}
 /**
  * Exercises from every reviewed game, the newest games first. Games where the
  * student's side is unknown give the mistakes of both players.
@@ -128,37 +179,7 @@ export function slips(items: Study[], me: string): Slip[] {
   const out: Slip[] = [];
   for (const s of [...items].sort((a, b) => b.date - a.date)) {
     if (s.example || !s.report?.complete) continue;
-    const side = sideOf(s, me),
-      rows = ownRows(s, s.report.rows).filter(
-        (r) => costly(r) && (!side || r.white === (side === "white")),
-      );
-    if (!rows.length) continue;
-    let g: RecordGame;
-    try {
-      g = gameOf(s);
-    } catch {
-      continue;
-    }
-    const { root, nodes } = mainTrace(g);
-    const foe = side
-      ? tag(g, side === "white" ? "Black" : "White")
-      : [tag(g, "White"), tag(g, "Black")].filter(Boolean).join(" – ");
-    for (const r of rows) {
-      if (!nodes[r.i]) continue;
-      out.push({
-        id: s.id + ":" + r.i,
-        study: s.id,
-        i: r.i,
-        fen: root.fen,
-        moves: root.moves.slice(0, r.i),
-        last: nodes[r.i - 1]?.data.san,
-        played: nodes[r.i].data.san,
-        row: r,
-        white: r.white,
-        title: foe ? (side ? "Against " + foe : foe) : "Your game",
-        date: s.date,
-      });
-    }
+    out.push(...slipsOf(s, s.report.rows, sideOf(s, me)));
     if (out.length >= 400) break;
   }
   return out;

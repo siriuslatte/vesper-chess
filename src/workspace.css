@@ -1,5 +1,6 @@
 body {
-  background: #171919;
+  --room: #171919;
+  background: var(--room);
   --panel: #202222;
   --surface: #2b2d2c;
   --deep: #191b1a;

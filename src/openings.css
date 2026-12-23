@@ -89,9 +89,7 @@
   border-radius: 13px;
   border: 1px solid var(--line);
   background: var(--panel);
-  transition:
-    transform 0.16s,
-    border-color 0.16s;
+  transition: transform 0.16s;
 }
 .courses > button:hover {
   transform: translateY(-3px);

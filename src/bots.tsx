@@ -689,7 +689,9 @@ function BoardMatch({
           const t = elapsed();
           if (timeLeft(m, moving, t) <= 0) apply(flag(m));
           else {
-            refresh(t);
+            // Only when the clock on the screen changes.
+            const shown = (at: number) => formatTime(timeLeft(m, moving, at));
+            refresh((old) => (shown(old) === shown(t) ? old : t));
             const low = timeLeft(m, moving, t) < lowTime(m.clock);
             if (myTurn && low && !warned.current) {
               warned.current = true;

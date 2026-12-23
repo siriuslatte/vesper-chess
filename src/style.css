@@ -671,6 +671,25 @@ footer button {
   padding: 6px;
   background: var(--surface);
 }
+/* What scrolls has a solid background, although the same color lies behind it.
+   Only then the browser moves it as one picture. Without it, the window is
+   drawn again at every step, with each piece on the board. */
+.games,
+.home,
+.shelves,
+.courses,
+.train-scroll {
+  background-color: var(--room);
+}
+.moves,
+.content,
+.moment-track,
+.profile-details {
+  background-color: var(--panel);
+}
+.bot-log {
+  background-color: var(--play-panel);
+}
 .moves {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

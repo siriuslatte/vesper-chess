@@ -4,7 +4,7 @@
 //   wK.png?muted    softer colors, as saturate(0.7)
 //   wK.png?raised   the same with the shadow of a piece on a board
 import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 const SIZE = 256,
   // The shadow is 2px down and 1px soft on a square of about this size.
@@ -31,17 +31,18 @@ export function draw(png, look) {
 export const pieces = {
   name: "pieces",
   setup(build) {
-    build.onResolve({ filter: /\.png\?\w+$/ }, (a) => {
-      const [file, look] = a.path.split("?");
-      return {
-        path: resolve(dirname(a.importer), file),
-        namespace: "pieces",
-        pluginData: look,
-      };
-    });
-    build.onLoad({ filter: /.*/, namespace: "pieces" }, async (a) => ({
-      contents: draw(await readFile(a.path), a.pluginData),
-      loader: "dataurl",
+    // The look is part of the path: esbuild takes two imports with the same
+    // path for one file. The path is written into the built app, so it starts
+    // at the project and not at the drive.
+    build.onResolve({ filter: /\.png\?\w+$/ }, (a) => ({
+      path: relative(process.cwd(), resolve(dirname(a.importer), a.path))
+        .split(sep)
+        .join("/"),
+      namespace: "pieces",
     }));
+    build.onLoad({ filter: /.*/, namespace: "pieces" }, async (a) => {
+      const [file, look] = a.path.split("?");
+      return { contents: draw(await readFile(file), look), loader: "dataurl" };
+    });
   },
 };
