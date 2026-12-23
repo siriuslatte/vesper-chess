@@ -197,7 +197,8 @@ function Play({
             r = then && reply(then);
           if (r) answer = write(after, [r])[0];
         }
-      } else {
+      } else if (m !== scripted(l, moves)) {
+        // A study's own move needs no judge: a short search can miss the point.
         const judged = await compare(root, m, "sf", 250000, search);
         ok = holds(l, judged.best, judged.actual);
         losing = verdictOf(judged.actual) === "loss";

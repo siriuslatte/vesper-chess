@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   best,
   ended,
+  holds,
   kinds,
   lessons,
   levels,
@@ -155,6 +156,24 @@ test("a piece that can be taken decides nothing", () => {
   // One of two may be taken, the other still wins.
   const two = position("4QQ2/3k4/8/8/8/8/8/K7 b - - 0 9");
   assert.equal(ended(l, two, [two], 9), "done");
+});
+test("without the tablebase a narrow win still counts as one", () => {
+  const line = (cp: number) => ({
+      pv: ["e2e4"],
+      cp,
+      depth: 20,
+      tb: 0,
+      nodes: 1,
+    }),
+    study = lesson("saavedra"),
+    bishops = lesson("opposite");
+  // Scores Stockfish gives here: the only win, and a king move that draws.
+  assert.ok(!holds(study, line(257), line(0)));
+  // Two winning king moves, one of them a little behind.
+  assert.ok(holds(study, line(342), line(258)));
+  // The bishop has to stay on the right diagonal.
+  assert.ok(!holds(bishops, line(-44), line(-253)));
+  assert.ok(holds(lesson("knight-tempo"), line(0), line(-100)));
 });
 test("a recorded lesson runs to its end along the tablebase", async () => {
   const { default: tables } = await import("./fixtures/tablebase.json", {

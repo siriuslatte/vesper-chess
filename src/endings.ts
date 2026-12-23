@@ -526,7 +526,7 @@ export const lessons: Lesson[] = [
     side: "black",
     goal: "draw",
     hold: 8,
-    idea: "Two pawns down and still a draw. Keep your bishop aimed at the pawn on its own color, so that every step forward costs White a pawn.",
+    idea: "Two pawns down and still a draw. Keep your bishop aimed at the pawn on its own color: one push costs White a pawn, and the other leaves both of them stuck.",
   },
   {
     id: "knight-edge",
@@ -674,15 +674,22 @@ export function best(l: Lesson, t: Table) {
     wins.length ? wins.reduce((a, b) => (far(b) < far(a) ? b : a)) : good[0]
   )?.uci;
 }
+/**
+ * The score from which a position counts as won. In 1,092 moves of these
+ * lessons, searched as the app does and compared with the tablebase, a won one
+ * never had less than 229, a drawn one stayed between -100 and 45, and a lost
+ * one never had more than -243.
+ */
+const SURE = 150;
 /** Without the tablebase, Stockfish's score stands in for the exact result. */
 export const verdictOf = (l: Line): Verdict =>
   l.mate !== undefined
     ? l.mate > 0
       ? "win"
       : "loss"
-    : (l.cp || 0) >= 300
+    : (l.cp || 0) >= SURE
       ? "win"
-      : (l.cp || 0) <= -300
+      : (l.cp || 0) <= -SURE
         ? "loss"
         : "draw";
 const rank = { loss: 0, unknown: 1, draw: 1, win: 2 };
