@@ -1,0 +1,138 @@
+// The student's own games, read once for every page that looks back at them:
+// the opening, the clock after each move, the result and what the review said.
+import { mainTrace } from "./game";
+import { statedRating } from "./mistakes";
+import type { Speed } from "./online";
+import { played, type Target } from "./progress";
+import type { Row } from "./review";
+import { describe } from "./shelf";
+import type { Study } from "./store";
+import type { Theme } from "./art";
+import { familyOf, type Side } from "./training";
+export type Mine = {
+  s: Study;
+  id: string;
+  /** When it was played or added, in milliseconds. */
+  date: number;
+  white: boolean;
+  /** The other player, and the bot's id when it was one. */
+  foe: string;
+  bot?: string;
+  /** Ratings the game states. */
+  elo?: number;
+  foeElo?: number;
+  /** "Italian Game: Two Knights Defense", and "Italian Game" for the family. */
+  opening: string;
+  family: string;
+  /** The moves as written and as from-to squares. */
+  sans: string[];
+  ucis: string[];
+  /** The game began from the usual position. */
+  standard: boolean;
+  speed?: Speed;
+  /** Seconds on the clock at the start and added after each move. */
+  base?: number;
+  plus?: number;
+  /** Seconds left to the player who moved, for each half-move that says so. */
+  clocks: (number | undefined)[];
+  /** 1 for a win, 0 for a loss, 0.5 for a draw. */
+  score?: number;
+  /** How it ended, when the game says so, such as "Time forfeit". */
+  end?: string;
+  /** From the review. Without a finished one there are no rows. */
+  rows: Row[];
+  accuracy?: number;
+  /** The level shown in this one game, when it has enough moves to say. */
+  readonly rating?: number;
+};
+const kept = new Map<
+  string,
+  { pgn: string; rows?: Row[]; me: string; game: Omit<Mine, "s" | "rating"> }
+>();
+/** Seconds on a clock as games write it, "0:03:00" or "1:02.5". */
+export function seconds(clk: string) {
+  const parts = clk.split(":").map(Number);
+  return parts.some((n) => !Number.isFinite(n))
+    ? undefined
+    : parts.reduce((s, n) => s * 60 + n, 0);
+}
+/** Every game where the student's side is known, oldest first. */
+export function mine(items: Study[], me: string, book: string): Mine[] {
+  const seen = new Map(played(items, me).map((p) => [p.id, p])),
+    out: Mine[] = [];
+  for (const s of items) {
+    if (s.example) continue;
+    const old = kept.get(s.id),
+      rows = s.report?.complete ? s.report.rows : undefined;
+    let game = old?.game;
+    if (!old || old.pgn !== s.pgn || old.rows !== rows || old.me !== me) {
+      try {
+        const card = describe(s, book, me);
+        if (!card.mine || !card.moves) continue;
+        const { nodes, root } = mainTrace(card.g),
+          white = card.mine === "white",
+          control = card.g.headers.get("TimeControl") || "",
+          clock = control.match(/^(\d+)(?:\+(\d+))?$/),
+          end =
+            card.g.headers.get("Termination") ||
+            card.g.headers.get("VesperFinish");
+        game = {
+          id: s.id,
+          date: s.date,
+          white,
+          foe: white ? card.black : card.white,
+          bot: s.match?.bot,
+          elo: statedRating(s, card.mine),
+          foeElo: statedRating(s, white ? "black" : "white"),
+          opening: card.opening,
+          family: familyOf(card.opening),
+          sans: nodes.map((n) => n.data.san),
+          ucis: root.moves,
+          standard: !card.g.headers.get("FEN") || !!card.opening,
+          speed: card.speed,
+          base: clock ? +clock[1] : undefined,
+          plus: clock ? +(clock[2] || 0) : undefined,
+          clocks: nodes.map((n) => {
+            const clk = n.data.comments
+              ?.join(" ")
+              .match(/\[%clk\s+([\d.:]+)\]/)?.[1];
+            return clk ? seconds(clk) : undefined;
+          }),
+          score: card.outcome && { won: 1, lost: 0, drawn: 0.5 }[card.outcome],
+          end: end || undefined,
+          rows: rows || [],
+          accuracy: seen.get(s.id)?.accuracy,
+        };
+      } catch {
+        continue;
+      }
+      kept.set(s.id, { pgn: s.pgn, rows, me, game });
+    }
+    const review = seen.get(s.id);
+    out.push({
+      ...game!,
+      s,
+      // Worked out when a page asks for it.
+      get rating() {
+        return review?.rating;
+      },
+    });
+  }
+  return out.sort((a, b) => a.date - b.date);
+}
+/** What every page of the Progress room gets. */
+export type PageProps = {
+  /** Oldest first. Games without a finished review have no rows. */
+  games: Mine[];
+  items: Study[];
+  me: string;
+  theme: Theme;
+  /** The list of named openings. */
+  book: string;
+  /** Opens a room with something to do in it. */
+  go: (to: Target) => void;
+  /** Opens a game, at the position after `ply` half-moves when given. */
+  open: (id: string, ply?: number) => void;
+  /** Opens the opening trainer on a line. */
+  train: (line: { sans: string[]; side: Side }) => void;
+};

@@ -27,9 +27,18 @@ import {
   type Kept,
 } from "./tactics";
 import { loadBook, note, type Target } from "./progress";
+import { Rush } from "./rush-room";
+import { Vision } from "./vision-room";
+import { Guess } from "./guess-room";
 import "./train.css";
 type Run =
-  { mode: "rated" | "again" | "mistakes" } | { mode: "theme"; theme: string };
+  | { mode: "rated" | "again" | "mistakes" | "rush" | "vision" | "guess" }
+  | { mode: "theme"; theme: string };
+const extras = [
+  { mode: "rush", name: "Puzzle rush", icon: "clock" },
+  { mode: "vision", name: "Board vision", icon: "board" },
+  { mode: "guess", name: "Guess the move", icon: "books" },
+] as const;
 type Task =
   | { kind: "puzzle"; puzzle: Puzzle; rated: boolean }
   | { kind: "slip"; slip: Slip };
@@ -114,6 +123,10 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
       when: next.again[p.id] ? when(next.again[p.id].progress) : "Learned",
     };
   }
+  const leave = () => setRun(undefined);
+  if (run?.mode === "rush") return <Rush {...{ skin, leave }} />;
+  if (run?.mode === "vision") return <Vision {...{ skin, leave }} />;
+  if (run?.mode === "guess") return <Guess {...{ skin, leave }} />;
   if (run)
     return (
       <Session
@@ -121,7 +134,7 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
         {...{ run, kept, skin, analyze, watch, result }}
         slips={due}
         again={again}
-        leave={() => setRun(undefined)}
+        leave={leave}
         swap={begin}
       />
     );
@@ -204,6 +217,22 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
               </small>
             </span>
           </button>
+        </div>
+        <div className="modes extra">
+          {extras.map((x) => (
+            <button
+              key={x.mode}
+              className="mode"
+              onClick={() => begin({ mode: x.mode })}
+            >
+              <span className={"mode-art " + x.mode}>
+                <Icon name={x.icon} size={26} />
+              </span>
+              <span>
+                <b>{x.name}</b>
+              </span>
+            </button>
+          ))}
         </div>
         {groups.map((g) => (
           <div key={g.title}>

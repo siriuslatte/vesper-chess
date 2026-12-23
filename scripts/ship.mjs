@@ -57,6 +57,7 @@ try {
     run("node scripts/trainer-smoke.mjs");
     run("node scripts/train-smoke.mjs");
     run("node scripts/account-smoke.mjs");
+    run("node scripts/feature-smoke.mjs");
   }
 } catch (e) {
   writeFileSync("package.json", before);

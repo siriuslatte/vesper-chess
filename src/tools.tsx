@@ -1,3 +1,4 @@
+import { General } from "./general";
 import { useState, useMemo } from "react";
 import { parseBoardFen, makeBoardFen, parsePiece } from "chessops/fen";
 import { Board } from "./board";
@@ -246,7 +247,7 @@ export function Settings({
   refresh,
   tell,
 }: SettingsProps) {
-  const [page, choose] = useState("Engines"),
+  const [page, choose] = useState("General"),
     [cfg, edit] = useState(c),
     [o, toggle] = useState(opt),
     [skin, set] = useState(theme),
@@ -352,7 +353,7 @@ export function Settings({
   return (
     <>
       <div className="tabs">
-        {["Engines", "Review", "Theme"].map((p) => (
+        {["General", "Engines", "Review", "Theme"].map((p) => (
           <button
             key={p}
             className={page === p ? "current" : ""}
@@ -362,7 +363,9 @@ export function Settings({
           </button>
         ))}
       </div>
-      {page === "Engines" ? (
+      {page === "General" ? (
+        <General {...{ env, tell }} />
+      ) : page === "Engines" ? (
         <>
           <div className="row wide">
             <label>
@@ -671,33 +674,15 @@ export function Settings({
           </button>
         </>
       )}
-      <button
-        className="primary wide"
-        disabled={bad}
-        onClick={() => apply(cfg, o, skin)}
-      >
-        Save settings
-      </button>
-      <div className="version">
-        <small>
-          Vesper {env.version}
-          {env.updates && " · Updates install automatically"}
-        </small>
-        {env.updates && (
-          <button
-            onClick={async () => {
-              const found = await window.desk.checkUpdate();
-              tell(
-                found
-                  ? "Version " + found + " is ready. Restart Vesper to use it."
-                  : "Vesper is up to date.",
-              );
-            }}
-          >
-            Check for updates
-          </button>
-        )}
-      </div>
+      {page !== "General" && (
+        <button
+          className="primary wide"
+          disabled={bad}
+          onClick={() => apply(cfg, o, skin)}
+        >
+          Save settings
+        </button>
+      )}
     </>
   );
 }

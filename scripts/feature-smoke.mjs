@@ -1,0 +1,143 @@
+// The newer features in the real app, one short check each.
+//   node scripts/feature-smoke.mjs [name…] [--packed]
+// Every file in scripts/checks is one check. It gets an app of its own with a
+// fresh profile, so checks neither share data nor depend on their order:
+//   export const start = { season: true, storage: { sound: "off" }, serve }
+//   export default async function check(t) { … }
+// `season` fills the library with ten weeks of reviewed games of a student
+// called Arden, `storage` sets saved values, and `serve(url, res)` answers as
+// the internet would, under the paths that src/main.ts gives the test server.
+import { moment, painting } from "./test-window.mjs";
+import { _electron } from "playwright-core";
+import { createServer } from "node:http";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+import { season, STUDENT } from "../tests/season.ts";
+const packed = process.argv.includes("--packed"),
+  asked = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const names = readdirSync(new URL("checks", import.meta.url))
+  .filter((f) => f.endsWith(".mjs"))
+  .map((f) => f.slice(0, -4))
+  .filter((n) => !asked.length || asked.includes(n));
+if (!names.length) throw Error("No such check: " + asked.join(", "));
+async function run(name) {
+  const { default: check, start = {} } = await import(
+    "./checks/" + name + ".mjs"
+  );
+  const home = resolve(".tmp/check-" + name);
+  rmSync(home, { recursive: true, force: true });
+  mkdirSync(home, { recursive: true });
+  const requests = [];
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://local");
+    requests.push({ url, agent: req.headers["user-agent"] });
+    res.setHeader("content-type", "application/json");
+    if (start.serve?.(url, res)) return;
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const app = await _electron.launch({
+    executablePath: resolve(
+      packed
+        ? "release/Vesper-Bots/Vesper.exe"
+        : "node_modules/electron/dist/electron.exe",
+    ),
+    args: [...(packed ? [] : ["."]), "--vesper-test", ...painting],
+    env: {
+      ...process.env,
+      LOCALAPPDATA: home,
+      VESPER_OPENINGS: "http://127.0.0.1:" + server.address().port,
+      ...start.env,
+    },
+  });
+  const errors = [];
+  let page;
+  try {
+    page = await app.firstWindow();
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.setDefaultTimeout(moment);
+    await page.locator(".home").waitFor();
+    if (start.season || start.storage) {
+      const storage = {
+        ...(start.season && {
+          me: STUDENT,
+          autoReview: "off",
+        }),
+        ...start.storage,
+      };
+      await page.evaluate(
+        async ([games, storage]) => {
+          for (const [k, v] of Object.entries(storage))
+            localStorage.setItem(k, v);
+          const db = await new Promise((ok, fail) => {
+            const r = indexedDB.open("vesper", 1);
+            r.onsuccess = () => ok(r.result);
+            r.onerror = () => fail(r.error);
+          });
+          await new Promise((ok, fail) => {
+            const tx = db.transaction("studies", "readwrite");
+            for (const g of games) tx.objectStore("studies").put(g);
+            tx.oncomplete = ok;
+            tx.onabort = () => fail(tx.error);
+          });
+          db.close();
+        },
+        [start.season ? season() : [], storage],
+      );
+      await page.reload();
+      await page.locator(".home").waitFor();
+    }
+    const square = (s) => page.locator("[data-square=" + s + "]").first();
+    await check({
+      app,
+      page,
+      home,
+      requests,
+      errors,
+      assert,
+      square,
+      /** A button by its exact name. */
+      button: (name) => page.getByRole("button", { name, exact: true }).first(),
+      /** Opens a room by its name in the header. */
+      room: (title) =>
+        page.locator('header nav [title^="' + title + '"]').click(),
+      /** Plays a move such as "e2e4" once the piece is the student's to play. */
+      move: async (m) => {
+        await page.locator("[data-square=" + m.slice(0, 2) + "].own").waitFor();
+        await square(m.slice(0, 2)).click();
+        await square(m.slice(2, 4)).click();
+      },
+      /** Saves a picture as .tmp/check-<name>-<what>.png. */
+      shot: (what) =>
+        page.screenshot({ path: ".tmp/check-" + name + "-" + what + ".png" }),
+      /** Sets the size of the window's content. 1060 x 720 is the smallest. */
+      size: (width, height) =>
+        app.evaluate(
+          ({ BrowserWindow }, [w, h]) =>
+            BrowserWindow.getAllWindows()[0].setContentSize(w, h),
+          [width, height],
+        ),
+    });
+    assert.deepEqual(errors, []);
+  } catch (e) {
+    await page
+      ?.screenshot({ path: ".tmp/check-" + name + "-failed.png" })
+      .catch(() => {});
+    throw e;
+  } finally {
+    await app.close();
+    server.close();
+  }
+}
+for (const name of names) {
+  const from = performance.now();
+  await run(name);
+  console.log(
+    name +
+      " passed in " +
+      ((performance.now() - from) / 1000).toFixed(1) +
+      " s",
+  );
+}

@@ -579,7 +579,14 @@ test("days of work make a streak and today's plan", () => {
   );
   assert.match(first[1].title, /first opening line/);
   const busy = plan({
-    today: { puzzles: 14, fixes: 2, endgames: 1, openings: 1, reviews: 2 },
+    today: {
+      ...empty(),
+      puzzles: 14,
+      fixes: 2,
+      endgames: 1,
+      openings: 1,
+      reviews: 2,
+    },
     slips: 9,
     lines: 6,
     dueLines: 1,

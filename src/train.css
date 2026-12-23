@@ -104,6 +104,22 @@
   background: #2d3c46;
   color: #9dc7e0;
 }
+.modes.extra {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 13px;
+}
+.mode-art.rush {
+  background: #463c28;
+  color: #ecc77d;
+}
+.mode-art.vision {
+  background: #2f4238;
+  color: #a5d9b8;
+}
+.mode-art.guess {
+  background: #3b3448;
+  color: #c6b1e8;
+}
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
@@ -628,7 +644,7 @@
     grid-column: 1 / -1;
   }
 }
-/* Seven rooms need the header's full width on small windows. */
+/* Eight rooms need the header's full width on small windows. */
 .shell > header nav button {
   padding-inline: 10px;
 }

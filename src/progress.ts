@@ -14,15 +14,25 @@ export type Day = {
   openings: number;
   /** Reviews of own games that were looked at. */
   reviews: number;
+  /** Rounds of the other exercises: board vision, master games. */
+  drills: number;
 };
 export type Log = Record<string, Day>;
-const kinds = ["puzzles", "fixes", "endgames", "openings", "reviews"] as const;
+const kinds = [
+  "puzzles",
+  "fixes",
+  "endgames",
+  "openings",
+  "reviews",
+  "drills",
+] as const;
 export const empty = (): Day => ({
   puzzles: 0,
   fixes: 0,
   endgames: 0,
   openings: 0,
   reviews: 0,
+  drills: 0,
 });
 export function readLog(text: string | null): Log {
   const out: Log = {};
@@ -168,8 +178,14 @@ export function byPhase(games: Played[], last = 20) {
     return { phase, games: list.length, accuracy: mean(list) };
   });
 }
+/** The pages of the Progress room. */
+export type InsightTab = "trends" | "openings" | "time" | "week";
 export type Target =
-  | { room: "puzzles"; mode: "rated" | "mistakes" | "again" }
+  | {
+      room: "puzzles";
+      mode: "rated" | "mistakes" | "again" | "rush" | "vision" | "guess";
+    }
+  | { room: "insights"; tab: InsightTab }
   | { room: "puzzles"; theme: string }
   | { room: "endgames"; lesson?: string }
   | { room: "openings" }

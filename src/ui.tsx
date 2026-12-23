@@ -14,6 +14,7 @@ import { Badge, colorOf } from "./badge";
 import { RoomIcon } from "./rooms";
 import { Library } from "./library";
 import { Today } from "./today";
+import { Insights } from "./insights";
 import { Accounts, useAccounts } from "./accounts";
 import { Puzzles } from "./puzzles";
 import { Endgames } from "./endgames";
@@ -410,6 +411,18 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               Endgames
             </button>
             <button
+              className={room === "insights" ? "current" : ""}
+              title="Progress"
+              onClick={() => {
+                setAim(undefined);
+                setVisit(visit + 1);
+                destination("insights");
+              }}
+            >
+              <RoomIcon name="insights" />
+              Progress
+            </button>
+            <button
               className={room === "library" ? "current" : ""}
               title={
                 news.length
@@ -524,6 +537,22 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
             key={visit}
             skin={theme}
             start={aim?.room === "endgames" ? aim.lesson : undefined}
+          />
+        ) : room === "insights" ? (
+          <Insights
+            key={visit}
+            {...{ items, me, theme, go }}
+            book={environment.book}
+            start={aim?.room === "insights" ? aim.tab : undefined}
+            open={(id, ply) => {
+              const item = items.find((x) => x.id === id);
+              // The review shows the position after the move at this place.
+              if (item) open(item, ply ? ply - 1 : undefined, true);
+            }}
+            train={(line) => {
+              setEntry(line);
+              destination("openings");
+            }}
           />
         ) : room === "library" ? (
           <Library
@@ -729,7 +758,14 @@ function looked(id: string) {
   note("reviews");
 }
 type Room =
-  "home" | "review" | "bots" | "puzzles" | "openings" | "endgames" | "library";
+  | "home"
+  | "review"
+  | "bots"
+  | "puzzles"
+  | "openings"
+  | "endgames"
+  | "insights"
+  | "library";
 const numbered = (line: string[]) =>
   line.map((san, i) => (i % 2 ? "" : i / 2 + 1 + ". ") + san).join(" ");
 type Props = {
