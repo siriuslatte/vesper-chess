@@ -58,7 +58,7 @@ export default async function check(t) {
           scroll = document.querySelector(".train-scroll");
         if (scroll.scrollWidth > scroll.clientWidth) out.push("page");
         for (const el of scroll.querySelectorAll(
-          "b, strong, h2, button, select, p, .card",
+          "b, strong, h2, button, select, p, .card, .trends-tip, .trends-tip > div",
         ))
           if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth)
             out.push(el.className + ": " + el.textContent.slice(0, 40));
@@ -81,20 +81,34 @@ export default async function check(t) {
       [],
       what,
     );
-  /** Pictures of a page in every size, each checked for cut text. */
-  const pictures = async (what) => {
-    for (const [w, h, name] of sizes) {
-      // The smallest window there can be, frame and all, or a size inside.
-      if (w) await size(w, h);
+  /**
+   * Sets the size and waits until the page has it, or the smallest window
+   * there can be, frame and all. A busy PC has lost such a request once, so
+   * it is made again, one pixel wider to be a new one.
+   */
+  const resize = async (w, h) => {
+    for (let again = 0; ; again++) {
+      if (w) await size(w + (again % 2), h);
       else
         await t.app.evaluate(({ BrowserWindow }) => {
           const [win] = BrowserWindow.getAllWindows();
           win.setSize(...win.getMinimumSize());
         });
-      await page.waitForFunction(
-        (w) => Math.abs(innerWidth - (w || 1060)) < 60,
-        w,
-      );
+      try {
+        return await page.waitForFunction(
+          (w) => Math.abs(innerWidth - w) < 60,
+          w || 1060,
+          { timeout: 12000 },
+        );
+      } catch (e) {
+        if (again === 4) throw e;
+      }
+    }
+  };
+  /** Pictures of a page in every size, each checked for cut text. */
+  const pictures = async (what) => {
+    for (const [w, h, name] of sizes) {
+      await resize(w, h);
       await page.waitForTimeout(450);
       await shot(what + "-" + name);
       await fits(what + " " + name);
@@ -104,8 +118,7 @@ export default async function check(t) {
         .evaluate((e) => e.scrollHeight - e.clientHeight);
       assert.ok(over <= (w ? 0 : 40), what + " " + name + " by " + over);
     }
-    await size(1394, 900);
-    await page.waitForFunction(() => innerWidth < 1500);
+    await resize(1394, 900);
   };
   await room("Progress");
   await page.locator(".trends-plot svg").waitFor();
@@ -285,9 +298,92 @@ export default async function check(t) {
   await page.locator(".trends-plot svg").waitFor();
   assert.equal(await dots(), 2);
   assert.match(await text('[data-tile="accuracy"]'), /—/);
-  assert.equal(await page.locator(".trends-line path").count(), 0);
+  assert.equal(await page.locator(".trends-line").count(), 0);
   await pictures("two");
   await sane();
+  // Long names, a bot game from a set-up position, a game from a clock that
+  // ran ahead, and a review that lacks the better move.
+  const DAY = 86400000,
+    odd = games.slice(-12).map((g) => ({
+      ...g,
+      pgn: g.pgn.replace(
+        /\[(White|Black) "(?!Arden)[^"]+"/,
+        '[$1 "The_Slow_Brown_Bear_Of_25"',
+      ),
+    })),
+    worst = odd[10].report.rows.find((r) => r.loss > 0.1);
+  worst.loss = 0.95;
+  worst.best = { ...worst.best, pv: [] };
+  odd[5].date = now.getTime() + 2 * DAY;
+  await restart([
+    ...odd,
+    {
+      ...games[0],
+      id: "bot",
+      date: Date.now(),
+      source: undefined,
+      report: undefined,
+      match: { bot: "otter", side: "Black", result: "0-1" },
+      pgn: '[White "Otter"]\n[Black "You"]\n[Result "0-1"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 Kd7 0-1',
+    },
+  ]);
+  await page.locator(".trends-plot svg").waitFor();
+  await pictures("odd");
+  const box = await plot.boundingBox();
+  for (const dot of await page.locator(".trends-dots circle").all()) {
+    const at = await dot.boundingBox();
+    assert.ok(at.x + at.width <= box.x + box.width, "Every point is inside");
+  }
+  await plot.focus();
+  for (const key of ["End", "ArrowLeft"]) {
+    await page.keyboard.press(key);
+    await page.locator(".trends-tip").waitFor();
+    await fits("the game under the pointer");
+  }
+  await shot("odd-tip");
+  // Bots state no rating of a site, and nobody reviewed this game yet.
+  await page.getByLabel("Opponent", { exact: true }).selectOption("bots");
+  assert.match(await text(".trends-none"), /haven’t looked/);
+  await page.locator('[data-metric="elo"]').click();
+  assert.match(await text(".trends-none"), /No rating/);
+  assert.equal(await text('[data-tile="games"] b'), "1");
+  await shot("no-rating");
+  await page.locator('[data-metric="accuracy"]').click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await tab("week");
+  await page.locator(".week-page").waitFor();
+  await pictures("odd-week");
+  await t.button("Week before").click();
+  await page.locator(".week-page .outline").waitFor();
+  await pictures("odd-week-before");
+  await sane();
+  // A short game says little. As long as another one has no review, nothing
+  // is said about the whole week.
+  const brief = (g) => ({
+      ...g,
+      report: {
+        ...g.report,
+        rows: g.report.rows
+          .slice(0, 10)
+          .map((r) => ({ ...r, loss: 0, label: "Best" })),
+      },
+    }),
+    bare = ({ report, ...g }) => g;
+  assert.ok(last.length > 1);
+  for (const [list, says, name] of [
+    [[brief(last[0]), ...last.slice(1).map(bare)], /haven’t seen all/, "part"],
+    [last.map(brief), /Only short games that week/, "short"],
+  ]) {
+    await restart(list);
+    await tab("week");
+    await t.button("Week before").click();
+    await page.locator(".week-wide").waitFor();
+    assert.match(await text(".week-wide"), says);
+    if (name === "part") await t.button("Mate in 1").waitFor();
+    await page.waitForTimeout(450);
+    await shot(name + "-week");
+    await fits(name + " week");
+  }
   // Games without a review have their rating at the site, and a way on.
   await restart(games.map(({ report, ...g }) => g));
   await page.locator(".trends-plot svg").waitFor();
@@ -316,6 +412,9 @@ export default async function check(t) {
   await tab("week");
   await page.locator(".week-page").waitFor();
   assert.ok(await t.button("Week before").isDisabled());
+  // Each button offers something else.
+  await t.button("Play a bot").waitFor();
+  await t.button("Mate in 1").waitFor();
   await pictures("empty-week");
   await sane();
 }

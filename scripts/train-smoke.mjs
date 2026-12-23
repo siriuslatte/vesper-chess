@@ -162,7 +162,7 @@ try {
   await page.screenshot({ path: ".tmp/train-puzzle.png" });
   await button("Back to the puzzles").click();
   assert.equal(Number(await page.locator(".level b").innerText()), down);
-  const cards = await page.locator(".modes").innerText();
+  const cards = await page.locator(".modes").first().innerText();
   assert.match(cards, /1 solved today/);
   assert.match(cards, /Nothing due today/);
   assert.match(cards, /Review a game to fill this/);
