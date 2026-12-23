@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { Found } from "./releases";
 import type { Config, Paths, Query } from "./shared";
 import type { Row } from "./review";
 const api = {
@@ -13,8 +14,17 @@ const api = {
   ready: () => ipcRenderer.invoke("ready"),
   checkUpdate: () => ipcRenderer.invoke("checkUpdate"),
   restart: () => ipcRenderer.invoke("restart"),
-  updated: (fn: (version: string) => void) => {
-    const on = (_: unknown, version: string) => fn(version);
+  backupPlace: () => ipcRenderer.invoke("backupPlace"),
+  backupWrite: (place: string, bytes: Uint8Array) =>
+    ipcRenderer.invoke("backupWrite", place, bytes),
+  backupOpen: () => ipcRenderer.invoke("backupOpen"),
+  backupKeep: (bytes: Uint8Array) => ipcRenderer.invoke("backupKeep", bytes),
+  backupKept: () => ipcRenderer.invoke("backupKept"),
+  backupLast: () => ipcRenderer.invoke("backupLast"),
+  reload: () => ipcRenderer.invoke("reload"),
+  openRelease: () => ipcRenderer.invoke("openRelease"),
+  updated: (fn: (found: Found) => void) => {
+    const on = (_: unknown, found: Found) => fn(found);
     ipcRenderer.on("update", on);
     return () => {
       ipcRenderer.removeListener("update", on);

@@ -1,16 +1,7 @@
 // Installed entry point. Starts the newest working version of the app code.
 import { app } from "electron";
 import { join } from "node:path";
-import { home, updates } from "./home";
-import { appendFileSync } from "node:fs";
-const log = (e: unknown) => {
-  try {
-    appendFileSync(
-      join(home, "updates.log"),
-      new Date().toISOString() + " " + String(e) + "\n",
-    );
-  } catch {}
-};
+import { log, updates } from "./home";
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   try {

@@ -1,5 +1,12 @@
 // The version of this copy and the search for a newer one.
+import { useEffect, useState } from "react";
+import { Icon, Logo } from "./art";
+import type { Found } from "./releases";
 import type { Env } from "./store";
+import "./update-settings.css";
+// What was found before Settings was opened is still on offer.
+let offered: Found | undefined;
+window.desk.updated((found) => (offered = found));
 export function UpdateSettings({
   env,
   tell,
@@ -7,26 +14,48 @@ export function UpdateSettings({
   env: Env;
   tell: (text: string) => void;
 }) {
+  const [found, set] = useState<Found | "looking" | "none" | undefined>(
+    offered,
+  );
+  useEffect(() => window.desk.updated(set), []);
+  async function look() {
+    set("looking");
+    try {
+      set((await window.desk.checkUpdate()) || "none");
+    } catch (e) {
+      set(undefined);
+      tell(String(e).replace(/^.*Error: /s, ""));
+    }
+  }
   return (
-    <div className="version">
-      <small>
-        Vesper {env.version}
-        {env.updates && " · Updates install automatically"}
-      </small>
-      {env.updates && (
+    <section className="updates" aria-label="Version">
+      <Logo size={34} />
+      <b>Vesper {env.version}</b>
+      {found === "none" && (
+        <span className="updates-latest" role="status">
+          Up to date
+        </span>
+      )}
+      {!env.updates ? null : typeof found === "object" ? (
         <button
-          onClick={async () => {
-            const found = await window.desk.checkUpdate();
-            tell(
-              found
-                ? "Version " + found + " is ready. Restart Vesper to use it."
-                : "Vesper is up to date.",
-            );
-          }}
+          className="primary"
+          onClick={() =>
+            found.page ? window.desk.openRelease() : window.desk.restart()
+          }
         >
+          <Icon name="download" />
+          {found.page ? "Get version " + found.version : "Restart to update"}
+        </button>
+      ) : (
+        <button
+          className="outline"
+          disabled={found === "looking"}
+          onClick={look}
+        >
+          <Icon name="flip" />
           Check for updates
         </button>
       )}
-    </div>
+    </section>
   );
 }

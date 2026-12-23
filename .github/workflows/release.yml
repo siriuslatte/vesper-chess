@@ -1,6 +1,7 @@
 # A merge into main publishes the installer as a release, tagged with the
-# version in package.json. A merge that leaves the version as it is publishes
-# nothing.
+# version in package.json, and the files that copies installed from an earlier
+# release update themselves from. A merge that leaves the version as it is
+# publishes nothing.
 name: Release
 on:
   push:
@@ -47,5 +48,6 @@ jobs:
           sha256sum Vesper-Chess-Setup-x64.msi > Vesper-Chess-Setup-x64.msi.sha256
           gh release create "v$VERSION" \
             Vesper-Chess-Setup-x64.msi Vesper-Chess-Setup-x64.msi.sha256 \
+            Vesper-Chess-Update.json Vesper-Chess-Update.tar.gz \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Vesper Chess $VERSION" --generate-notes
