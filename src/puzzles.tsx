@@ -11,7 +11,7 @@ import { compare, quality, type Row } from "./review";
 import { defaults, type Query } from "./shared";
 import type { Study } from "./store";
 import { grade, when } from "./training";
-import { dueSlips, slips, type Slip } from "./mistakes";
+import { chosen, dueSlips, slips, type Slip } from "./mistakes";
 import {
   change,
   dayOf,
@@ -93,6 +93,13 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
         ? { mode: "theme", theme: start.theme, n: 0 }
         : { mode: start.mode, only: start.only, n: 0 },
   );
+  const only = useMemo(
+    () =>
+      run?.mode === "mistakes" && run.only
+        ? chosen(items, me, run.only)
+        : undefined,
+    [run, items, me],
+  );
   const begin = (r: Run) => setRun({ ...r, n: ++runs.current });
   function result(task: Task, clean: boolean): Shown {
     const save = (next: Kept) => {
@@ -135,11 +142,7 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
       <Session
         key={run.n}
         {...{ run, kept, skin, analyze, watch, result }}
-        slips={
-          run.mode === "mistakes" && run.only
-            ? run.only.flatMap((id) => all.find((x) => x.id === id) || [])
-            : due
-        }
+        slips={only || due}
         again={again}
         leave={leave}
         swap={begin}
