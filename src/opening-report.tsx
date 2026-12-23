@@ -1,6 +1,6 @@
 // The Openings page of the Progress room: what the student plays, how it goes,
 // where the known moves end, and the positions that keep costing points.
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import replyData from "../assets/replies.json";
 import { arrow } from "./arrow";
 import { Icon, Piece, type Theme } from "./art";
@@ -161,6 +161,13 @@ function Report({
     Object.assign(place, { family: f.name, branch: b?.name });
   }
   const top = all[0].games;
+  // After a visit to a game the opening may be far down the list.
+  const rows = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    rows.current
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
     <div className="repertoire">
       <div className="card repertoire-list">
@@ -170,7 +177,7 @@ function Report({
           <small>Score</small>
           <small>Accuracy</small>
         </div>
-        <div className="repertoire-rows">
+        <div className="repertoire-rows" ref={rows}>
           {all.map((f) => {
             const on = f === family;
             return (
@@ -200,7 +207,7 @@ function Report({
       </div>
       <Leaving
         key={family.name + ":" + chosen.name}
-        title={title}
+        title={chosen.name === "Main line" ? family.name : chosen.name}
         list={chosen.list}
         {...{ side, theme, book, open, train }}
       />
@@ -249,16 +256,24 @@ function Line({
           </em>
         )}
       </span>
-      <b title="Accuracy">
-        {x.accuracy === undefined ? "" : x.accuracy.toFixed(1)}
-      </b>
+      {x.accuracy === undefined ? (
+        <b />
+      ) : (
+        <b title={"Accuracy in " + x.judged + " reviewed games"}>
+          {x.accuracy.toFixed(1)}
+        </b>
+      )}
     </button>
   );
 }
-/** Wins, draws and losses. The bar is as long as the opening is popular. */
+/**
+ * Wins, draws and losses. The bar is as long as the opening is popular. Games
+ * without a result are missing from it.
+ */
 function Results({ x, top }: { x: Tally; top: number }) {
   const parts = (["won", "drawn", "lost"] as const).filter((k) => x[k]),
-    text = parts.map((k) => x[k] + " " + k).join(", ");
+    text = parts.map((k) => x[k] + " " + k).join(", "),
+    ended = x.won + x.drawn + x.lost;
   if (!parts.length) return null;
   return (
     <i
@@ -266,7 +281,7 @@ function Results({ x, top }: { x: Tally; top: number }) {
       role="img"
       aria-label={text}
       title={text}
-      style={{ width: Math.max(8, (100 * x.games) / top) + "%" }}
+      style={{ width: Math.max(8, (100 * ended) / top) + "%" }}
     >
       {parts.map((k) => (
         <i key={k} className={k} style={{ flexGrow: x[k] }} />
@@ -301,10 +316,15 @@ function Leaving({
     };
   }, [list, book]);
   const [who, setWho] = useState<"you" | "foe">(
-      x.left("you") >= x.left("foe") && x.you.length ? "you" : "foe",
+      // An opponent who left and never saw an answer leaves nothing to show.
+      x.you.length && (x.left("you") >= x.left("foe") || !x.foe.length)
+        ? "you"
+        : "foe",
     ),
-    [at, pick] = useState(0);
+    [picked, pick] = useState(0);
   const rows = x[who],
+    // A review that ends meanwhile can make the list shorter.
+    at = rows[picked] ? picked : 0,
     // Games that ended inside the known moves were left by nobody.
     now: ((typeof rows)[number] & Exit) | undefined = rows[at],
     { g, ply } = now || { g: list.at(-1)!.g, ply: list.at(-1)!.known },
@@ -345,7 +365,7 @@ function Leaving({
           {(["you", "foe"] as const).map((w) => (
             <button
               key={w}
-              aria-pressed={w === who}
+              aria-pressed={w === who && !!now}
               disabled={!x[w].length}
               onClick={() => {
                 setWho(w);
@@ -381,7 +401,7 @@ function Leaving({
             </button>
           ))}
         </div>
-        <div className="repertoire-depth">
+        <div className="repertoire-depth" hidden={!used}>
           {depth.map((d) => (
             <div
               key={d.move}

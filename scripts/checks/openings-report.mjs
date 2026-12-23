@@ -1,33 +1,68 @@
 // The Openings page of the Progress room: the list, the board where the known
 // moves end, the weak spots and the ways out of it to practice.
 export const start = { season: true };
+/** A few games without a review: most end as soon as the opponent leaves. */
+const few = [
+  ["1. e4 e5 2. Nf3 a5", "1-0"],
+  ["1. e4 e5 2. Nf3 h5", "*"],
+  ["1. e4 e5 2. Nf3 Nc6 3. Na3 a5 4. Bc4", "0-1"],
+  // One from a position of its own, which belongs to no opening.
+  [
+    "1. Kd2 Kd7",
+    "*",
+    '[Opening "Endgame"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n',
+  ],
+].map(([moves, result, head = ""], n) => {
+  const pgn =
+    '[White "Arden"]\n[Black "Birch"]\n[Result "' +
+    result +
+    '"]\n' +
+    head +
+    "\n" +
+    moves +
+    " " +
+    result;
+  return {
+    id: "few-" + n,
+    pgn,
+    original: pgn,
+    saved: [],
+    attempts: [],
+    date: Date.now() - n * 1e6,
+    own: "White",
+  };
+});
 /** Changes the saved games and starts the window again. */
-async function rewrite(page, change) {
-  await page.evaluate(async (change) => {
-    const db = await new Promise((ok, fail) => {
-      const r = indexedDB.open("vesper", 1);
-      r.onsuccess = () => ok(r.result);
-      r.onerror = () => fail(r.error);
-    });
-    await new Promise((ok, fail) => {
-      const tx = db.transaction("studies", "readwrite"),
-        store = tx.objectStore("studies"),
-        all = store.getAll();
-      all.onsuccess = () => {
-        for (const g of all.result) {
-          if (change === "repeat" && g.report)
-            // The same opening moves again and again, as in a real library.
-            for (let n = 1; n <= g.id.length % 3; n++)
-              store.put({ ...g, id: g.id + "-" + n, date: g.date - n * 1e7 });
-          if (change === "unreviewed") store.put({ ...g, report: undefined });
-          if (change === "none") store.delete(g.id);
-        }
-      };
-      tx.oncomplete = ok;
-      tx.onabort = () => fail(tx.error);
-    });
-    db.close();
-  }, change);
+async function rewrite(page, change, more = []) {
+  await page.evaluate(
+    async ([change, more]) => {
+      const db = await new Promise((ok, fail) => {
+        const r = indexedDB.open("vesper", 1);
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => fail(r.error);
+      });
+      await new Promise((ok, fail) => {
+        const tx = db.transaction("studies", "readwrite"),
+          store = tx.objectStore("studies"),
+          all = store.getAll();
+        all.onsuccess = () => {
+          for (const g of all.result) {
+            if (change === "repeat" && g.report)
+              // The same opening moves again and again, as in a real library.
+              for (let n = 1; n <= g.id.length % 3; n++)
+                store.put({ ...g, id: g.id + "-" + n, date: g.date - n * 1e7 });
+            if (change === "unreviewed") store.put({ ...g, report: undefined });
+            if (change === "none") store.delete(g.id);
+          }
+          for (const g of more) store.put(g);
+        };
+        tx.oncomplete = ok;
+        tx.onabort = () => fail(tx.error);
+      });
+      db.close();
+    },
+    [change, more],
+  );
   await page.reload();
   await page.locator(".home").waitFor();
 }
@@ -43,7 +78,7 @@ export default async function check(t) {
       const wide = await page.evaluate(() =>
         [
           ...document.querySelectorAll(
-            ".repertoire button, .repertoire-side, .repertoire-list, .train-scroll",
+            ".repertoire button, .repertoire-line b, .repertoire-side, .repertoire-side h3, .repertoire-list, .train-scroll",
           ),
         ]
           .filter((e) => e.scrollWidth > e.clientWidth + 1)
@@ -117,6 +152,14 @@ export default async function check(t) {
   );
   await tight("Black");
   await shot("black");
+  // "Queen's Gambit Accepted" and "Declined" can be told apart in the
+  // smallest window as well.
+  await size(1000, 600);
+  await page.waitForFunction(() => innerWidth < 1100);
+  await tight("Black in the smallest window");
+  await shot("black-small");
+  await size(1394, 900);
+  await page.waitForFunction(() => innerWidth > 1300);
   // A weak spot opens its game at that move.
   const spot = page.locator(".repertoire-spot").first(),
     played = await spot.locator(".played").innerText();
@@ -187,4 +230,36 @@ export default async function check(t) {
     (await page.locator(".repertoire-none .courses button").count()) > 3,
   );
   await shot("none");
+  // Of these three the opponent left two, but only the third has a turn of the
+  // student to look at.
+  await rewrite(page, "none", few);
+  await show();
+  await page.locator(".repertoire .board").waitFor();
+  assert.match(await first.innerText(), /^King's Knight Opening\s+3\s*$/);
+  assert.deepEqual(
+    await page
+      .locator(".repertoire-who button")
+      .evaluateAll((all) =>
+        all.map((e) => [
+          e.innerText.match(/\d+/)[0],
+          e.getAttribute("aria-pressed"),
+          e.disabled,
+        ]),
+      ),
+    [
+      ["1", "true", false],
+      ["2", "false", true],
+    ],
+  );
+  assert.match(
+    await page.locator(".repertoire-exits button").innerText(),
+    /^3\. Na3\s+\S+\s+1×$/,
+  );
+  // The game without a result is missing from the bars: two and one are left.
+  const [whole, part] = await page
+    .locator(".repertoire-bar")
+    .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().width));
+  assert.ok(Math.abs(whole / part - 2) < 0.05, whole + " and " + part);
+  await tight("a few games");
+  await shot("few");
 }

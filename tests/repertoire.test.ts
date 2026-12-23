@@ -19,7 +19,8 @@ import {
   tally,
   weakSpots,
 } from "../src/repertoire";
-import { theory } from "../src/review";
+import { accuracy } from "../src/accuracy";
+import { theory, type Row } from "../src/review";
 import type { Study } from "../src/store";
 import { catalog, walk, type Replies } from "../src/training";
 import { season, STUDENT } from "./season";
@@ -202,13 +203,28 @@ test("families and variations add up, the most played first", () => {
     "Italian Game",
   );
 });
+test("the opening accuracy is the one Home would give", () => {
+  let told = 0;
+  for (const x of [
+    ...looks(games, "white", book, replies),
+    ...looks(games, "black", book, replies),
+  ]) {
+    const own = (r: Row) => r.white === x.g.white && r.phase === "Opening";
+    if (x.accuracy === undefined) continue;
+    told++;
+    assert.ok(Math.abs(x.accuracy - accuracy(x.g.rows, own)) < 1e-9);
+  }
+  assert.ok(told > 20);
+});
 test("a game without a review counts for results, not for accuracy", () => {
   const bare = games.map((g) => ({ ...g, rows: [] })),
     all = tally(looks(bare, "white", book, replies)),
     full = tally(looks(games, "white", book, replies));
   assert.equal(all.score, full.score);
   assert.equal(all.accuracy, undefined);
+  assert.equal(all.judged, 0);
   assert.ok(full.accuracy);
+  assert.ok(full.judged > 3 && full.judged <= full.games);
   assert.deepEqual(weakSpots(looks(bare, "white", book, replies), ids), []);
   // Nothing at all is no reason for NaN.
   const none = tally([]);
@@ -223,6 +239,14 @@ test("games that begin in another position have no opening", () => {
   );
   assert.equal(list.length, 1);
   assert.deepEqual(looks(list, "white", book, replies), []);
+  // Files from elsewhere are not always written as tidily.
+  const loose = read(
+    game("b", "1. Kd2 Kd7", {
+      pgn: list[0].s.pgn.replace('[FEN "', '[FEN  "'),
+    }),
+  );
+  assert.equal(loose.length, 1);
+  assert.deepEqual(looks(loose, "white", book, replies), []);
 });
 test("weak spots are the student's costly moves, and practice finds them", () => {
   for (const side of ["white", "black"] as const) {

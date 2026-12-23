@@ -18,7 +18,8 @@
   width: 18px;
   height: 18px;
 }
-.repertoire .sides[hidden] {
+.repertoire .sides[hidden],
+.repertoire-side .repertoire-depth[hidden] {
   display: none;
 }
 .repertoire .sides button,
@@ -92,9 +93,11 @@
   min-width: 0;
   text-align: left;
 }
+/* Names are never cut: the Queen's Gambit Accepted and the Queen's Gambit
+   Declined differ only at the end. */
 .repertoire-line b {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.25;
   font-size: 14.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -271,6 +274,9 @@
   display: flex;
   gap: 8px;
 }
+.repertoire-depth[hidden] + .repertoire-actions {
+  margin-top: auto;
+}
 .repertoire-actions button {
   flex: 1;
   padding-block: 11px;
@@ -413,6 +419,9 @@
   }
   .repertoire-side {
     gap: 9px;
+  }
+  .repertoire-side h3 {
+    font-size: 17px;
   }
   .repertoire-line:not(.part) b {
     font-size: 13.5px;

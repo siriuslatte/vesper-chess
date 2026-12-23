@@ -187,7 +187,7 @@ export const branchOf = (name: string) =>
 /** Games that began from a position of their own have no opening. */
 export const opened = (g: Mine) =>
   !!g.family &&
-  !/\[FEN "(?!rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w KQkq -)/.test(
+  !/\[FEN\s+"(?!rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w KQkq -)/.test(
     g.s.pgn,
   );
 /** Opening accuracy, by the same rule as on Home. */
@@ -247,6 +247,8 @@ export type Tally = {
   /** In percent, once enough games stand behind it. */
   score?: number;
   accuracy?: number;
+  /** Games with a review of the opening, which the accuracy rests on. */
+  judged: number;
 };
 const mean = (list: number[]) => list.reduce((s, x) => s + x, 0) / list.length;
 export function tally(list: Look[]): Tally {
@@ -262,6 +264,7 @@ export function tally(list: Look[]): Tally {
     lost: count(0),
     score: scores.length >= ENOUGH ? mean(scores) * 100 : undefined,
     accuracy: judged.length >= ENOUGH ? mean(judged) : undefined,
+    judged: judged.length,
   };
 }
 export type Group = Tally & { name: string; list: Look[] };
