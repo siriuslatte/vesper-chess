@@ -56,16 +56,16 @@ The table compares Stockfish presets with a reference of 10 million nodes per se
 
 These numbers use the vesper-2 scoring curve. The earlier shared-thread Balanced setup matched 93 to 108 labels depending on the run, measured with the old curve.
 
-Version 1.8.0 let up to eight moves in a row share one engine memory, from the last to the first, to judge them better. On 11 of the made-up games in `tests/fixtures` (537 moves in the deeper look, preset Max) it did not:
+Version 1.8.0 let up to eight moves in a row share one engine memory, from the last to the first, to judge them better. It was measured afterwards, on 12 games of `tests/fixtures/season.json.gz` with 618 moves in the deeper look at Max:
 
-| Setup             | Labels matching | Best moves matching | Average error of the loss | Time with 8 engines |
-| ----------------- | --------------: | ------------------: | ------------------------: | ------------------: |
-| Eight moves share |           82.1% |               83.1% |                   0.00623 |               590 s |
-| Four moves share  |           82.1% |               82.1% |                   0.00606 |               483 s |
-| Every move alone  |           83.2% |               84.0% |                   0.00619 |               430 s |
-| Alone, half nodes |           84.2% |               83.4% |                   0.00744 |               222 s |
+| Setup             | Labels matching | Best moves matching | Average error of a move's loss | Average loss of a player in a game, off by | Time with 8 engines |
+| ----------------- | --------------: | ------------------: | -----------------------------: | -----------------------------------------: | ------------------: |
+| Eight moves share |           82.0% |               83.3% |                        0.00633 |                                     0.0018 |               674 s |
+| Four moves share  |           81.7% |               82.0% |                        0.00626 |                                     0.0015 |               587 s |
+| Every move alone  |           82.4% |               84.5% |                        0.00657 |                                     0.0011 |               512 s |
+| Alone, half nodes |           82.8% |               82.2% |                        0.00800 |                                     0.0017 |               263 s |
 
-The reference is a search of 10 million nodes for every move alone, which favors the last two rows a little. The time is worked out from the length of each job on a machine with four processors. Half the nodes would save half the time, but the error grows by a fifth. So every move is searched alone with the full budget.
+The reference is a search of 10 million nodes for every move alone, which favors the last two rows a little. The time is worked out from the length of each job on a machine with four processors. Between the first and the third row, the difference in the error of a move is within chance (0.00024 ± 0.00032). The score of a single position is slightly less exact alone, by 0.0009 ± 0.0003. That does not outweigh waiting a third longer and losing up to eight moves per engine with every pause, so every move is searched alone. Half the nodes raise the error of a move for certain.
 
 Lc0 alone changed one label in two Deep runs. Rerun with `node_modules\.bin\tsx.cmd scripts/consistency.ts 5 sf Max`. Build the reference first with `scripts/consistency.ts 1 reference Max 8 256`, about ten minutes. [Raw results](consistency.txt).
 

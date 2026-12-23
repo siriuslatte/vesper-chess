@@ -541,6 +541,10 @@ svg.piece,
   color: var(--muted);
   padding: 11px 0;
 }
+/* Inside, because what follows covers the edge below. */
+.tabs button:focus-visible {
+  outline-offset: -2px;
+}
 .tabs .current {
   color: var(--green);
   border-color: var(--green);
