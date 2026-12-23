@@ -798,9 +798,7 @@ function BoardMatch({
           <Portrait b={b} />
           <div>
             <b>{b.name}</b>
-            <small>
-              {b.role} · {b.elo}
-            </small>
+            <small>{b.role}</small>
           </div>
           <div className="spacer" />
           <button

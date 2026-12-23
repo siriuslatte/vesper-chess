@@ -71,7 +71,7 @@ export function Board({
       ahead &&
       before.get(parseSquare(s)!) === shown.current!.get(parseSquare(s)!);
     if (!selected || !stays(selected)) select("");
-    if (drag && !stays(drag.s)) {
+    if (ahead && drag && !stays(drag.s)) {
       start.current.s = "";
       setDrag(undefined);
     }

@@ -904,7 +904,8 @@ function StudyView({
   const mine =
       s.match?.side || s.own || (opt.side !== "Both" ? opt.side : undefined),
     you = mine ? (mine === "White" ? "white" : "black") : undefined,
-    given = !!r && !own.includes(r);
+    // The move shown is one from before the game was taken up.
+    prior = !!r && !own.includes(r);
   const story = useMemo(() => {
     if (!r) return;
     const line = main.nodes.map((n) => n.data.san);
@@ -916,9 +917,9 @@ function StudyView({
       line[ply - 2],
       title(ply) !== title(ply - 1) ? title(ply) : undefined,
       main.root.fen === INITIAL_FEN ? bookNote(line.slice(0, ply)) : undefined,
-      given ? undefined : you,
+      prior ? undefined : you,
     );
-  }, [r, names, you, given]);
+  }, [r, names, you, prior]);
   const reviewMode = tab !== "Analysis";
   // What the review found for this position, when it is on the main line.
   const stored = r?.actual || (!ply ? rows[0]?.best : undefined),
@@ -1302,7 +1303,8 @@ function StudyView({
     opt.side === "Both" &&
     main.history[0].turn === "white";
   const moves = main.nodes.map((n, i) => {
-    const row = rows[i],
+    const played = i >= (s.match?.from ?? 0),
+      row = played ? rows[i] : undefined,
       p = main.history[i];
     if (
       opt.side !== "Both" &&
@@ -1321,6 +1323,7 @@ function StudyView({
         className={"move " + (onMain && ply === i + 1 ? "on" : "")}
         key={i}
         style={marked ? { color: colorOf(row!.label) } : undefined}
+        data-given={!played || undefined}
         aria-current={onMain && ply === i + 1 ? "step" : undefined}
         ref={onMain && ply === i + 1 ? active : undefined}
         onClick={() => jump(i + 1)}

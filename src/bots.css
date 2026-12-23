@@ -740,6 +740,9 @@
 }
 
 @media (max-width: 1200px) {
+  .bot-banner {
+    gap: 8px;
+  }
   .bot-page {
     grid-template-columns: minmax(0, 1fr) 310px;
     --edge: 14px;
