@@ -154,6 +154,7 @@ export async function look(c: Classic, ply: number, move: string, ask: Ask) {
     phase: p.board.occupied.size() <= 12 ? "Endgame" : "Middlegame",
     tags: f.tags,
     marks: f.marks,
+    cost: f.cost,
     // Taking back is necessary, but not a find.
     routine:
       f.san.includes("x") &&

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { cpus, totalmem, release } from "node:os";
 import { execFileSync } from "node:child_process";
 import { Pool, pathsAt } from "../src/engine";
-import { parseGames, demo } from "../src/game";
+import { parseGames, demo, type RecordGame } from "../src/game";
 import { opening, review, model, type Row } from "../src/review";
 import { defaults, presets, type Mode, type Config } from "../src/shared";
 const samples = [
@@ -37,6 +37,7 @@ try {
   ).trim();
 } catch {}
 let reference: Row[] = [];
+const rowsIn = (g: RecordGame) => [...g.moves.mainline()].length;
 async function run(mode: Mode, preset: Config["preset"], baseline = false) {
   const cfg = { ...defaults, mode, preset };
   const pool = new Pool(pathsAt(resolve("engines")), "");
@@ -54,11 +55,11 @@ async function run(mode: Mode, preset: Config["preset"], baseline = false) {
         cfg,
         (q) => pool.search(baseline ? { ...q, budget: 500000 } : q, cfg),
         (r, stage) => {
-          if (stage === "First look") quick.push(r);
+          if (stage !== "First look") return;
+          quick.push(r);
+          if (r.i === rowsIn(game) - 1) first += performance.now() - start;
         },
-        () => {
-          first += performance.now() - start;
-        },
+        (engine, id, work) => pool.chain(engine, id, work, cfg),
       );
       refined += performance.now() - start;
       result.push(...rows);

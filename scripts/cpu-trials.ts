@@ -26,15 +26,19 @@ for (const n of [0, 1, 2]) {
     try {
       for (const [g, count] of games) {
         const t = performance.now();
+        let seen = 0;
         const rows = await review(
           g,
           count,
           c,
           (q) => pool.search(q, c),
-          () => {},
-          () => {
-            first += performance.now() - t;
+          (_, stage) => {
+            if (stage !== "First look") return;
+            const now = performance.now() - t;
+            first += now - seen;
+            seen = now;
           },
+          (engine, id, work) => pool.chain(engine, id, work, c),
         );
         for (const r of rows) {
           if (r.best.pv[0] === ref[i][1]) matches++;

@@ -1,305 +1,200 @@
-// Learns what the moves of one game say about the rating of the player, from
-// games whose players' real ratings are known, and checks it on players it did
-// not learn from. Writes the game rating part of src/accuracy.json.
-// Run collect-accuracy.mjs and measure-accuracy.ts first.
+// The game rating on Chess.com's scale. Run train-level.py first.
 // tsx scripts/fit-rating.ts scored.json [more.json] [--write]
+//
+// Chess.com does not publish its formula, nor the numbers next to its games.
+// What is public are reports of people about their own reviews: the ratings,
+// the accuracy and the number they were shown. game-ratings.json holds them
+// with their sources. They agree on a simple rule, which this script fits:
+// the average rating of the two players, moved up or down by the accuracy.
+//
+// A game without ratings has only its moves. For those the network of
+// src/level.ts stands in for the ratings.
 import { readFileSync, writeFileSync } from "node:fs";
-import { drops, shares, stands } from "../src/accuracy";
+import { byRatings, hints, total, type Rule } from "../src/accuracy";
+import table from "../src/accuracy.json";
+import { INITIAL_FEN } from "../src/game";
+import { kindsOf, levels } from "../src/level";
+import { walk } from "../src/training";
 import { choices, fold, mean, sides, type Side } from "./calibration";
-
-const files = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-// A handful of moves says nothing, and the app shows no rating for them.
-const data = sides(files).filter((d) => choices(d).length >= 5);
-const R = stands.length,
-  D = drops.length,
-  size = R * D,
-  extras = data[0].parts.length - size;
-const length = (n: number) => Math.log(n / 30);
-/**
- * The table in a form that can be learned under one rule: a larger loss never
- * counts for more. For every standing there is a base, and for every step to
- * a larger loss the amount that step takes away.
- */
-function steps(parts: number[]) {
-  const out: number[] = [];
-  for (let r = 0; r < R; r++) {
-    let tail = 0;
-    const row: number[] = [];
-    for (let j = D - 1; j >= 1; j--) {
-      tail += parts[r * D + j];
-      row.unshift(tail);
-    }
-    out.push(tail + parts[r * D], ...row);
-  }
-  return out;
-}
-const features = (parts: number[], n: number) => [
-  ...steps(parts),
-  ...parts.slice(size),
-  length(n),
-];
-// Steps to a larger loss, losing a forced mate and walking into one can only
-// count against a player.
-const against = [
-  ...Array.from({ length: size }, (_, i) => i % D !== 0),
-  true,
-  true,
-  ...Array(extras - 2 + 1).fill(false),
-];
-const SHRINK = 1e-4;
-/** Least squares where the marked numbers may not be above zero. */
-function learn(set: Side[]) {
-  const X = set.map((d) => features(d.parts, choices(d).length)),
-    y = set.map((d) => d.rating / 1000),
-    p = X[0].length;
-  const G = Array.from({ length: p }, () => new Float64Array(p)),
-    h = new Float64Array(p);
-  for (const [k, x] of X.entries()) {
-    const used: number[] = [];
-    for (let i = 0; i < p; i++) if (x[i]) used.push(i);
-    for (const i of used) {
-      h[i] += x[i] * y[k];
-      for (const j of used) G[i][j] += x[i] * x[j];
-    }
-  }
-  for (let i = 0; i < p; i++) G[i][i] += SHRINK * X.length;
-  const t = new Float64Array(p);
-  for (let sweep = 0; sweep < 600; sweep++) {
-    let moved = 0;
-    for (let i = 0; i < p; i++) {
-      let v = h[i];
-      const g = G[i];
-      for (let j = 0; j < p; j++) if (j !== i) v -= g[j] * t[j];
-      v /= g[i];
-      if (against[i] && v > 0) v = 0;
-      moved += Math.abs(v - t[i]);
-      t[i] = v;
-    }
-    if (moved < 1e-8) break;
-  }
-  // Back to one number for each square of the table.
-  const points: number[] = [];
-  for (let r = 0; r < R; r++) {
-    let v = t[r * D];
-    points.push(v);
-    for (let j = 1; j < D; j++) points.push((v += t[r * D + j]));
-  }
-  return {
-    points: [...points, ...t.slice(size, size + extras)],
-    length: t[size + extras],
-  };
-}
-type Model = ReturnType<typeof learn>;
-const guess = (m: Model, parts: number[], n: number) =>
-  Math.max(
-    100,
-    Math.min(
-      3200,
-      1000 *
-        (parts.reduce((s, v, i) => s + v * m.points[i], 0) +
-          m.length * length(n)),
-    ),
-  );
-// Every player is judged by a table that never saw their games.
-type Row = { d: Side; n: number; whole: number; odd: number; even: number };
-const rows: Row[] = [];
-for (let k = 0; k < 5; k++) {
-  const m = learn(data.filter((d) => fold(d.group) !== k));
-  for (const d of data) {
-    if (fold(d.group) !== k) continue;
-    const own = choices(d),
-      half = (which: number) =>
-        guess(m, shares(own.filter((_, i) => i % 2 === which)), own.length);
-    rows.push({
-      d,
-      n: own.length,
-      whole: guess(m, d.parts, own.length),
-      odd: half(0),
-      even: half(1),
-    });
-  }
-}
-const off = (set: Row[], f: (r: Row) => number) => {
-  const e = set.map((r) => f(r) - r.d.rating),
-    a = e.map(Math.abs).sort((x, y) => x - y);
-  return (
-    "typical " +
-    mean(a).toFixed(0) +
-    ", half within " +
-    a[a.length >> 1].toFixed(0) +
-    ", lean " +
-    mean(e).toFixed(0)
-  );
-};
-const middle = mean(rows.map((r) => r.d.rating));
-console.log(rows.length, "players never seen by their table");
-console.log(
-  "  everybody at the mean rating:",
-  off(rows, () => middle),
-);
-console.log(
-  "  from the moves of the game:  ",
-  off(rows, (r) => r.whole),
-);
-// What the table says on average about players of each rating: the mean of
-// every band of 200 points, merged with a neighbor wherever it would fall as
-// the rating rises, then evened out a little.
-const WIDTH = 200,
-  bands = 14,
-  bandOf = (r: Row) => Math.min(bands - 1, Math.floor(r.d.rating / WIDTH));
-function usual(pick: (r: Row) => number) {
-  const blocks: { sum: number; people: number; bands: number }[] = [];
-  for (let b = 0; b < bands; b++) {
-    const s = rows.filter((r) => bandOf(r) === b);
-    blocks.push({
-      sum: s.reduce((x, r) => x + pick(r), 0),
-      people: s.length,
-      bands: 1,
-    });
-    const value = (x: (typeof blocks)[0]) => x.sum / x.people;
-    while (blocks.length > 1 && value(blocks.at(-1)!) < value(blocks.at(-2)!)) {
-      const last = blocks.pop()!,
-        before = blocks.pop()!;
-      blocks.push({
-        sum: last.sum + before.sum,
-        people: last.people + before.people,
-        bands: last.bands + before.bands,
-      });
-    }
-  }
-  const at = blocks.flatMap((x) => Array(x.bands).fill(x.sum / x.people));
-  // The two ends keep their own value.
-  return at.map((v, i) =>
-    i && i < bands - 1 ? (at[i - 1] + 2 * v + at[i + 1]) / 4 : v,
-  );
-}
-const between = (at: number[], rating: number) => {
-  const x = rating / WIDTH - 0.5,
-    i = Math.max(0, Math.min(at.length - 2, Math.floor(x))),
-    t = Math.max(0, Math.min(1, x - i));
-  return at[i] + t * (at[i + 1] - at[i]);
-};
-const whole = usual((r) => r.whole),
-  odd = usual((r) => r.odd),
-  even = usual((r) => r.even);
-console.log("\nReal rating → what the table says on average");
-console.log(
-  "  " +
-    whole
-      .map((v, b) => b * WIDTH + WIDTH / 2 + " → " + v.toFixed(0))
-      .join(", "),
-);
-// What a game shows above or below the usual: how much of it is the game, and
-// how much is chance? Two halves of one game, odd and even moves, answer that.
-const corr = (x: number[], y: number[]) => {
-  const mx = mean(x),
-    my = mean(y);
-  return (
-    mean(x.map((v, i) => (v - mx) * (y[i] - my))) /
-    Math.sqrt(
-      mean(x.map((v) => (v - mx) ** 2)) * mean(y.map((v) => (v - my) ** 2)),
-    )
-  );
-};
-const shown = (r: Row) => r.whole - between(whole, r.d.rating);
-console.log("\nOwn moves  Players  Halves agree  Whole game holds  Spread");
-const seen: [number, number, number][] = [];
-for (const [lo, hi] of [
-  [5, 16],
-  [16, 24],
-  [24, 32],
-  [32, 44],
-  [44, 60],
-  [60, 999],
-]) {
-  const s = rows.filter((r) => r.n >= lo && r.n < hi),
-    c = corr(
-      s.map((r) => r.odd - between(odd, r.d.rating)),
-      s.map((r) => r.even - between(even, r.d.rating)),
-    ),
-    holds = (2 * c) / (1 + c);
-  seen.push([mean(s.map((r) => r.n)), holds, s.length]);
-  console.log(
-    (lo + "–" + (hi > 99 ? "" : hi)).padEnd(10),
-    String(s.length).padStart(7),
-    c.toFixed(2).padStart(13),
-    holds.toFixed(2).padStart(17),
-    Math.sqrt(mean(s.map((r) => shown(r) ** 2)))
-      .toFixed(0)
-      .padStart(7),
-  );
-}
-// n / (n + steady) is how the trust in an average grows with its length.
-let steady = 1,
-  least = Infinity;
-for (let k = 2; k <= 60; k += 0.5) {
-  const miss = seen.reduce(
-    (s, [n, holds, people]) => s + people * (holds - n / (n + k)) ** 2,
-    0,
-  );
-  if (miss < least) [least, steady] = [miss, k];
-}
-const holds = (n: number) => n / (n + steady);
-// The spread of the part that is the game, in the table's own points.
-const spread = Math.sqrt(mean(rows.map((r) => holds(r.n) * shown(r) ** 2)));
-console.log(
-  "\nA game holds n / (n + " + steady + "). The part that is the game spreads",
-  spread.toFixed(0),
-  "points.",
-);
-// Two games of one player: does a strong showing come back in the next game?
-const byGroup = new Map<string, Row[]>();
-for (const r of rows)
-  byGroup.set(r.d.group, [...(byGroup.get(r.d.group) || []), r]);
-const pairs: [number, number][] = [];
-for (const g of byGroup.values()) {
-  const games = new Map<string, Row[]>();
-  for (const r of g) games.set(r.d.game, [...(games.get(r.d.game) || []), r]);
-  const list = [...games.values()].filter((x) => x.length === 2);
-  if (list.length < 2) continue;
-  // The player the games were found through is in all of them: the rating
-  // that stays put.
-  const stay = (cand: Row) =>
-    mean(
-      list.map((x) =>
-        Math.min(...x.map((y) => Math.abs(y.d.rating - cand.d.rating))),
+/** Weighted least squares over a few columns. */
+function solve(rows: number[][], goal: number[], weight: number[]) {
+  const n = rows[0].length,
+    A = Array.from({ length: n }, (_, i) =>
+      Array.from({ length: n }, (_, j) =>
+        rows.reduce((s, r, k) => s + weight[k] * r[i] * r[j], 0),
       ),
+    ),
+    x = Array.from({ length: n }, (_, i) =>
+      rows.reduce((s, r, k) => s + weight[k] * r[i] * goal[k], 0),
     );
-  const base = (stay(list[0][0]) <= stay(list[0][1]) ? list[0][0] : list[0][1])
-    .d.rating;
-  const mine = list
-    .map((x) =>
-      Math.abs(x[0].d.rating - base) <= Math.abs(x[1].d.rating - base)
-        ? x[0]
-        : x[1],
-    )
-    .filter((x) => Math.abs(x.d.rating - base) < 60);
-  for (let i = 0; i + 1 < mine.length; i += 2)
-    pairs.push([shown(mine[i]), shown(mine[i + 1])]);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const f = A[j][i] / A[i][i];
+      for (let k = i; k < n; k++) A[j][k] -= f * A[i][k];
+      x[j] -= f * x[i];
+    }
+  return x.map((v, i) => v / A[i][i]);
 }
-console.log(
-  "Two games of one player (" + pairs.length + " pairs) agree",
-  corr(
-    pairs.map((p) => p[0]),
-    pairs.map((p) => p[1]),
-  ).toFixed(2),
+const apply = (row: number[], by: number[]) =>
+  row.reduce((s, v, i) => s + v * by[i], 0);
+const { sources, reports } = JSON.parse(
+  readFileSync("scripts/game-ratings.json", "utf8"),
+) as {
+  sources: string[];
+  /** Rating, the opponent's rating, accuracy, the number shown, the source. */
+  reports: [number, number | null, number, number, number][];
+};
+type Report = (typeof reports)[number];
+/** One person's many reviews count for less than many people's one. */
+const trust = reports.map(
+  (r) => 1 / Math.sqrt(reports.filter((x) => x[4] === r[4]).length),
 );
-const model = learn(data);
-if (process.argv.includes("--write")) {
-  const table = JSON.parse(readFileSync("src/accuracy.json", "utf8"));
-  writeFileSync(
-    "src/accuracy.json",
-    JSON.stringify({
-      points: table.points,
-      level: {
-        points: model.points.map((v) => Number(v.toFixed(4))),
-        length: Number(model.length.toFixed(4)),
-        // What the table says on average at 100, 300, 500 and so on.
-        usual: whole.map((v) => Math.round(v)),
-        steady,
-        spread: Math.round(spread),
-      },
-    }),
+/**
+ * Fits the rule. For a given middle and width of the curve the rest is linear,
+ * so those two are searched for. Large misses count by their size, not by
+ * their square: a single odd report does not bend the rule.
+ */
+function learnRule(use: boolean[]): Rule {
+  const set = reports.filter((_, i) => use[i]),
+    weight = trust.filter((_, i) => use[i]),
+    ratings = set.map(([r, o]) => (r + (o ?? r)) / 2),
+    goal = set.map((r) => r[3]);
+  let best = { cost: Infinity, rule: {} as Rule };
+  const look = (middle: number, width: number) => {
+    const rows = set.map((r, i) => [
+      1,
+      ratings[i],
+      Math.tanh((r[2] - middle) / width),
+    ]);
+    let by = solve(rows, goal, weight),
+      cost = 0;
+    for (let round = 0; round < 12; round++) {
+      const miss = rows.map((r, k) => (apply(r, by) - goal[k]) / 150);
+      cost = miss.reduce(
+        (s, e, k) => s + weight[k] * (Math.sqrt(1 + e * e) - 1),
+        0,
+      );
+      by = solve(
+        rows,
+        goal,
+        miss.map((e, k) => weight[k] / Math.sqrt(1 + e * e)),
+      );
+    }
+    if (cost < best.cost)
+      best = {
+        cost,
+        rule: { base: by[0], ratings: by[1], height: by[2], middle, width },
+      };
+  };
+  for (let m = 64; m <= 84; m += 2) for (let w = 9; w <= 27; w += 2) look(m, w);
+  const { middle, width } = best.rule;
+  for (let m = middle - 1.5; m <= middle + 1.5; m += 0.5)
+    for (let w = width - 1.5; w <= width + 1.5; w += 0.5) look(m, w);
+  return best.rule;
+}
+const missed = (rule: Rule, [r, o, a, v]: Report) =>
+  Math.abs(Math.max(100, Math.min(3600, byRatings(rule, r, o ?? r, a))) - v);
+const middling = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+// Each source is judged by a rule that never saw it.
+const blind = reports.map(() => 0);
+for (const n of sources.keys()) {
+  const rule = learnRule(reports.map((r) => r[4] !== n));
+  reports.forEach((r, i) => r[4] === n && (blind[i] = missed(rule, r)));
+}
+const found = learnRule(reports.map(() => true)),
+  rule = Object.fromEntries(
+    Object.entries(found).map(([k, v]) => [k, Number(v.toFixed(3))]),
+  ) as Rule;
+console.log(
+  reports.length + " reports from " + sources.length + " places, each judged",
+  "by a rule that never saw it:",
+  mean(blind).toFixed(0),
+  "off, half within",
+  middling(blind).toFixed(0),
+);
+console.log(rule);
+// The rating a game implies, for games that state none.
+type Player = { d: Side; hints: number[]; accuracy: number; other: number };
+const rows: Player[] = [];
+for (const file of process.argv.slice(2).filter((a) => !a.startsWith("--"))) {
+  const games = JSON.parse(readFileSync(file, "utf8")),
+    data = sides([file]);
+  for (let i = 0; i < data.length; i += 2) {
+    const pair = data.slice(i, i + 2),
+      g = games[Number(pair[0].game.slice(file.length))],
+      moves = pair.flatMap((d) => d.moves).sort((a, b) => a.ply - b.ply),
+      kinds = kindsOf(INITIAL_FEN, walk(g.moves.split(" ")).ucis)!,
+      both = levels(moves, kinds, {
+        control: g.control || (g.time === "blitz" ? "300" : "600"),
+        left: g.clocks,
+      }),
+      played = pair.map((d) => total(d.parts, table.points));
+    for (const [side, d] of pair.entries())
+      if (choices(d).length >= 5)
+        rows.push({
+          d,
+          hints: hints(both[side], both[1 - side], played[side]),
+          accuracy: played[side],
+          other: pair[1 - side].rating,
+        });
+  }
+}
+const learn = (set: Player[]) =>
+  solve(
+    set.map((r) => r.hints),
+    set.map((r) => r.d.rating),
+    set.map(() => 1),
   );
-  console.log("\nWritten to src/accuracy.json");
+if (rows.length) {
+  // Every player is judged by numbers that never saw them.
+  const implied = new Map<Player, number>();
+  for (let k = 0; k < 5; k++) {
+    const by = learn(rows.filter((r) => fold(r.d.group) !== k));
+    for (const r of rows)
+      if (fold(r.d.group) === k)
+        implied.set(r, Math.max(100, apply(r.hints, by)));
+  }
+  const partner = new Map<string, Player[]>();
+  for (const r of rows)
+    partner.set(r.d.game, [...(partner.get(r.d.game) || []), r]);
+  const alone = (r: Player) => {
+      const own = implied.get(r)!,
+        o = partner.get(r.d.game)!.find((x) => x !== r);
+      return byRatings(rule, own, o ? implied.get(o)! : own, r.accuracy);
+    },
+    chess = (r: Player) => byRatings(rule, r.d.rating, r.other, r.d.accuracy),
+    known = (r: Player) => byRatings(rule, r.d.rating, r.other, r.accuracy),
+    off = (a: (r: Player) => number, b: (r: Player) => number) => {
+      const e = rows.map((r) => Math.abs(a(r) - b(r)));
+      return mean(e).toFixed(0) + " off, half within " + middling(e).toFixed(0);
+    };
+  console.log(rows.length, "players of", partner.size, "games");
+  console.log(
+    "the rating a game implies:",
+    off(
+      (r) => implied.get(r)!,
+      (r) => r.d.rating,
+    ),
+  );
+  console.log("against the rule with Chess.com's accuracy:");
+  console.log("  the app, ratings stated:", off(known, chess));
+  console.log("  the app, no ratings:", off(alone, chess));
+  console.log("  rated       players  by the rule  no ratings");
+  for (let low = 200; low < 2600; low += 300) {
+    const set = rows.filter((r) => r.d.rating >= low && r.d.rating < low + 300);
+    if (set.length < 30) continue;
+    console.log(
+      String(low).padStart(6) + "-" + String(low + 299).padEnd(6),
+      String(set.length).padStart(5),
+      mean(set.map(chess)).toFixed(0).padStart(11),
+      mean(set.map(alone)).toFixed(0).padStart(11),
+    );
+  }
+  const saved = { rule, hints: learn(rows).map((x) => Number(x.toFixed(1))) };
+  console.log(saved.hints);
+  if (process.argv.includes("--write")) {
+    writeFileSync("src/rating.json", JSON.stringify(saved, null, 2) + "\n");
+    console.log("Written to src/rating.json");
+  }
 }

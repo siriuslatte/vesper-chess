@@ -98,6 +98,8 @@ export type Row = {
   forced: boolean;
   uncertain: boolean;
   refined: boolean;
+  /** What the best answer wins on the spot, less what the move itself took. */
+  cost?: number;
   /** A plain recapture. Necessary, but not a find. */
   routine?: boolean;
   /** A move anyone finds, see obvious(). */
@@ -281,9 +283,16 @@ export function facts(before: Chess, pv: string[]) {
         }
     }
   }
-  let sac = false;
+  let sac = false,
+    cost = 0;
   if (pv[1]) {
-    const t = dest(pv[1]);
+    const t = dest(pv[1]),
+      hit = value(p, t);
+    if (hit && hit < 100) {
+      const next = p.clone();
+      play(next, pv[1]);
+      cost = hit - Math.max(0, trade(next, t)) - value(before, s);
+    }
     if (
       !san.includes("x") &&
       value(p, t) >= 3 &&
@@ -313,7 +322,7 @@ export function facts(before: Chess, pv: string[]) {
       if (pv.length < 5 && !p.isCheckmate()) sac = false;
     }
   }
-  return { tags, marks, sac, san };
+  return { tags, marks, sac, san, cost };
 }
 function exact(p: Chess, history: Chess[], l: Line): Line {
   const after = p.clone();
@@ -428,47 +437,80 @@ export function classify(
           r.a >= 0.625))
     )
       return "Great";
-    if (
-      prev &&
-      !prev.uncertain &&
-      prev.loss >= 0.1 &&
-      r.b >= 0.625 &&
-      r.loss >= 0.1 &&
-      r.a < 0.59 &&
-      1 - prev.b < 0.59
-    )
-      return "Miss";
-    // Letting a forced mate go, or walking into one, weighs more than the score
-    // alone shows when the game already leaned that way.
-    const mating = (l: Line) => (l.mate && l.mate > 0 ? l.mate : 99);
-    if (mating(r.best) <= 6 && !r.actual.mate && r.loss > 0.02 && r.loss <= 0.2)
-      return "Miss";
-    if (
-      r.actual.mate &&
-      r.actual.mate < 0 &&
-      r.actual.mate >= -6 &&
-      !(r.best.mate && r.best.mate < 0) &&
-      r.loss > 0.02 &&
-      r.loss <= 0.1
-    )
-      return "Mistake";
+    const decided = mating(r);
+    if (decided) return decided;
     if (r.threat && r.loss > 0.02 && r.loss <= 0.1) return "Tricky";
   }
-  return r.loss === 0 && r.best.pv[0] !== r.actual.pv[0]
-    ? "Excellent"
-    : quality(r.loss, c.cuts);
+  if (r.loss === 0 && r.best.pv[0] !== r.actual.pv[0]) return "Excellent";
+  const label = quality(r.loss, c.cuts);
+  if (label !== "Mistake" && label !== "Blunder") return label;
+  // A Blunder loses material on the spot or runs into mate, or throws away
+  // more than half of everything. Any other large loss is a Mistake.
+  const costly = (r.cost || 0) >= 1 || (!!r.actual.mate && r.actual.mate < 0),
+    blunder = label === "Blunder" && (costly || r.loss > 0.5);
+  // A Miss lets the opponent's error go unpunished.
+  if (
+    !blunder &&
+    r.refined &&
+    !r.uncertain &&
+    prev &&
+    !prev.uncertain &&
+    prev.loss >= 0.1 &&
+    r.b >= 0.35
+  )
+    return "Miss";
+  return blunder ? "Blunder" : "Mistake";
+}
+/**
+ * Mates have rules of their own, because a score says little next to one. They
+ * are the ones Chess.com's labels follow without an exception in a thousand
+ * public games. How long the mate is counts, and whether the game was decided
+ * without it.
+ */
+function mating(r: Row) {
+  const had = r.best.mate && r.best.mate > 0 ? r.best.mate : 0,
+    gets = r.actual.mate && r.actual.mate < 0 ? -r.actual.mate : 0;
+  if (had && !(r.actual.mate && r.actual.mate > 0))
+    return had > 2 && (r.actual.cp || 0) > 180 && !gets ? "Good" : "Miss";
+  if (gets && !r.best.mate && (r.best.cp || 0) < -180)
+    return gets <= 3
+      ? "Mistake"
+      : (r.best.cp || 0) <= -650
+        ? "Good"
+        : "Inaccuracy";
+}
+/** Moves that follow each other, in parts of no more than SPAN. */
+export function spans(moves: number[]) {
+  const out: number[][] = [];
+  for (const i of moves) {
+    const part = out.at(-1);
+    if (part && part.at(-1) === i - 1 && part.length < SPAN) part.push(i);
+    else out.push([i]);
+  }
+  return out;
 }
 export const isKey = (x: Row) =>
   x.loss > 0.05 ||
   ["Brilliant", "Great", "Tricky"].includes(x.label) ||
   x.tags.some((t) => t.includes("mate"));
+/**
+ * Runs searches one after the other on one engine that remembers the ones
+ * before, see Pool.chain(). Without it every search stands alone.
+ */
+export type Chain = <T>(
+  engine: Engine,
+  id: unknown,
+  work: (ask: Ask) => Promise<T>,
+) => Promise<T>;
+/** Moves in a row that share one engine memory in the deeper look. */
+const SPAN = 8;
 export async function review(
   game: RecordGame,
   book: number,
   c: Config,
   ask: Ask,
   emit: (row: Row, stage: string, done: number) => void,
-  first = () => {},
+  chain: Chain = (_engine, _id, work) => work(ask),
 ) {
   const { root, history } = mainTrace(game),
     rows: Row[] = [],
@@ -478,12 +520,13 @@ export async function review(
     Number(game.headers.get(p.turn === "white" ? "WhiteElo" : "BlackElo")) ||
     1500;
   const pre = (i: number) => ({ fen: root.fen, moves: root.moves.slice(0, i) });
-  // Every engine request for a move is independent of the other moves, so
-  // gathering can overlap. Labels need the previous move and come later.
-  async function gather(i: number, engine: Engine, deep: boolean) {
+  // What the engine says about a move does not depend on the labels of other
+  // moves, so gathering can overlap. Labels need the previous move and come
+  // later.
+  async function gather(i: number, engine: Engine, deep: boolean, by = ask) {
     const budget = presets[c.preset][engine][+deep],
       m = root.moves[i];
-    const { p, ...v } = await compare(pre(i), m, engine, budget, ask, {
+    const { p, ...v } = await compare(pre(i), m, engine, budget, by, {
       p: history[i],
       history: history.slice(0, i + 1),
     });
@@ -510,6 +553,7 @@ export async function review(
       phase,
       tags: f.tags,
       marks: f.marks,
+      cost: f.cost,
       routine:
         i > 0 &&
         f.san.includes("x") &&
@@ -527,7 +571,7 @@ export async function review(
       !terminal(history[i + 1], history.slice(0, i + 2))
     ) {
       const [reply, alt] = (
-        await ask({ root: pre(i + 1), engine, budget, pv: 2 })
+        await by({ root: pre(i + 1), engine, budget, pv: 2 })
       ).lines;
       const after = history[i + 1];
       // A quiet trap: one good answer, and a natural looking one that fails.
@@ -563,7 +607,7 @@ export async function review(
       !terminal(history[i + 1], history.slice(0, i + 2))
     ) {
       const [taken] = (
-        await ask({ root: pre(i + 1), engine, budget, pv: 1, only: offer })
+        await by({ root: pre(i + 1), engine, budget, pv: 1, only: offer })
       ).lines;
       const line = [m, ...taken.pv];
       if (
@@ -623,11 +667,44 @@ export async function review(
     }
     return row;
   }
+  type Gathered = Awaited<ReturnType<typeof gather>>;
   // Stockfish has several workers, so queue all of its moves at once. Lc0 has
   // one, and its network cache makes the request order part of the result.
-  function schedule(moves: number[], engine: Engine, deep: boolean) {
+  function schedule(
+    moves: number[],
+    engine: Engine,
+    deep: boolean,
+    tick = (_: number) => {},
+  ) {
     if (engine === "lc") return (i: number) => gather(i, engine, deep);
-    const jobs = new Map(moves.map((i) => [i, gather(i, engine, deep)]));
+    const jobs = new Map<number, Promise<Gathered>>();
+    if (!deep) for (const i of moves) jobs.set(i, gather(i, engine, deep));
+    else
+      for (const part of spans(moves)) {
+        // From the last move to the first: by the time a move is judged, the
+        // engine has already seen where it leads. The position after the last
+        // one starts the chain, so that move is no exception.
+        const budget = presets[c.preset][engine][1],
+          end = part.at(-1)! + 1,
+          found = new Map<number, Gathered>(),
+          whole = chain(
+            engine,
+            ["review-1", pre(end), part, budget],
+            async (by) => {
+              if (!terminal(history[end], history.slice(0, end + 1)))
+                await by({ root: pre(end), engine, budget, pv: 2 });
+              for (const i of [...part].reverse()) {
+                found.set(i, await gather(i, engine, deep, by));
+                tick(i);
+              }
+            },
+          );
+        for (const i of part)
+          jobs.set(
+            i,
+            whole.then(() => found.get(i)!),
+          );
+      }
     // A canceled review stops at the first failure. Ignore the others.
     for (const job of jobs.values()) job.catch(() => {});
     return (i: number) => jobs.get(i)!;
@@ -639,15 +716,21 @@ export async function review(
     // The first pass is quick next to the second, so it moves the bar less.
     emit(rows[i], "First look", (0.15 * (i + 1)) / all.length);
   }
-  first();
   const revisit = all.filter(
       (i) =>
         critical.has(i) || (c.preset === "Max" && i >= book && !rows[i].forced),
     ),
-    deep = schedule(revisit, primary, true),
+    settled = new Set<number>(),
+    share = () => 0.15 + (0.85 * settled.size) / revisit.length,
+    // The moves of a chain are done long before the last one is in.
+    tick = (i: number) => {
+      settled.add(i);
+      emit(rows[i], "Looking deeper", share());
+    },
+    deep = schedule(revisit, primary, true, tick),
     verify =
       c.mode === "hybrid" ? schedule(revisit, "sf", true) : () => undefined;
-  for (const [n, i] of revisit.entries()) {
+  for (const i of revisit) {
     // Independent CPU and GPU searches can overlap. Join before proceeding
     // to preserve previous-move context separately for each engine.
     const [main, check] = await Promise.all([deep(i), verify(i)]);
@@ -655,7 +738,8 @@ export async function review(
     if (check) row.verification = finish(check, rows[i - 1]?.verification);
     row.first = { best: score(rows[i].best), actual: score(rows[i].actual) };
     rows[i] = row;
-    emit(row, "Looking deeper", 0.15 + (0.85 * (n + 1)) / revisit.length);
+    settled.add(i);
+    emit(row, "Looking deeper", share());
   }
   return rows;
 }

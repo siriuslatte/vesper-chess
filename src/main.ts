@@ -390,6 +390,8 @@ else
             if (!job.signal.aborted && !win.isDestroyed())
               win.webContents.send("progress", id, row, stage, done);
           },
+          (engine, id, work) =>
+            pool.chain(engine, id, work, c, { signal: job.signal }),
         );
       } finally {
         job.abort();
@@ -411,6 +413,11 @@ else
           c,
           (q) => pool.search(q, c, false, job.signal, true),
           () => {},
+          (engine, id, work) =>
+            pool.chain(engine, id, work, c, {
+              signal: job.signal,
+              gentle: true,
+            }),
         );
       } finally {
         job.abort();

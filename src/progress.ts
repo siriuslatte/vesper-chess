@@ -1,8 +1,10 @@
 // What the student did each day, how the games are going, and what to train
 // next. All of it is worked out from what is already saved on this computer.
 import { accuracy, rated } from "./accuracy";
+import { parseGames } from "./game";
+import { termsOf } from "./level";
 import { lessons } from "./endings";
-import { sideOf, statedRating, takenUp, usualRating } from "./mistakes";
+import { sideOf, takenUp } from "./mistakes";
 import { dayOf, themeOf, type Kept } from "./tactics";
 import type { Book } from "./training";
 import type { Row } from "./review";
@@ -103,16 +105,23 @@ export type Played = {
   date: number;
   white: boolean;
   accuracy: number;
-  /** The level shown in this one game, when it has enough moves to say. */
-  rating?: number;
+  /**
+   * The level shown in this one game, when it has enough moves to say. It
+   * takes some work, so it is read only when someone asks.
+   */
+  readonly rating?: number;
   /** 1 for a win, 0 for a loss, 0.5 for a draw. */
   score?: number;
   rows: Row[];
 };
+/** How a saved game was played. A bot's clock says nothing about its moves. */
+export function termsFor(s: Study) {
+  const terms = termsOf(parseGames(s.pgn)[0]);
+  return s.match ? { fen: terms.fen, ratings: terms.ratings } : terms;
+}
 /** The student's own reviewed games, oldest first. */
 export function played(items: Study[], me: string): Played[] {
-  const out: Played[] = [],
-    usual = usualRating(items, me);
+  const out: Played[] = [];
   for (const s of items) {
     if (s.example || takenUp(s) || !s.report?.complete) continue;
     const side = sideOf(s, me);
@@ -128,19 +137,9 @@ export function played(items: Study[], me: string): Played[] {
       date: s.date,
       white,
       accuracy: accuracy(rows, mine),
-      rating:
-        Number(
-          rated(
-            rows,
-            mine,
-            statedRating(s, side) ??
-              usual ??
-              // People are paired with their equals. A bot is no such pairing.
-              (s.match
-                ? undefined
-                : statedRating(s, white ? "black" : "white")),
-          ),
-        ) || undefined,
+      get rating() {
+        return rated(rows, white, () => termsFor(s));
+      },
       score:
         result === "1/2-1/2"
           ? 0.5
@@ -162,7 +161,7 @@ export function form(games: Played[], last = 10) {
   return {
     games: recent.length,
     accuracy: mean(recent.map((g) => g.accuracy)),
-    rating: mean(recent.flatMap((g) => (g.rating ? [g.rating] : []))),
+    rating: mean(recent.flatMap((g) => g.rating ?? [])),
   };
 }
 export const phases = ["Opening", "Middlegame", "Endgame"] as const;

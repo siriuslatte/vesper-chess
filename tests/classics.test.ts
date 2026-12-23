@@ -120,7 +120,7 @@ test("A guess is judged next to the move of the game", async () => {
     others = legal(at[c.key]).filter((m) => m !== real),
     asked: Query[] = [];
   const ask = remember(
-    engine({ [real]: 300, [others[0]]: 290, [others[1]]: -400 }, asked),
+    engine({ [real]: 300, [others[0]]: 290, [others[1]]: -900 }, asked),
   );
   await look(c, c.key, real, ask);
   const before = asked.length,
