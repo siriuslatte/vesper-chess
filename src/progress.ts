@@ -184,6 +184,8 @@ export type Target =
   | {
       room: "puzzles";
       mode: "rated" | "mistakes" | "again" | "rush" | "vision" | "guess";
+      /** Just these mistakes, by the ids slips() gives them, due or not. */
+      only?: string[];
     }
   | { room: "insights"; tab: InsightTab }
   | { room: "puzzles"; theme: string }

@@ -32,7 +32,10 @@ import { Vision } from "./vision-room";
 import { Guess } from "./guess-room";
 import "./train.css";
 type Run =
-  | { mode: "rated" | "again" | "mistakes" | "rush" | "vision" | "guess" }
+  | {
+      mode: "rated" | "again" | "mistakes" | "rush" | "vision" | "guess";
+      only?: string[];
+    }
   | { mode: "theme"; theme: string };
 const extras = [
   { mode: "rush", name: "Puzzle rush", icon: "clock" },
@@ -88,7 +91,7 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
       ? undefined
       : "theme" in start
         ? { mode: "theme", theme: start.theme, n: 0 }
-        : { mode: start.mode, n: 0 },
+        : { mode: start.mode, only: start.only, n: 0 },
   );
   const begin = (r: Run) => setRun({ ...r, n: ++runs.current });
   function result(task: Task, clean: boolean): Shown {
@@ -132,7 +135,11 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
       <Session
         key={run.n}
         {...{ run, kept, skin, analyze, watch, result }}
-        slips={due}
+        slips={
+          run.mode === "mistakes" && run.only
+            ? run.only.flatMap((id) => all.find((x) => x.id === id) || [])
+            : due
+        }
         again={again}
         leave={leave}
         swap={begin}
