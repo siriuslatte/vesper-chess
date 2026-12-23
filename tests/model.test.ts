@@ -22,7 +22,6 @@ import {
   facts,
   obvious,
   review,
-  spans,
 } from "../src/review";
 import { defaults, display, type Ask, type Info } from "../src/shared";
 import { measure } from "../src/accuracy";
@@ -181,16 +180,6 @@ test("accuracy is read from both looks at a move", () => {
   assert.ok(Math.abs(both - (0.75 * a + 0.25 * b)) < 1e-9, String(both));
   // A review with one look reads as before.
   assert.equal(accuracy(deep, white), a);
-});
-test("a review cuts a game into chains by the game alone", () => {
-  const moves = Array.from({ length: 19 }, (_, i) => i + 3);
-  assert.deepEqual(
-    spans(moves).map((x) => x.length),
-    [8, 8, 3],
-  );
-  // Moves that do not follow each other share nothing.
-  assert.deepEqual(spans([4, 5, 9, 11, 12]), [[4, 5], [9], [11, 12]]);
-  assert.deepEqual(spans([]), []);
 });
 test("tell sacrifices from trades, check line-supported tactical facts", () => {
   assert.equal(

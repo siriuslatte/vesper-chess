@@ -86,7 +86,7 @@
   height: 26px;
 }
 .here-colors button:last-child .piece {
-  filter: brightness(1.9);
+  filter: var(--vivid) brightness(1.9);
 }
 .here .primary {
   height: 46px;

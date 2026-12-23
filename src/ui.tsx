@@ -60,6 +60,7 @@ import {
   model,
   opening,
   compare,
+  ep,
   quality,
   type Row,
   type Report,
@@ -68,6 +69,7 @@ import {
   upgradeConfig,
   presets,
   display,
+  type Query,
   type Search,
   type Config,
 } from "./shared";
@@ -1064,8 +1066,8 @@ function StudyView({
     // Opening a game is looking at its review.
     if (s.fresh) patch({ fresh: false });
     if (old?.complete && !s.example) looked(s.id);
-    const first = onOpening(s, c, env.networkOK);
-    if (first && (!old || start === undefined)) run(first);
+    const first = onOpening(s, c);
+    if (first) run(first);
     return () => {
       job.current = 0;
       counter.current++;
@@ -1088,8 +1090,11 @@ function StudyView({
         // Show a first answer quickly, then replace it with the full search.
         presets[c.preset][engine]
           .reduce(
-            (before, budget) =>
+            (before, budget, at) =>
               before.then(async () => {
+                // A search runs to its end, so the long one waits until the
+                // position stays on the board.
+                if (at) await new Promise((ok) => setTimeout(ok, 600));
                 if (n !== counter.current) return;
                 const x = await window.desk.search(
                   { engine, root: selected.root, pv: c.pv, budget },
@@ -1211,9 +1216,37 @@ function StudyView({
       say("Checking…");
       try {
         const cfg = shown!.config;
-        const q = await compare(view.root, m, r.engine, r.budget, (x) =>
-          window.desk.search(x, cfg),
-        );
+        const ask = (x: Query) => window.desk.search(x, cfg);
+        // The review has searched its own lines already. Any other move needs
+        // two searches, which run side by side.
+        const judged =
+          r.refined && [r.best, r.second, r.actual].find((l) => l?.pv[0] === m);
+        let q: Pick<Row, "best" | "actual" | "a" | "b" | "loss">;
+        if (judged) {
+          const a = ep(judged, r.engine);
+          q = {
+            best: r.best,
+            actual: judged,
+            a,
+            b: r.b,
+            loss: Math.max(0, r.b - a),
+          };
+        } else {
+          const { root } = view,
+            { engine, budget } = r;
+          const own = ask({
+            root,
+            engine,
+            budget,
+            pv: 1,
+            only: m,
+            continuation: true,
+          });
+          own.catch(() => {});
+          q = await compare(root, m, engine, budget, (x) =>
+            x.only ? own : ask(x),
+          );
+        }
         if (n !== counter.current) return;
         const had = q.best.mate ?? 0,
           gets = q.actual.mate ?? 0,
@@ -1382,20 +1415,6 @@ function StudyView({
     );
   });
   const info = analysis?.info || rows[0]?.info;
-  const stats = useMemo(() => {
-    if (!op.name) return "No matching opening.";
-    const group = items
-      .filter((x) => !x.example)
-      .map((x) => parseGames(x.pgn)[0])
-      .filter((x) => opening(x, env.book).name === op.name);
-    return group.length < 3
-      ? "Statistics appear after three games with the same opening."
-      : group.length +
-          " games · White wins / draws / Black wins " +
-          ["1-0", "1/2-1/2", "0-1"]
-            .map((k) => group.filter((g) => tag(g, "Result") === k).length)
-            .join(" / ");
-  }, [op.name, env.book, items.length]);
   const choices = (tree: typeof g.moves, base: number[]) =>
     tree.children.map((n, i) => (
       <button className="outline" key={i} onClick={() => go([...base, i])}>

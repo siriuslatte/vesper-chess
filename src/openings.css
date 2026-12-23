@@ -50,7 +50,7 @@
 .sides .piece {
   width: 26px;
   height: 26px;
-  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+  filter: var(--mute) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 .due {
@@ -89,9 +89,7 @@
   border-radius: 13px;
   border: 1px solid var(--line);
   background: var(--panel);
-  transition:
-    transform 0.16s,
-    border-color 0.16s;
+  transition: transform 0.16s;
 }
 .courses > button:hover {
   transform: translateY(-3px);
@@ -112,7 +110,7 @@
 }
 .diagram .piece {
   display: block;
-  filter: saturate(0.7);
+  filter: var(--mute);
 }
 .courses > button > span {
   display: grid;

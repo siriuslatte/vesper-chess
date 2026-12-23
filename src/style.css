@@ -300,10 +300,22 @@ footer i {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  filter: saturate(0.7) drop-shadow(0 2px 1px #11181040);
+  /* The ivory pictures are muted already, see scripts/pieces.mjs. */
+  --mute: ;
+  --vivid: saturate(1.4286);
+  filter: var(--mute) drop-shadow(0 2px 1px #11181040);
 }
 svg.piece {
   padding: 2.5%;
+}
+/* Its shadow is part of the picture. */
+.board .square .piece.raised {
+  filter: none;
+}
+svg.piece,
+.piece.own-art {
+  --mute: saturate(0.7);
+  --vivid: ;
 }
 .square .piece {
   position: absolute;
@@ -321,7 +333,7 @@ svg.piece {
   box-shadow: inset 0 0 0 0.75cqw #fffdf4d9;
 }
 .drag .piece {
-  filter: saturate(0.7) drop-shadow(0 6px 5px #0e150d73);
+  filter: var(--mute) drop-shadow(0 6px 5px #0e150d73);
 }
 .dot,
 .capture {
@@ -529,6 +541,10 @@ svg.piece {
   color: var(--muted);
   padding: 11px 0;
 }
+/* Inside, because what follows covers the edge below. */
+.tabs button:focus-visible {
+  outline-offset: -2px;
+}
 .tabs .current {
   color: var(--green);
   border-color: var(--green);
@@ -658,6 +674,25 @@ footer button {
   font-size: 13px;
   padding: 6px;
   background: var(--surface);
+}
+/* What scrolls has a solid background, although the same color lies behind it.
+   Only then the browser moves it as one picture. Without it, the window is
+   drawn again at every step, with each piece on the board. */
+.games,
+.home,
+.shelves,
+.courses,
+.train-scroll {
+  background-color: var(--room);
+}
+.moves,
+.content,
+.moment-track,
+.profile-details {
+  background-color: var(--panel);
+}
+.bot-log {
+  background-color: var(--play-panel);
 }
 .moves {
   display: grid;
@@ -1243,11 +1278,11 @@ dd {
 /* Dark pieces need a light edge on the dark interface. */
 .taken .piece,
 .match .piece {
-  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+  filter: var(--mute) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 .taken[data-dark] .piece {
-  filter: brightness(1.9) drop-shadow(0 0 0.5px #f4f3ea)
+  filter: var(--vivid) brightness(1.9) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 header .update {
