@@ -171,7 +171,7 @@
 }
 .sheet > button {
   padding: 0;
-  height: clamp(19px, 2.55vh, 30px);
+  height: clamp(19px, calc(6.2vh - 33px), 36px);
   border-radius: 6px;
   font-weight: 600;
   font-size: 14px;
@@ -276,6 +276,19 @@
   .talk .guide {
     width: 60px;
     height: 60px;
+  }
+  .talk:not(.brief) {
+    gap: 14px;
+  }
+  .talk:not(.brief) .bubble {
+    padding: 10px 12px 11px;
+  }
+  .bubble h2 {
+    font-size: 15.5px;
+  }
+  .bubble p,
+  .review-workspace .bubble p {
+    font-size: 14px;
   }
   .sheet > * {
     grid-template-columns: minmax(0, 1fr) 66px 30px 66px;

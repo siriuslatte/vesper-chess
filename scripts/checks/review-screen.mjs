@@ -1,0 +1,326 @@
+// The review screen at three window sizes: a reviewed game in all three tabs,
+// a line, practice, a game nobody has reviewed, a running review, a finished
+// one without critical moments and an empty board.
+import { patience } from "../test-window.mjs";
+export const start = { season: true };
+// The first one is what the smallest window, 1060 x 720, leaves for the page.
+const sizes = [
+  [1044, 681],
+  [1060, 720],
+  [1394, 900],
+  [1920, 1080],
+];
+export default async function check(t) {
+  const { app, page, room, button, move, shot, size, errors, assert } = t;
+  const tab = (name) =>
+    page.locator(".report .tabs button").filter({ hasText: name }).click();
+  const still = () =>
+    page.evaluate(
+      () =>
+        new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 350))),
+    );
+  /**
+   * Gives the page exactly this size. The test window has no frame once its
+   * size was set, but Windows still adds the room for one.
+   */
+  const fit = async (w, h) => {
+    await size(w - 16, h - 39);
+    await page.waitForFunction(
+      ([w, h]) => innerWidth === w && innerHeight === h,
+      [w, h],
+    );
+    await still();
+  };
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].setMinimumSize(800, 600),
+  );
+  /** Nothing is cut off, nothing scrolls sideways and nothing overlaps. */
+  const sound = async (what) => {
+    const got = await page.evaluate(() => {
+      const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const wide = (s) =>
+        [...document.querySelectorAll(s)]
+          .filter((x) => x.scrollWidth > x.clientWidth + 1)
+          .map((x) => x.className + ": " + x.textContent.slice(0, 40));
+      const title = document.querySelector(".workspace-heading h1");
+      const board = box(".board") || box(".surface"),
+        strip = box(".review-strip"),
+        report = box(".review-workspace .report"),
+        cards = [...document.querySelectorAll(".review-rail > section")].map(
+          (x) => x.getBoundingClientRect(),
+        );
+      return {
+        page: [
+          document.documentElement.scrollWidth - innerWidth,
+          document.documentElement.scrollHeight - innerHeight,
+        ],
+        title: [title.scrollHeight, title.clientHeight],
+        line: parseFloat(getComputedStyle(title).lineHeight),
+        font: parseFloat(getComputedStyle(title).fontSize),
+        wide: wide(
+          ".report .content, .talk, .review-ways, .review-ideas, .review-idea, .move-card .moves, .moments-card, .strip-eval, .review-strip",
+        ),
+        apart:
+          board.right <= report.left && (!strip || report.bottom <= strip.top),
+        rail: cards.every((c, i) => !i || cards[i - 1].bottom <= c.top),
+        nan: /NaN|undefined|null/.test(document.body.innerText),
+      };
+    });
+    assert.ok(got.page[0] <= 0 && got.page[1] <= 0, what + " scrolls");
+    assert.ok(got.title[0] <= got.title[1], what + " cuts the title off");
+    assert.ok(got.line >= got.font * 1.4, what + " has no room for tails");
+    assert.deepEqual(got.wide, [], what);
+    assert.ok(got.apart && got.rail, what + " overlaps");
+    assert.ok(!got.nan, what + " shows a missing number");
+  };
+  const open = async (id) => {
+    await page.evaluate((id) => localStorage.setItem("recent", id), id);
+    await page.reload();
+    await page.locator(".home").waitFor();
+    await room("Review");
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".review-workspace") || !document.body.innerText,
+    );
+    assert.deepEqual(errors, []);
+  };
+  // A game with many key moves.
+  await open("season-14");
+  const pins = page.locator(".review-line-pin");
+  await pins.first().waitFor();
+  assert.equal(await page.locator(".strip-accuracy").count(), 0);
+  assert.equal(
+    await page
+      .locator(".sheet .row-line")
+      .first()
+      .innerText()
+      .then((x) => /^Accuracy\s+\d/.test(x)),
+    true,
+  );
+  await page.getByLabel("Side", { exact: true }).selectOption("Both");
+  for (const [w, h] of sizes) {
+    await fit(w, h);
+    // The icons keep a distance, however many moves the game has.
+    const spots = await pins.evaluateAll((list) =>
+      list.map((x) => x.getBoundingClientRect().x),
+    );
+    assert.ok(spots.length >= 6, "Icons on the line: " + spots.length);
+    assert.ok(
+      spots.every((x, i) => !i || x - spots[i - 1] >= 17),
+      String(spots),
+    );
+    for (const name of ["Overview", "Coach", "Analysis"]) {
+      await tab(name);
+      if (name === "Coach") await pins.nth(2).click();
+      if (name === "Analysis") {
+        await page.locator(".variation").first().waitFor();
+        assert.ok(await pins.count(), "The line stays under Analysis");
+      }
+      await still();
+      await sound(name + " at " + w);
+      await shot(w + "-" + name.toLowerCase());
+    }
+  }
+  await fit(1394, 900);
+  await tab("Coach");
+  // An icon leads to its move, by mouse and by keyboard.
+  const third = await pins.nth(3).getAttribute("aria-label");
+  await pins.nth(3).focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await pins.nth(3).getAttribute("aria-current"), "step");
+  const label = third.split(", ").at(-1);
+  assert.equal(
+    await page.locator(".square .badge").getAttribute("aria-label"),
+    label,
+  );
+  const line = page.getByRole("slider", { name: "Evaluation timeline" });
+  const now = Number(await line.getAttribute("aria-valuenow"));
+  await line.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(Number(await line.getAttribute("aria-valuenow")), now + 1);
+  await line.hover({ position: { x: 300, y: 20 } });
+  await page.locator(".review-line-tip").waitFor();
+  await shot("tip");
+  await page.mouse.move(5, 5);
+  // The two boards: the move as played and the better one.
+  await pins.nth(3).click();
+  assert.equal(await page.locator(".review-ways button").count(), 2);
+  await page.locator(".review-ways button").nth(1).click();
+  await button("Return to position").waitFor();
+  assert.match(await page.locator(".strip-eval strong").innerText(), /\d/);
+  await still();
+  await shot("line");
+  await button("Return to position").click();
+  // Practice shows the material so far and nothing of the review.
+  await button("Retry").click();
+  await button("Return to review").waitFor();
+  assert.equal(await pins.count(), 0);
+  assert.equal(
+    await page.getByRole("slider", { name: "Evaluation timeline" }).count(),
+    0,
+  );
+  await still();
+  await sound("Practice");
+  await shot("retry");
+  // A move that is no better is noted, with what the coach makes of it.
+  await move("e8e7");
+  await page.locator(".review-tries span").first().waitFor();
+  assert.match(
+    await page.locator(".review-focus .bubble").innerText(),
+    /Try again\. Kxe7/,
+  );
+  await still();
+  await shot("tried");
+  await button("Solution").click();
+  assert.match(
+    await page.locator(".review-focus .bubble").innerText(),
+    /The best move is/,
+  );
+  await button("Return to review").click();
+  // The start of the game, the information and a branch.
+  await page.getByTitle("Start", { exact: true }).click();
+  await button("First move").waitFor();
+  await still();
+  await shot("start");
+  await page.locator(".move-card .tabs button").nth(1).click();
+  await still();
+  await shot("info");
+  await page.locator(".move-card .tabs button").nth(0).click();
+  // Without critical moments there is no card, and the moves get its room.
+  const list = () =>
+    page
+      .locator(".move-card")
+      .evaluate((x) => x.getBoundingClientRect().height);
+  const before = await list();
+  const classes = page.getByLabel("Move classification");
+  await classes.selectOption("Brilliant");
+  await page.locator(".moments-card").waitFor({ state: "detached" });
+  assert.ok((await list()) > before + 60);
+  await classes.selectOption("All moves");
+  // Games of our own: one nobody has reviewed, and one with a long name.
+  await page.evaluate(async () => {
+    const db = await new Promise((ok, fail) => {
+      const r = indexedDB.open("vesper", 1);
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => fail(r.error);
+    });
+    const study = (id, pgn, own) => ({
+      id,
+      pgn,
+      original: "",
+      saved: [],
+      attempts: [],
+      date: Date.now(),
+      own,
+    });
+    await new Promise((ok, fail) => {
+      const tx = db.transaction("studies", "readwrite"),
+        put = (x) => tx.objectStore("studies").put(x);
+      put(
+        study(
+          "plain",
+          '[White "Arden"]\n[Black "Blake"]\n\n1. g3 d6 2. Bg2 Nf6 3. d3 g6 4. Nf3 Bg7 5. O-O O-O 6. Nc3 Nc6 7. e4 e5 8. h3 h6 9. Be3 Be6 10. Qd2 Kh7 11. Nh4 Qd7 12. Kh2 a6 *',
+          "White",
+        ),
+      );
+      // Légal's mate: the queen stays where the bishop can take it.
+      put(
+        study(
+          "trap",
+          '[White "Arden"]\n[Black "Blake"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6 5. Nxe5 Bxd1 6. Bxf7+ Ke7 7. Nd5# 1-0',
+          "White",
+        ),
+      );
+      put(
+        study(
+          "empty",
+          '[White "Arden"]\n[Black "Blake"]\n[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]\n\n*',
+          "White",
+        ),
+      );
+      tx.oncomplete = ok;
+      tx.onabort = () => fail(tx.error);
+    });
+    db.close();
+  });
+  await open("plain");
+  await page.locator(".review-stations button").first().waitFor();
+  assert.equal(
+    await page
+      .locator("h1")
+      .innerText()
+      .then((x) => /Hungarian/.test(x)),
+    true,
+  );
+  assert.equal(await page.locator(".moments-card").count(), 0);
+  for (const [w, h] of sizes) {
+    await fit(w, h);
+    for (const name of ["Overview", "Coach", "Analysis"]) {
+      await tab(name);
+      if (name === "Analysis")
+        await page.locator(".variation").first().waitFor();
+      await still();
+      await sound("No review, " + name + " at " + w);
+      if (name !== "Coach") await shot("plain-" + w + "-" + name.toLowerCase());
+    }
+  }
+  await fit(1394, 900);
+  await tab("Overview");
+  await button("Run review").click();
+  await page.locator(".progress").waitFor();
+  await still();
+  await shot("running");
+  await button("Review again").waitFor({ timeout: patience });
+  await still();
+  await sound("A finished review");
+  assert.equal(
+    await page.locator(".moments-card").count(),
+    (await pins.count()) ? 1 : 0,
+  );
+  await shot("finished");
+  // A sacrifice: the coach names the piece that is offered, and its square is
+  // marked on the board.
+  await open("trap");
+  await button("Run review").click();
+  await button("Review again").waitFor({ timeout: patience });
+  await page.locator(".sheet button").filter({ hasText: "Brilliant" }).click();
+  await page.getByText(/You leave your queen on d1 to be taken/).waitFor();
+  assert.match(
+    await page
+      .locator("[data-square=d1]")
+      .evaluate((x) => x.style.backgroundImage),
+    /225, 116, 87/,
+  );
+  await still();
+  await shot("brilliant");
+  // The end of the game under Analysis.
+  await tab("Analysis");
+  await page.getByTitle("End", { exact: true }).click();
+  await page.locator(".review-finish").waitFor();
+  assert.match(
+    await page.locator(".review-finish").innerText(),
+    /1–0\s+Checkmate/,
+  );
+  assert.equal(await page.locator(".strip-eval strong").innerText(), "1–0");
+  await still();
+  await sound("Checkmate");
+  await shot("mate");
+  // An empty board.
+  await open("empty");
+  for (const [w, h] of [sizes[0], sizes[2]]) {
+    await fit(w, h);
+    assert.equal(await page.locator(".review-strip").count(), 0);
+    await tab("Analysis");
+    await page.locator(".variation").first().waitFor();
+    await still();
+    await sound("Empty board, " + w);
+    await shot("empty-" + w);
+  }
+  await tab("Overview");
+  await button("Import a game").waitFor();
+  await still();
+  await shot("empty-overview");
+  await move("e2e4");
+  await page.locator(".move").first().waitFor();
+  await page.locator(".review-strip").waitFor();
+}

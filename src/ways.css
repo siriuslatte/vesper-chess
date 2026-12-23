@@ -1,0 +1,260 @@
+/* Boards and words in the middle of the review. */
+.review-ways,
+.review-stations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 12px;
+}
+.review-stations {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 4px;
+}
+.review-ways > button,
+.review-stations > button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0;
+  padding: 9px 9px 0;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--deep);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.review-ways > button:hover,
+.review-stations > button:hover {
+  border-color: var(--line-bright);
+  background: var(--surface);
+}
+.review-ways .diagram,
+.review-stations .diagram,
+.review-idea .diagram {
+  overflow: hidden;
+  border-radius: 6px;
+}
+.review-ways .diagram {
+  width: min(100%, 25vh);
+}
+.review-stations .diagram {
+  width: 100%;
+}
+.review-ways button > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 33px;
+  font-size: 14px;
+}
+.review-ways .badge {
+  width: 19px;
+  height: 19px;
+}
+.review-ways i {
+  margin-left: auto;
+  color: var(--green);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+/* The moves from there to the position on the little board. */
+.review-ways em {
+  width: 100%;
+  overflow: hidden;
+  padding-bottom: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.review-stations button > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  font-size: 13px;
+}
+.review-stations .badge {
+  width: 17px;
+  height: 17px;
+}
+/* A bubble with nothing but its first line. */
+.bubble:has(> .bubble-head:only-child) {
+  display: grid;
+  align-content: center;
+}
+.bubble-head:only-child {
+  margin: 0;
+}
+/* Practice: the coach alone in the middle, everything else is on the board. */
+.review-focus {
+  display: grid;
+  align-content: center;
+  min-height: 100%;
+}
+.review-focus .talk {
+  grid-template-columns: clamp(66px, 14vh, 132px) minmax(0, 1fr);
+  align-items: center;
+}
+.review-focus .guide {
+  width: clamp(66px, 14vh, 132px);
+  height: clamp(66px, 14vh, 132px);
+}
+.review-focus .bubble {
+  align-self: center;
+}
+.review-focus .bubble:before {
+  bottom: calc(50% - 9px);
+}
+.review-focus .review-tries {
+  justify-content: center;
+}
+/* The moves of a line, with their numbers. */
+.review-moves small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.variation.review-idea {
+  display: grid;
+  grid-template-columns: clamp(74px, 13.5vh, 146px) minmax(0, 1fr);
+  align-items: start;
+  gap: 13px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 10px;
+  border-radius: 11px;
+  background: var(--deep);
+}
+.review-idea:hover {
+  border-color: var(--line-bright);
+}
+.review-idea > span {
+  padding-top: 2px;
+  line-height: 1.5;
+}
+.review-idea b {
+  display: inline-block;
+  margin-right: 5px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.review-idea strong {
+  font-size: 16px;
+}
+.review-idea em {
+  display: block;
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.review-idea em span {
+  color: #e2e6dc;
+}
+.review-idea.waiting {
+  height: calc(clamp(74px, 13.5vh, 146px) + 22px);
+  margin: 0 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  animation: review-wait 1.1s infinite alternate ease-in-out;
+}
+@keyframes review-wait {
+  to {
+    background: var(--surface);
+  }
+}
+.review-finish {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--deep);
+}
+.review-finish > div {
+  display: flex;
+}
+.review-finish .piece {
+  width: clamp(76px, 14vh, 130px);
+  height: clamp(76px, 14vh, 130px);
+  filter: drop-shadow(0 0 0.8px #f4f3ea) drop-shadow(0 6px 10px #0006);
+}
+.review-finish strong {
+  color: var(--green);
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+.review-finish b {
+  font-size: 16px;
+}
+.review-tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.review-tries span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px 6px 8px;
+  border: 1px solid #6d4540;
+  border-radius: 8px;
+  background: #3a2927;
+  font-weight: 600;
+}
+.review-tries .ok {
+  border-color: #4e5f3d;
+  background: #2e3829;
+}
+.review-turn h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.review-turn {
+  margin-bottom: 11px;
+}
+.review-side {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-right: 3px;
+  border-radius: 8px;
+}
+.review-side .piece {
+  width: 29px;
+  height: 29px;
+}
+.review-thinks {
+  animation: review-think 0.8s infinite alternate ease-in-out;
+}
+@keyframes review-think {
+  to {
+    opacity: 0.25;
+  }
+}
+/* In a small window the coach, the better move and both boards fit at once. */
+@media (max-height: 800px) {
+  .review-stations > button:nth-child(n + 4) {
+    display: none;
+  }
+  .review-ways .diagram {
+    width: min(100%, 14.5vh);
+  }
+  .review-ways em {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-idea.waiting,
+  .review-thinks {
+    animation: none;
+  }
+}

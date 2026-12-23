@@ -934,28 +934,6 @@ dd {
 .player b {
   font-size: 15px;
 }
-.timeline {
-  padding: 12px var(--p) 0;
-  flex: none;
-}
-.timeline-label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  margin-bottom: 6px;
-}
-.timeline-label strong {
-  color: var(--green);
-  font-variant-numeric: tabular-nums;
-}
-.chart-fill {
-  fill: #2d3930;
-}
-.overview .chart {
-  height: clamp(45px, 6.8vh, 74px);
-}
 .insight {
   display: flex;
   align-items: center;
@@ -1085,13 +1063,6 @@ dd {
   }
   .tabs button {
     padding-block: 8px;
-  }
-  .timeline {
-    padding-top: 8px;
-  }
-  .chart,
-  .overview .chart {
-    height: 40px;
   }
   .moves {
     flex-basis: 55px;
