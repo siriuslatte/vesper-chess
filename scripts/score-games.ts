@@ -15,8 +15,9 @@ import { createInterface } from "node:readline";
 import { flat } from "../src/accuracy";
 import { pathsAt } from "../src/engine";
 import { INITIAL_FEN, legal, parseGames } from "../src/game";
-import { theory } from "../src/review";
+import { theory } from "../src/theory";
 import { walk } from "../src/training";
+import { known } from "./known";
 const [from, to, engines = "4", sizes = "100000,250000,500000,1000000"] =
   process.argv.slice(2);
 const stops = sizes.split(",").map(Number),
@@ -59,20 +60,16 @@ class Reader {
     });
   }
 }
-const book = Array.from("abcde", (k) =>
-    readFileSync(`assets/${k}.tsv`, "utf8"),
-  ).join("\n"),
-  replies = JSON.parse(readFileSync("assets/replies.json", "utf8")),
-  lines = (file: string) =>
-    readFileSync(file, "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => JSON.parse(l));
+const lines = (file: string) =>
+  readFileSync(file, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
 if (!existsSync(to)) writeFileSync(to, "");
-const known = new Set(lines(to).map((g) => g.id)),
+const finished = new Set(lines(to).map((g) => g.id)),
   games = lines(from)
     .map((g, id) => ({ ...g, id }))
-    .filter((g) => !known.has(g.id)),
+    .filter((g) => !finished.has(g.id)),
   start = Date.now();
 let done = 0;
 await Promise.all(
@@ -97,12 +94,13 @@ await Promise.all(
           best[k][i] = x.best;
         }
       }
+      const book = theory(parseGames(g.moves)[0], known);
       appendFileSync(
         to,
         JSON.stringify({
           ...g,
           ucis: ucis.join(" "),
-          book: theory(parseGames(g.moves)[0], book, replies),
+          book: ucis.map((_, i) => +book.has(i)).join(""),
           forced: ucis
             .map((_, i) => +(legal(history[i]).length === 1))
             .join(""),

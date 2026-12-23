@@ -8,7 +8,8 @@ import { z } from "zod";
 import { Pool, pathsAt } from "./engine";
 import { BotSession } from "./bot-engine";
 import { parseGames, position } from "./game";
-import { review, theory } from "./review";
+import { review } from "./review";
+import { knownPositions, theory } from "./theory";
 import { home, log, releaseHost, testing, updates } from "./home";
 import { Releases } from "./releases";
 import * as backups from "./backup-files";
@@ -30,6 +31,9 @@ const replies = data("replies"),
 const book = Array.from("abcde", (k) =>
   readFileSync(join(base, "assets", k + ".tsv"), "utf8").trim(),
 ).join("\n");
+let positions: Set<string> | undefined;
+/** The opening book is worked out when the first review needs it. */
+const known = () => (positions ??= knownPositions(book, data("theory")));
 const settingsFile = join(home, "paths.json");
 const pathSchema = z.string().regex(/^[a-zA-Z]:\\[^\r\n\x00]+$/);
 let paths = { ...bundled };
@@ -386,7 +390,7 @@ else
       try {
         return await review(
           g,
-          theory(g, book, replies),
+          theory(g, known()),
           c,
           (q) => pool.search(q, c, false, job.signal),
           (row, stage, done) => {
@@ -412,7 +416,7 @@ else
       try {
         return await review(
           g,
-          theory(g, book, replies),
+          theory(g, known()),
           c,
           (q) => pool.search(q, c, false, job.signal, true),
           () => {},

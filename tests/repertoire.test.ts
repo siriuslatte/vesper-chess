@@ -20,7 +20,9 @@ import {
   weakSpots,
 } from "../src/repertoire";
 import { accuracy } from "../src/accuracy";
-import { theory, type Row } from "../src/review";
+import type { Row } from "../src/review";
+import { theory } from "../src/theory";
+import { known as positions } from "../scripts/known";
 import type { Study } from "../src/store";
 import { catalog, walk, type Replies } from "../src/training";
 import { season, STUDENT } from "./season";
@@ -80,9 +82,12 @@ test("positions along a game are the ones the chess rules give", () => {
 test("known moves of a game without a review are the ones a review would name", () => {
   let same = 0;
   for (const g of games) {
-    const labelled = known(g, book, replies),
-      found = known({ ...g, rows: [] }, book, replies),
-      review = theory(parseGames(g.s.pgn)[0], book, replies);
+    const labelled = known(g, positions),
+      found = known({ ...g, rows: [] }, positions),
+      review = Math.max(
+        0,
+        ...[...theory(parseGames(g.s.pgn)[0], positions)].map((i) => i + 1),
+      );
     // A review takes a costly move out of the book, never the other way.
     assert.ok(labelled <= found, g.opening);
     if (found === review) same++;
@@ -95,8 +100,7 @@ test("tells apart who left the known moves first", () => {
   const [mine1] = looks(
     read(game("a", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Na3 Nf6 5. d3")),
     "white",
-    book,
-    replies,
+    positions,
   );
   assert.equal(mine1.left, "you");
   assert.equal(mine1.known, 6);
@@ -104,27 +108,20 @@ test("tells apart who left the known moves first", () => {
   const [theirs] = looks(
     read(game("b", "1. e4 e5 2. Nf3 Nc6 3. Bc4 a5 4. O-O Nf6")),
     "white",
-    book,
-    replies,
+    positions,
   );
   assert.equal(theirs.left, "foe");
   assert.equal(theirs.known, 5);
   assert.equal(theirs.turn!.ply, 6);
   // A game that ends inside the known moves was left by nobody.
-  const [short] = looks(
-    read(game("c", "1. e4 e5 2. Nf3")),
-    "white",
-    book,
-    replies,
-  );
+  const [short] = looks(read(game("c", "1. e4 e5 2. Nf3")), "white", positions);
   assert.equal(short.left, undefined);
   assert.equal(short.turn, undefined);
   // An opponent who leaves and never sees an answer gives no turn.
   const [gone] = looks(
     read(game("d", "1. e4 e5 2. Nf3 Nc6 3. Bc4 a5")),
     "white",
-    book,
-    replies,
+    positions,
   );
   assert.equal(gone.left, "foe");
   assert.equal(gone.turn, undefined);
@@ -137,8 +134,7 @@ test("the same position counts as one, whatever the order of the moves", () => {
         game("c", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Ng1 d6", { date: 3 }),
       ),
       "white",
-      book,
-      replies,
+      positions,
     ),
     all = exits(list, "you");
   assert.equal(all.length, 1);
@@ -176,7 +172,7 @@ test("a rare named position still knows its usual move", () => {
 });
 test("families and variations add up, the most played first", () => {
   for (const side of ["white", "black"] as const) {
-    const list = looks(games, side, book, replies),
+    const list = looks(games, side, positions),
       all = families(list);
     assert.equal(
       all.reduce((s, f) => s + f.games, 0),
@@ -199,15 +195,15 @@ test("families and variations add up, the most played first", () => {
     }
   }
   assert.equal(
-    families(looks(games, "white", book, replies))[0].name,
+    families(looks(games, "white", positions))[0].name,
     "Italian Game",
   );
 });
 test("the opening accuracy is the one Home would give", () => {
   let told = 0;
   for (const x of [
-    ...looks(games, "white", book, replies),
-    ...looks(games, "black", book, replies),
+    ...looks(games, "white", positions),
+    ...looks(games, "black", positions),
   ]) {
     const own = (r: Row) => r.white === x.g.white && r.phase === "Opening";
     if (x.accuracy === undefined) continue;
@@ -218,14 +214,14 @@ test("the opening accuracy is the one Home would give", () => {
 });
 test("a game without a review counts for results, not for accuracy", () => {
   const bare = games.map((g) => ({ ...g, rows: [] })),
-    all = tally(looks(bare, "white", book, replies)),
-    full = tally(looks(games, "white", book, replies));
+    all = tally(looks(bare, "white", positions)),
+    full = tally(looks(games, "white", positions));
   assert.equal(all.score, full.score);
   assert.equal(all.accuracy, undefined);
   assert.equal(all.judged, 0);
   assert.ok(full.accuracy);
   assert.ok(full.judged > 3 && full.judged <= full.games);
-  assert.deepEqual(weakSpots(looks(bare, "white", book, replies), ids), []);
+  assert.deepEqual(weakSpots(looks(bare, "white", positions), ids), []);
   // Nothing at all is no reason for NaN.
   const none = tally([]);
   assert.equal(none.games, 0);
@@ -238,7 +234,7 @@ test("games that begin in another position have no opening", () => {
     }),
   );
   assert.equal(list.length, 1);
-  assert.deepEqual(looks(list, "white", book, replies), []);
+  assert.deepEqual(looks(list, "white", positions), []);
   // Files from elsewhere are not always written as tidily.
   const loose = read(
     game("b", "1. Kd2 Kd7", {
@@ -246,11 +242,11 @@ test("games that begin in another position have no opening", () => {
     }),
   );
   assert.equal(loose.length, 1);
-  assert.deepEqual(looks(loose, "white", book, replies), []);
+  assert.deepEqual(looks(loose, "white", positions), []);
 });
 test("weak spots are the student's costly moves, and practice finds them", () => {
   for (const side of ["white", "black"] as const) {
-    const list = looks(games, side, book, replies),
+    const list = looks(games, side, positions),
       spots = weakSpots(list, ids);
     assert.ok(spots.length > 5);
     for (const [n, x] of spots.entries()) {
@@ -280,7 +276,7 @@ test("weak spots are the student's costly moves, and practice finds them", () =>
   }
 });
 test("the same mistake in several games is one weak spot", () => {
-  const spots = weakSpots(looks(games, "white", book, replies), ids),
+  const spots = weakSpots(looks(games, "white", positions), ids),
     top = spots[0],
     again = structuredClone({ ...top.g, s: undefined }) as unknown as Mine,
     good = structuredClone(again);
@@ -289,10 +285,7 @@ test("the same mistake in several games is one weak spot", () => {
   again.date++;
   good.id = "good";
   good.rows[top.ply].label = "Best";
-  const [x] = weakSpots(
-    looks([top.g, again, good], "white", book, replies),
-    ids,
-  );
+  const [x] = weakSpots(looks([top.g, again, good], "white", positions), ids);
   assert.equal(x.wrong, 2);
   assert.equal(x.reached, 3);
   assert.equal(x.g.id, "again");
@@ -302,7 +295,7 @@ test("the same mistake in several games is one weak spot", () => {
 });
 test("leaving moves carry a better or a usual one that is legal", () => {
   for (const side of ["white", "black"] as const) {
-    const list = looks(games, side, book, replies);
+    const list = looks(games, side, positions);
     for (const who of ["you", "foe"] as const)
       for (const x of exits(list, who)) {
         const g = parseGames(x.g.s.pgn)[0],
@@ -334,7 +327,7 @@ test("three thousand games are read without a stall", () => {
   ).flat();
   const spent = () => {
     const from = performance.now(),
-      list = looks(many, "black", book, replies);
+      list = looks(many, "black", positions);
     for (const f of families(list).slice(0, 1))
       for (const who of ["you", "foe"] as const) exits(f.list, who);
     weakSpots(list, ids);

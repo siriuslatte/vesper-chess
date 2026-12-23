@@ -28,7 +28,7 @@ test("queens left to be taken in famous games are Brilliant", async () => {
       const game = parseGames('[FEN "' + fen + '"]\n\n' + moves + " *")[0];
       const rows = await review(
         game,
-        0,
+        new Set(),
         c,
         (x) => pool.search(x, c),
         () => {},

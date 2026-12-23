@@ -7,6 +7,7 @@ import { accuracy } from "./accuracy";
 import { sans as write, uci } from "./game";
 import type { Mine } from "./games";
 import type { Row } from "./review";
+import { LIMIT } from "./theory";
 import { catalog, familyOf, walk, type Replies, type Side } from "./training";
 /** Results and accuracy are only told from this many games on. */
 export const ENOUGH = 3;
@@ -118,45 +119,27 @@ function named(book: string) {
 const total = (node: Replies[string]) => node.reduce((s, r) => s + r[1], 0),
   times = (node: Replies[string], san: string) =>
     node.find((r) => r[0] === clean(san))?.[1] || 0;
-/** A move enough people play, by the rule that labels it "Book" in a review. */
+/** A move enough people play to call it usual. */
 function popular(node: Replies[string] = [], san: string) {
   const n = times(node, san);
   return n >= 100 && n / total(node) >= 0.1;
 }
-/** A move that leads to where most people come by another order of moves. */
-const returns = (
-  node: Replies[string] = [],
-  san: string,
-  next: Replies[string] = [],
-) => total(next) >= 100 && times(node, san) < total(next) / 2;
 /**
  * How many half-moves of a game are known. A review has labelled them. In
- * other games they are found the way a review finds them, along the named
- * lines and then along popular moves. A game that comes back to a known
- * position by an order of its own never left.
+ * other games they are found the way a review finds them, by the positions of
+ * the book. A game that comes back to a known position by an order of its own
+ * never left, unless an error lies between.
  */
 export function known(
-  g: Pick<Mine, "rows" | "sans" | "ucis">,
-  book: string,
-  replies: Replies,
+  g: Pick<Mine, "rows" | "ucis">,
+  positions: ReadonlySet<string>,
 ) {
   const position = follow(g.ucis);
-  let n = 0,
-    path = "";
-  if (g.rows.length) while (g.rows[n]?.label === "Book") n++;
-  else {
-    const { paths } = named(book);
-    while (n < g.sans.length && paths.has((path += clean(g.sans[n]) + " ")))
-      n++;
-  }
-  for (let node = replies[position(n)]; n < Math.min(14, g.sans.length);) {
-    const san = g.sans[n],
-      next = replies[position(n + 1)];
-    // No book move costs this much, see classify() in review.ts.
-    if (g.rows[n]?.loss > 0.1) break;
-    if (!popular(node, san) && !returns(node, san, next)) break;
-    node = next;
-    n++;
+  let n = 0;
+  for (let i = 0; i < Math.min(LIMIT, g.ucis.length); i++) {
+    const label = g.rows[i]?.label;
+    if (label ? label === "Book" : positions.has(position(i + 1))) n = i + 1;
+    else if (["Mistake", "Miss", "Blunder"].includes(label)) break;
   }
   return n;
 }
@@ -204,15 +187,14 @@ function sharpness(g: Mine) {
 export function looks(
   games: Mine[],
   side: Side,
-  book: string,
-  replies: Replies,
+  positions: ReadonlySet<string>,
 ): Look[] {
   const out: Look[] = [],
     first = side === "white" ? 0 : 1;
   for (const g of games) {
     if (g.white !== (side === "white") || !opened(g)) continue;
     const position = follow(g.ucis),
-      n = known(g, book, replies),
+      n = known(g, positions),
       left =
         n >= g.sans.length
           ? undefined

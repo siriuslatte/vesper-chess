@@ -8,7 +8,9 @@ import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { Pool, pathsAt } from "../src/engine";
 import { parseGames } from "../src/game";
-import { review, theory, type Row } from "../src/review";
+import { review, type Row } from "../src/review";
+import { theory } from "../src/theory";
+import { known } from "./known";
 import { defaults, type Config, type Line } from "../src/shared";
 type Raw = {
   control: string;
@@ -82,10 +84,6 @@ const clock = (s: number) =>
   ":" +
   String(s % 60).padStart(2, "0");
 const pool = new Pool(pathsAt(resolve("engines")), ""),
-  book = Array.from("abcde", (k) =>
-    readFileSync("assets/" + k + ".tsv", "utf8").trim(),
-  ).join("\n"),
-  replies = JSON.parse(readFileSync("assets/replies.json", "utf8")),
   c: Config = { ...defaults, threads: 4, preset: "Quick" };
 const short = (l?: Line) => l && { ...l, pv: l.pv.slice(0, 6), wdl: undefined };
 const games = [];
@@ -125,7 +123,7 @@ for (const [n, { raw, side }] of order.entries()) {
   const g = parseGames(pgn)[0],
     rows = await review(
       g,
-      theory(g, book, replies),
+      theory(g, known),
       c,
       (q) => pool.search(q, c),
       () => {},

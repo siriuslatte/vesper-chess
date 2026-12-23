@@ -66,7 +66,7 @@ test("an offer in a short first line gets a deeper look", async () => {
       const budgets: number[] = [];
       await review(
         parseGames('[FEN "' + fen + '"]\n\n1. ' + move + " *")[0],
-        0,
+        new Set(),
         { ...defaults, preset: "Balanced" },
         async ({ budget }) => {
           budgets.push(budget);

@@ -2,6 +2,7 @@
 // where the known moves end, and the positions that keep costing points.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import replyData from "../assets/replies.json";
+import often from "../assets/theory.json";
 import { arrow } from "./arrow";
 import { Icon, Piece, type Theme } from "./art";
 import { Badge } from "./badge";
@@ -27,9 +28,17 @@ import {
   type Spot,
   type Tally,
 } from "./repertoire";
+import { knownPositions, type Tree } from "./theory";
 import { walk, type Replies, type Side } from "./training";
 import "./opening-report.css";
 const replies = replyData as unknown as Replies;
+let shelf: { book: string; all: Set<string> } | undefined;
+/** The positions of the opening book. Working them out takes a moment. */
+function positions(book: string) {
+  if (shelf?.book !== book)
+    shelf = { book, all: knownPositions(book, often as Tree) };
+  return shelf.all;
+}
 /** What was looked at last, so a visit to a game does not lose the place. */
 const place: { side?: Side; family?: string; branch?: string } = {};
 export function OpeningReport(props: PageProps) {
@@ -43,7 +52,7 @@ export function OpeningReport(props: PageProps) {
     place.side || (count.white || !count.black ? "white" : "black"),
   );
   const list = useMemo(
-    () => looks(games, side, book, replies),
+    () => looks(games, side, positions(book)),
     [games, side, book],
   );
   const exercises = useMemo(
