@@ -691,7 +691,7 @@ export async function review(
             engine,
             ["review-1", pre(end), part, budget],
             async (by) => {
-              if (!history[end].isEnd())
+              if (!terminal(history[end], history.slice(0, end + 1)))
                 await by({ root: pre(end), engine, budget, pv: 2 });
               for (const i of [...part].reverse()) {
                 found.set(i, await gather(i, engine, deep, by));
