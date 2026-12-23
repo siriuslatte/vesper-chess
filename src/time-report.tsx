@@ -10,6 +10,7 @@ import { replay } from "./game";
 import type { Mine, PageProps } from "./games";
 import { formatTime } from "./match";
 import type { Speed } from "./online";
+import { speedName } from "./sync";
 import {
   byPace,
   byPhase,
@@ -18,6 +19,7 @@ import {
   kinds,
   longest,
   lows,
+  people,
   rushed,
   timed,
   TROUBLE,
@@ -26,20 +28,16 @@ import {
   type Rush,
 } from "./pace";
 import "./time-report.css";
-const names: Record<Speed | "all", string> = {
-  all: "All",
-  bullet: "Bullet",
-  blitz: "Blitz",
-  rapid: "Rapid",
-  daily: "Daily",
-};
+const names = { ...speedName, all: "All" };
 const percent = (x: number) => Math.round(x * 100) + "%";
 const clock = (s: number) => formatTime(s * 1000);
-/** How long a think took: "4.2 s", "38 s" or "1:27". */
+/** How long a think took: "4.2 s", "38 s" or "1:27". No move takes no time. */
 const took = (s: number) =>
   s >= 59.5
     ? clock(Math.round(s))
-    : (s < 9.95 && s % 1 ? s.toFixed(1) : Math.round(s)) + " s";
+    : s < 0.05
+      ? "<1 s"
+      : (s < 9.95 && s % 1 ? s.toFixed(1) : Math.round(s)) + " s";
 type Open = PageProps["open"];
 /** The two clocks through the game, with the numbers of one move above it. */
 function Course({ points }: { points: Point[] }) {
@@ -66,7 +64,7 @@ function Course({ points }: { points: Point[] }) {
     <div className="card time-course">
       <div className="time-head">
         <h2>Time left</h2>
-        <dl aria-live="polite">
+        <dl>
           <div>
             <dt>Move</dt>
             <dd>{now.move}</dd>
@@ -107,7 +105,14 @@ function Course({ points }: { points: Point[] }) {
           onPointerLeave={() => look(undefined)}
           onBlur={() => look(undefined)}
           onKeyDown={(e) => {
-            const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+            const step = {
+              ArrowLeft: -1,
+              ArrowDown: -1,
+              ArrowRight: 1,
+              ArrowUp: 1,
+              Home: -last,
+              End: last,
+            }[e.key];
             if (!step) return;
             e.preventDefault();
             look(Math.max(0, Math.min(last, (at ?? last) + step)));
@@ -183,7 +188,7 @@ function Parts({ games }: { games: Mine[] }) {
           .map((p) => (
             <span
               key={p.phase}
-              className={p.phase}
+              className={"time-" + p.phase}
               style={{ flexGrow: p.share }}
               title={p.phase + " · " + percent(p.share) + " of your time"}
             />
@@ -191,7 +196,7 @@ function Parts({ games }: { games: Mine[] }) {
       </div>
       {list.map((p) => (
         <div key={p.phase} className="time-part" title={p.moves + " moves"}>
-          <span className={"time-chip " + p.phase}>
+          <span className={"time-chip time-" + p.phase}>
             <Piece k={pieces[p.phase]} />
           </span>
           <div>
@@ -295,7 +300,8 @@ function Paces({ list }: { list: ReturnType<typeof byPace> }) {
         }
       >
         <b>{percent(c.rate)}</b>
-        <i style={{ height: (c.rate * 100) / most + "%" }} />
+        {/* The highest one leaves room for the number above it. */}
+        <i style={{ height: "calc((100% - 22px) * " + c.rate / most + ")" }} />
       </div>
     );
   return (
@@ -381,7 +387,7 @@ function Longest({
       <h2>Longest thinks</h2>
       {list.map((x) => (
         <button
-          key={x.g.id + x.i}
+          key={x.g.id + ":" + x.i}
           title={x.g.foe}
           onClick={() => open(x.g.id, x.i + 1)}
         >
@@ -453,7 +459,9 @@ export function TimeReport({ games, me, theme, go, open }: PageProps) {
       rush: rushed(list, me),
       paces: paces.some((p) => p.me.rate !== undefined) ? paces : undefined,
       long: longest(list, 6),
-      reviewed: list.some((g) => g.rows.length),
+      // A quiet word about rushing takes a few reviews, or all there are.
+      reviewed: list.filter((g) => g.rows.length).length,
+      next: list.findLast((g) => !g.rows.length),
     };
   }, [all, speed, me]);
   const play = (
@@ -482,7 +490,9 @@ export function TimeReport({ games, me, theme, go, open }: PageProps) {
         </div>
       </div>
     );
-  const missing = FEW - x.list.length;
+  const missing = FEW - x.list.length,
+    goal = Math.min(FEW, x.list.length),
+    calm = x.reviewed >= goal;
   return (
     <div className="time">
       <div className="time-top">
@@ -496,12 +506,11 @@ export function TimeReport({ games, me, theme, go, open }: PageProps) {
           </button>
         ))}
         <div className="spacer" />
-        {missing <= 0 && (
+        {/* The chart names the colors itself. */}
+        {missing <= 0 && x.line.length < 2 && !!people(x.list).length && (
           <>
             <span className="time-key me">You</span>
-            {x.list.some((g) => !g.bot) && (
-              <span className="time-key foe">Opponents</span>
-            )}
+            <span className="time-key foe">Opponents</span>
           </>
         )}
       </div>
@@ -537,18 +546,19 @@ export function TimeReport({ games, me, theme, go, open }: PageProps) {
           />
         ) : (
           <div className="card time-few">
-            <Guide mood={x.reviewed ? "happy" : "calm"} />
+            <Guide mood={calm ? "happy" : "calm"} />
             <b>
-              {x.reviewed
-                ? "You had the time and you took it. No rushed mistakes here."
-                : "Review one of these games and I’ll look for moves you rushed."}
+              {calm
+                ? "I looked for rushed mistakes here and found none. Nice."
+                : "Review these games and I’ll look for moves you rushed."}
             </b>
-            {!x.reviewed && (
+            {!calm && x.next && (
               <>
                 <div className="spacer" />
+                <Ring done={x.reviewed} goal={goal} />
                 <button
                   className="primary"
-                  onClick={() => go({ room: "review", id: x.list.at(-1)!.id })}
+                  onClick={() => go({ room: "review", id: x.next!.id })}
                 >
                   Review <Icon name="arrow" />
                 </button>

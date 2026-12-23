@@ -28,15 +28,15 @@ export default async function check({
             a.effect.getComputedTiming().endTime === Infinity,
         ),
     );
-    // Nothing is wider than its card and no text is cut off. Only the flag of
-    // a lost game may lean over the bars beside it.
+    // Nothing is wider than its card and no text is cut off. Only a long name
+    // ends in dots, and the flag of a lost game may lean over the next bars.
     assert.deepEqual(
       await page.evaluate(() =>
         [...document.querySelectorAll(".time, .time *")]
           .filter(
             (e) =>
               e instanceof HTMLElement &&
-              !e.closest(".diagram, .time-plot, .time-low") &&
+              !e.closest(".diagram, .time-plot, .time-low, .time-name") &&
               e.scrollWidth > e.clientWidth + 1 &&
               e.clientWidth,
           )
@@ -64,6 +64,22 @@ export default async function check({
   assert.equal(await slips.count(), 4);
   await picture("usual");
   await picture("usual-end", true);
+  // The columns are as high as their numbers say, each against the tallest.
+  const columns = await page
+    .locator(".time-columns .me, .time-columns .foe")
+    .evaluateAll((list) =>
+      list.map((e) => [
+        parseInt(e.innerText),
+        e.querySelector("i").getBoundingClientRect().height,
+      ]),
+    );
+  assert.equal(columns.length, 6);
+  const tall = columns.reduce((a, b) => (b[1] > a[1] ? b : a));
+  for (const [percent, height] of columns)
+    assert.ok(
+      Math.abs(height / tall[1] - percent / tall[0]) < 0.05,
+      JSON.stringify(columns),
+    );
   // The clock chart follows the mouse and the arrow keys.
   const field = page.locator(".time-field"),
     box = await field.boundingBox();
@@ -73,12 +89,33 @@ export default async function check({
   await field.focus();
   await page.keyboard.press("ArrowRight");
   assert.equal(+(await field.getAttribute("aria-valuenow")), middle + 1);
+  await page.keyboard.press("Home");
+  assert.equal(await field.getAttribute("aria-valuenow"), "1");
+  await page.keyboard.press("End");
+  assert.equal(
+    await field.getAttribute("aria-valuenow"),
+    await field.getAttribute("aria-valuemax"),
+  );
   await scroll.evaluate((e) => e.scrollTo(0, 0));
   await shot("hover");
+  await field.blur();
   // Every size of the window, and every speed.
   await size(1060, 720);
   await picture("small");
   await picture("small-end", true);
+  // The longest move and the longest name still fit.
+  await page.evaluate(() => {
+    for (const e of document.querySelectorAll(
+      ".time-slips b, .time-longest b, .time-name",
+    ))
+      e.lastChild.data = e.matches("b")
+        ? "103… dxe1=Q+"
+        : "A_name_as_long_as_they_get_30";
+  });
+  await picture("long");
+  await picture("long-end", true);
+  await speed("All").click();
+  await speed("Blitz").click();
   await size(1920, 1080);
   await picture("large");
   for (const name of ["Rapid", "All", "Bullet"]) {
@@ -133,7 +170,11 @@ export default async function check({
   await enter();
   await page.locator(".time-low button").first().click();
   await page.locator(".move.on").first().waitFor();
-  /** Changes the saved games and starts the window again. */
+  /**
+   * Changes the saved games and starts the window again: into games against a
+   * bot, into one reviewed game without a mistake among many, into games
+   * without a review, or without clocks.
+   */
   const change = async (what) => {
     await page.evaluate(async (what) => {
       const db = await new Promise((ok) => {
@@ -146,8 +187,17 @@ export default async function check({
           all = store.getAll();
         all.onsuccess = () => {
           for (const s of all.result) {
-            if (what === "reviews") delete s.report;
-            else
+            if (what === "bots")
+              s.match = {
+                bot: "otter",
+                side: s.own,
+                result: s.pgn.match(/Result "([^"]+)/)[1],
+              };
+            else delete s.match;
+            if (what === "one" && s.id === "season-29")
+              for (const r of s.report.rows) r.label = "Good";
+            else if (what !== "bots") delete s.report;
+            if (what === "clocks")
               s.pgn = s.original = s.pgn.replace(/ \{\[%clk [^\]]+\]\}/g, "");
             store.put(s);
           }
@@ -160,11 +210,29 @@ export default async function check({
     await page.locator(".home").waitFor();
     await enter();
   };
+  // A bot is no opponent to be held against.
+  await change("bots");
+  await page.locator(".time-course").waitFor();
+  assert.equal(await page.locator(".time .foe").count(), 0);
+  await picture("bots");
+  await picture("bots-end", true);
+  // One review is too little for a word of praise.
+  await change("one");
+  await page.locator(".time-few .ring", { hasText: "1/3" }).waitFor();
+  await picture("one-review");
   await change("reviews");
   await page.locator(".time-course").waitFor();
-  await button("Review").waitFor();
   assert.equal(await page.locator(".time-paces, .time-longest").count(), 0);
+  await page.locator(".time-few .ring", { hasText: "0/3" }).waitFor();
   await picture("no-reviews");
+  // The button leads to the newest of these games, not to the last one seen.
+  const newest = (
+    await page.locator(".time-low button").last().getAttribute("aria-label")
+  ).split(",")[0];
+  await page.locator(".time-few .primary").click();
+  await page.locator(".player", { hasText: newest }).first().waitFor();
+  await shot("review");
+  await enter();
   await change("clocks");
   await page.locator(".time-none").waitFor();
   await shot("no-clocks");
