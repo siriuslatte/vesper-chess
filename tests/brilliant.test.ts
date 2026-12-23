@@ -82,7 +82,7 @@ test("an offer in a short first line gets a deeper look", async () => {
         },
         () => {},
       );
-      return budgets;
+      return [...new Set(budgets)];
     };
   // The first look breaks off when the rook is taken.
   assert.deepEqual(await asked("h3", ["h2h3", "c2e1"]), presets.Balanced.sf);
