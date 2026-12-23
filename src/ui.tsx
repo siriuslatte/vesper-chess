@@ -46,7 +46,7 @@ import {
   type Root,
 } from "./game";
 import {
-  average,
+  given,
   isKey,
   labels,
   notable,
@@ -65,7 +65,6 @@ import {
   type Config,
 } from "./shared";
 import {
-  Graph,
   Summary,
   Overview,
   Phases,
@@ -76,6 +75,18 @@ import {
   tag,
   type Playback,
 } from "./panels";
+import { Timeline } from "./timeline";
+import { balance, numberAt, signed } from "./moments";
+import { moodOf, verdicts } from "./voice";
+import {
+  Finish,
+  Openers,
+  Stations,
+  Suggestions,
+  Talk,
+  Tries,
+  Ways,
+} from "./ways";
 import "./style.css";
 import "./workspace.css";
 import { BotRoom, BotIcon, sparring } from "./bots";
@@ -103,6 +114,9 @@ function load<T>(k: string, def: T): T {
     return def;
   }
 }
+/** Written notes. Clock times and arrows are commands for a viewer. */
+const notes = (comments: string[] = []) =>
+  comments.map((v) => v.replace(/\[%[^\]]*\]/g, "").trim()).filter(Boolean);
 const err = (e: unknown) =>
   String(e)
     .replace(/^.*?Error: /, "")
@@ -881,6 +895,8 @@ function StudyView({
     [retry, setRetry] = useState(start !== undefined && !watch),
     [feedback, say] = useState(""),
     [hint, setHint] = useState("");
+  // Tries made before this practice stay out of it, or they give it away.
+  const [tried, setTried] = useState(s.attempts.length);
   const [analysis, result] = useState<Search>(),
     [thinking, think] = useState(false),
     [auto, setAuto] = useState(false);
@@ -940,12 +956,12 @@ function StudyView({
   // show what the review knows of the position, or else stay where they
   // were, so the bar glides to its new place instead of dropping to the
   // middle first. A practice position shows nothing.
-  const hidden = retry || !!line,
-    coming = tab === "Analysis" && !analysis && !hidden && !end,
+  const hidden = retry || (!!line && !line.score),
+    coming = tab === "Analysis" && !analysis && !retry && !line && !end,
     known = hidden
       ? undefined
-      : data
-        ? ([data, white] as const)
+      : line?.score || data
+        ? (line?.score ?? ([data!, white] as const))
         : tab === "Analysis" && stored
           ? ([stored, storedWhite] as const)
           : undefined;
@@ -966,6 +982,12 @@ function StudyView({
       ),
     };
   else if (!coming) gauge.current = { val: "", percent: 50 };
+  // The last word on a mate is the result.
+  if (end === "Checkmate" && !retry)
+    gauge.current =
+      p.turn === "white"
+        ? { val: "0–1", percent: 0 }
+        : { val: "1–0", percent: 100 };
   const { val, percent } = gauge.current;
   const busy = !!stage;
   const [again, setAgain] = useState(false),
@@ -1154,9 +1176,24 @@ function StudyView({
   }, [line, auto, path, opt.delay]);
   function browse(title: string, moves: string[], offset = 0) {
     setAuto(false);
+    // The evaluation of the line itself, when it is one the engine gave.
+    const ideas =
+        tab === "Analysis" ? (analysis?.lines ?? line?.ideas) : undefined,
+      // The reply is the rest of the line that was played.
+      scored = [r?.best, r?.actual, r?.second].find((l) =>
+        l?.pv.join().endsWith(moves.join()),
+      ),
+      threat = r?.threat?.pv === moves && r.threat,
+      idea = ideas?.find((l) => l.pv === moves);
     setLine({
       title,
       moves,
+      score: threat
+        ? [threat, !r!.white]
+        : scored
+          ? [scored, r!.white]
+          : idea && [idea, view.p.turn === "white"],
+      ideas,
       base: tab === "Analysis" ? path : path.slice(0, ply - 1 + offset),
       step: 1,
       auto: opt.auto,
@@ -1164,6 +1201,7 @@ function StudyView({
   }
   function begin() {
     reset();
+    setTried(s.attempts.length);
     setRetry(true);
   }
   async function move(m: string) {
@@ -1344,7 +1382,7 @@ function StudyView({
         {n.data.nags?.map(
           (n) => ["", "!", "?", "!!", "??", "!?", "?!"][n] || "$" + n,
         )}
-        {n.data.comments?.length ? " ·" : ""}
+        {notes(n.data.comments).length ? " ·" : ""}
       </button>
     );
   });
@@ -1370,6 +1408,22 @@ function StudyView({
       </button>
     ));
   const pv = line ? sans(view.p, line.moves) : [];
+  // What the coach said stays in sight while a line of the review plays.
+  const better = line?.title === "Best line" && story?.better,
+    told =
+      line && r && story && reviewMode
+        ? {
+            mood: better ? ("happy" as const) : moodOf(r.label),
+            title: better
+              ? sans(pre, r.best.pv)[0] + " was stronger"
+              : main.nodes[r.i].data.san + " " + verdicts[r.label],
+            children: better
+              ? better.endsWith(" was more accurate.")
+                ? undefined
+                : better
+              : story.why,
+          }
+        : undefined;
   const overview =
     !line && !retry && tab === "Overview" && !!own.length && onMain;
   const featured =
@@ -1380,11 +1434,19 @@ function StudyView({
     (main.root.fen === INITIAL_FEN ? "Game review" : "Custom position");
   const visibleMoves = moves.filter(Boolean);
   const momentIndex = filtered.findIndex((row) => row.i === ply - 1);
-  const reportAccuracy = [true, false].map((white) =>
-    average(own, (row) => row.white === white),
-  );
+  // Below everything runs the course of the game: the evaluation, or the
+  // material as long as there is no review. Practice shows no more than what
+  // is on the board already.
+  const spoken = main.nodes.map(
+      (n, i) => num(main.history[i]) + " " + n.data.san,
+    ),
+    points = useMemo(() => balance(main.history), [main]),
+    graded = !!rows.length && !retry,
+    // A branch stands where it leaves the game.
+    place = onMain ? view.nodes.length : path.findIndex((i) => i);
+  const strip = opt.graph && !!length;
   return (
-    <main className="review-workspace">
+    <main className={"review-workspace" + (strip ? "" : " no-strip")}>
       <div className="workspace-heading">
         <button
           className="workspace-back"
@@ -1445,7 +1507,7 @@ function StudyView({
               retry && hint.length === 2
                 ? [hint]
                 : featured && opt.coach
-                  ? featured.marks
+                  ? [...featured.marks, given(featured) || ""]
                   : []
             }
             badge={opt.badges && !line && !retry ? r?.label : undefined}
@@ -1600,7 +1662,8 @@ function StudyView({
         <div className="content">
           {line ? (
             <>
-              <div className="wrap">
+              {told && <Talk {...told} />}
+              <div className="wrap review-moves">
                 {pv.map((m, i) => (
                   <button
                     key={i}
@@ -1609,69 +1672,78 @@ function StudyView({
                       setLine({ ...line, step: i + 1, auto: false })
                     }
                   >
+                    <small>{numberAt(view.p, i)}</small>
                     {m}
                   </button>
                 ))}
               </div>
-              <button className="primary wide" onClick={reset}>
-                Return to position
-              </button>
+              {/* What there is to compare it with stays one click away. */}
+              {line.ideas ? (
+                <Suggestions
+                  {...{ browse, theme, flip }}
+                  p={view.p}
+                  white={view.p.turn === "white"}
+                  lines={line.ideas}
+                  count={c.pv}
+                  playing={line.moves}
+                />
+              ) : (
+                told && (
+                  <Ways
+                    {...{ browse, theme, flip }}
+                    r={r!}
+                    p={pre}
+                    playing={line.moves}
+                  />
+                )
+              )}
             </>
           ) : retry && r ? (
-            <>
-              <h2>Find a stronger move</h2>
-              <p>
-                {r.white ? "White" : "Black"} to play · Move {p.fullmoves}
-              </p>
-              <p>{feedback || "Play it on the board."}</p>
-              <div className="row">
-                <button
-                  className="outline"
-                  onClick={() => setHint(r.best.pv[0].slice(0, 2))}
-                >
-                  Hint
-                </button>
-                <button
-                  className="outline"
-                  onClick={() => {
-                    setHint(r.best.pv[0]);
-                    say("Best move · " + sans(p, r.best.pv)[0]);
-                  }}
-                >
-                  Solution
-                </button>
-                <button className="primary" onClick={reset}>
-                  Return to review
-                </button>
-              </div>
-            </>
+            <div className="review-focus">
+              <Talk
+                mood={
+                  feedback.startsWith("Strong")
+                    ? "wow"
+                    : feedback.startsWith("Try")
+                      ? "oops"
+                      : "calm"
+                }
+                title="Find a stronger move"
+              >
+                {feedback ||
+                  "It is your turn with " +
+                    (r.white ? "White" : "Black") +
+                    ". Look again before you play."}
+              </Talk>
+              <Tries
+                list={s.attempts
+                  .slice(tried)
+                  .filter((x) => x.i === r.i)
+                  .map((x) => ({ name: sans(p, [x.move])[0], ok: x.ok }))}
+              />
+            </div>
           ) : tab === "Analysis" ? (
             <>
-              <div className="row">
+              <div className="row review-turn">
                 <h2>
-                  {end ||
-                    p.turn[0].toUpperCase() +
-                      p.turn.slice(1) +
-                      " to move" +
-                      (p.isCheck() ? " · Check" : "")}
+                  {end ? (
+                    "Game over"
+                  ) : (
+                    <>
+                      <span
+                        className="review-side"
+                        style={{ background: theme.dark }}
+                      >
+                        <Piece
+                          k={p.turn === "white" ? "K" : "k"}
+                          theme={theme}
+                        />
+                      </span>
+                      {p.turn[0].toUpperCase() + p.turn.slice(1)} to move
+                      {p.isCheck() && " · Check"}
+                    </>
+                  )}
                 </h2>
-                <button title="Settings" onClick={() => show("Settings")}>
-                  <Icon name="sliders" />
-                </button>
-              </div>
-              {thinking && <p>Analyzing position…</p>}
-              {analysis?.lines.map((l, i) => (
-                <button
-                  className="variation"
-                  key={i}
-                  title={"Depth " + l.depth}
-                  onClick={() => browse("Engine line", l.pv)}
-                >
-                  <b>{display(l, white)}</b>{" "}
-                  {sans(p, l.pv).slice(0, 10).join(" ")}
-                </button>
-              ))}
-              <div className="row">
                 <button
                   className="outline"
                   onClick={() =>
@@ -1681,18 +1753,66 @@ function StudyView({
                   Copy FEN
                 </button>
               </div>
+              {end ? (
+                <>
+                  <Finish {...{ p, end, theme }} />
+                  {onMain && ply > 3 && (
+                    <Stations
+                      {...{ theme, flip, jump }}
+                      keys={own.filter(isKey)}
+                      most={3}
+                      history={main.history}
+                      names={spoken}
+                      last={main.root.moves}
+                    />
+                  )}
+                </>
+              ) : (
+                <Suggestions
+                  {...{ p, white, browse, theme, flip }}
+                  lines={analysis?.lines}
+                  count={c.pv}
+                />
+              )}
             </>
           ) : !rows.length ? (
-            <div className="empty">
-              <Icon name="review" size={32} />
-              <h2>{length ? "Review this game" : "Record a line"}</h2>
-              {!length && <p>Play on the board, or import a game.</p>}
-              {!!length && !busy && (
-                <button className="primary wide" onClick={() => run()}>
-                  Run review
+            <>
+              <Talk
+                mood={busy ? "calm" : "happy"}
+                title={
+                  busy
+                    ? "Let me play through it"
+                    : length
+                      ? "Shall we look at this one?"
+                      : "Your move"
+                }
+              >
+                {busy
+                  ? "I start with a quick look at every move, then I go deeper."
+                  : length
+                    ? "I will show you where it turned."
+                    : "Play on the board, or bring in a game."}
+              </Talk>
+              {!!length && (
+                <Stations
+                  {...{ theme, flip, jump }}
+                  history={main.history}
+                  names={spoken}
+                  last={main.root.moves}
+                />
+              )}
+              {!length && main.root.fen === INITIAL_FEN && (
+                <Openers {...{ theme, flip, move }} />
+              )}
+              {!busy && (
+                <button
+                  className="primary wide"
+                  onClick={() => (length ? run() : show("Import PGN"))}
+                >
+                  {length ? "Run review" : "Import a game"}
                 </button>
               )}
-            </div>
+            </>
           ) : tab === "Overview" ? (
             <>
               {!!s.others?.length && !busy && s.report?.complete && (
@@ -1738,18 +1858,48 @@ function StudyView({
             </>
           ) : r ? (
             <Coach
-              {...{ r, p: pre, browse }}
+              {...{ r, p: pre, browse, theme, flip }}
               story={story!}
               lastBook={
                 r.label === "Book" && !!rows[ply] && rows[ply].label !== "Book"
               }
             />
           ) : (
-            <p>
-              {onMain
-                ? "Select a reviewed move."
-                : "Explore this branch in Analysis."}
-            </p>
+            <>
+              <Talk
+                mood="calm"
+                title={
+                  !onMain
+                    ? "This is a line of your own"
+                    : ply
+                      ? "I have not seen this move yet"
+                      : "Ready when you are"
+                }
+              />
+              {onMain && (
+                <Stations
+                  {...{ theme, flip, jump }}
+                  keys={own.filter(isKey)}
+                  history={main.history}
+                  names={spoken}
+                  last={main.root.moves}
+                />
+              )}
+              {!(onMain && ply && busy) && (
+                <button
+                  className="primary wide"
+                  onClick={() =>
+                    !onMain ? setTab("Analysis") : ply ? run() : jump(1)
+                  }
+                >
+                  {!onMain
+                    ? "Analyze this line"
+                    : ply
+                      ? "Resume review"
+                      : "First move"}
+                </button>
+              )}
+            </>
           )}
           {!line && !retry && (
             <>
@@ -1780,24 +1930,46 @@ function StudyView({
                     )}
                   </div>
                 )}
-              {(ply
-                ? [
-                    ...(selected.nodes.at(-1)?.data.startingComments || []),
-                    ...(selected.nodes.at(-1)?.data.comments || []),
-                  ]
-                : g.comments || []
-              )
-                // Clock times and arrows are commands for a viewer, not notes.
-                .map((v) => v.replace(/\[%[^\]]*\]/g, "").trim())
-                .filter(Boolean)
-                .map((v, i) => (
-                  <p className="source" key={i}>
-                    Source · {v}
-                  </p>
-                ))}
+              {notes(
+                ply
+                  ? [
+                      ...(selected.nodes.at(-1)?.data.startingComments || []),
+                      ...(selected.nodes.at(-1)?.data.comments || []),
+                    ]
+                  : g.comments,
+              ).map((v, i) => (
+                <p className="source" key={i}>
+                  Source · {v}
+                </p>
+              ))}
             </>
           )}
         </div>
+        {line && (
+          <div className="guideStart">
+            <button className="primary wide" onClick={reset}>
+              Return to position
+            </button>
+          </div>
+        )}
+        {retry && r && (
+          <div className="row actions coach-actions">
+            <button onClick={() => setHint(r.best.pv[0].slice(0, 2))}>
+              Hint
+            </button>
+            <button
+              onClick={() => {
+                setHint(r.best.pv[0]);
+                say("The best move is " + sans(p, r.best.pv)[0] + ".");
+              }}
+            >
+              Solution
+            </button>
+            <button className="primary" onClick={reset}>
+              Return to review
+            </button>
+          </div>
+        )}
         {featured && (
           <CoachActions
             r={featured}
@@ -1865,7 +2037,7 @@ function StudyView({
                 : env.cpu
             }
           >
-            <i />
+            <i className={thinking || busy ? "review-thinks" : ""} />
             {info?.name || "Stockfish"}
           </span>
           {!busy &&
@@ -1927,17 +2099,27 @@ function StudyView({
                 {!visibleMoves.length && !!length && (
                   <small>No moves match these filters.</small>
                 )}
+                {/* A score sheet that waits for its first move. */}
+                {!length &&
+                  Array.from({ length: 10 }, (_, i) => (
+                    <span className="review-blank" key={i} aria-hidden>
+                      {i + 1}.
+                    </span>
+                  ))}
               </div>
             </>
           ) : (
             <div className="game-info">
               <dl>
-                {["White", "Black", "Event", "Date", "Result"].map((field) => (
-                  <div key={field}>
-                    <dt>{field}</dt>
-                    <dd>{tag(g, field) || "—"}</dd>
-                  </div>
-                ))}
+                {["White", "Black", "Event", "Date", "Result"].map(
+                  (field) =>
+                    /[^?.*]/.test(tag(g, field)) && (
+                      <div key={field}>
+                        <dt>{field}</dt>
+                        <dd>{tag(g, field)}</dd>
+                      </div>
+                    ),
+                )}
                 <Phases rows={own} />
               </dl>
               {main.root.fen === INITIAL_FEN && length > 2 && (
@@ -1962,78 +2144,65 @@ function StudyView({
             </div>
           )}
         </section>
-        <section className="moments-card">
-          <h3>Critical moments</h3>
-          <div className="moment-nav">
-            <button
-              title="Previous key moment"
-              disabled={!filtered.length}
-              onClick={() => keyMoment(-1)}
-            >
-              <Icon name="back" size={15} />
-            </button>
-            <strong>
-              {momentIndex < 0 ? "–" : momentIndex + 1} / {filtered.length}
-            </strong>
-            <button
-              title="Next key moment"
-              disabled={!filtered.length}
-              onClick={() => keyMoment(1)}
-            >
-              <Icon name="next" size={15} />
-            </button>
-          </div>
-
-          <div className="moment-track">
-            {filtered.map((row) => (
-              <button
-                key={row.i}
-                className={row.i === ply - 1 ? "on" : ""}
-                title={
-                  num(main.history[row.i]) +
-                  " " +
-                  main.nodes[row.i].data.san +
-                  " · " +
-                  row.label
-                }
-                onClick={() => jump(row.i + 1)}
-              >
-                <Badge name={row.label} />
+        {!!filtered.length && (
+          <section className="moments-card">
+            <h3>Critical moments</h3>
+            <div className="moment-nav">
+              <button title="Previous key moment" onClick={() => keyMoment(-1)}>
+                <Icon name="back" size={15} />
               </button>
-            ))}
-          </div>
-        </section>
-      </aside>
-      <section className="review-strip" aria-label="Game statistics">
-        <div
-          className="strip-accuracy"
-          title={
-            rows.length && !s.report?.complete
-              ? "Provisional accuracy"
-              : "Accuracy"
-          }
-        >
-          <small>Accuracy</small>
-          {reportAccuracy.map((score, i) => (
-            <strong key={i} title={i ? "Black accuracy" : "White accuracy"}>
-              <Piece k={i ? "p" : "P"} />
-              {score === "—" ? score : score + "%"}
-            </strong>
-          ))}
-        </div>
-        <div className="strip-eval">
-          <small>Evaluation</small>
-          <strong>{val || "—"}</strong>
-        </div>
-        {!line && !retry && reviewMode && opt.graph && (
-          <Graph
-            rows={rows}
-            cursor={onMain ? ply : 0}
-            total={length}
-            jump={jump}
-          />
+              <strong>
+                {momentIndex < 0 ? "–" : momentIndex + 1} / {filtered.length}
+              </strong>
+              <button title="Next key moment" onClick={() => keyMoment(1)}>
+                <Icon name="next" size={15} />
+              </button>
+            </div>
+            <div className="moment-track">
+              {filtered.map((row) => (
+                <button
+                  key={row.i}
+                  className={row.i === ply - 1 ? "on" : ""}
+                  title={
+                    num(main.history[row.i]) +
+                    " " +
+                    main.nodes[row.i].data.san +
+                    " · " +
+                    row.label
+                  }
+                  onClick={() => jump(row.i + 1)}
+                >
+                  <Badge name={row.label} />
+                </button>
+              ))}
+            </div>
+          </section>
         )}
-      </section>
+      </aside>
+      {strip && (
+        <section className="review-strip" aria-label="Course of the game">
+          {(graded || !!val) && (
+            <div className="strip-eval">
+              <small>Evaluation</small>
+              <strong>{val || "—"}</strong>
+            </div>
+          )}
+          {!graded && (
+            <div className="strip-eval plain">
+              <small>Material</small>
+              <strong>{signed(points[place])}</strong>
+            </div>
+          )}
+          <Timeline
+            rows={graded ? rows : []}
+            keys={graded ? filtered : []}
+            balance={retry ? points.slice(0, place + 1) : points}
+            names={spoken}
+            cursor={place}
+            jump={retry ? undefined : jump}
+          />
+        </section>
+      )}
     </main>
   );
 }

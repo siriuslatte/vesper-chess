@@ -171,7 +171,7 @@
 }
 .sheet > button {
   padding: 0;
-  height: clamp(19px, 2.55vh, 30px);
+  height: clamp(19px, calc(6.2vh - 33px), 36px);
   border-radius: 6px;
   font-weight: 600;
   font-size: 14px;
@@ -269,6 +269,37 @@
     font-size: 13px;
   }
 }
+/* In a low window the report fits without scrolling: it is packed tighter and
+   leaves out the labels nobody got. */
+@media (max-height: 800px) {
+  .report.overview .content {
+    padding-block: 10px 6px;
+  }
+  .report.overview .guideStart {
+    padding-bottom: 8px;
+  }
+  .report.overview .guideStart button {
+    padding-block: 8px;
+  }
+  .report.overview footer {
+    padding-block: 5px;
+  }
+  .talk.brief {
+    margin-top: 0;
+  }
+  .brief .bubble {
+    padding-block: 7px 8px;
+  }
+  .sheet {
+    margin-bottom: 0;
+  }
+  .sheet > *:not(button) {
+    padding: 3px 0;
+  }
+  .sheet > button:disabled {
+    display: none;
+  }
+}
 @media (max-width: 1180px) {
   .talk {
     grid-template-columns: 60px minmax(0, 1fr);
@@ -277,8 +308,41 @@
     width: 60px;
     height: 60px;
   }
+  .talk:not(.brief) {
+    gap: 14px;
+  }
+  .talk:not(.brief) .bubble {
+    padding: 10px 12px 11px;
+  }
+  .bubble h2 {
+    font-size: 15.5px;
+  }
+  .bubble p,
+  .review-workspace .bubble p {
+    font-size: 14px;
+  }
   .sheet > * {
     grid-template-columns: minmax(0, 1fr) 66px 30px 66px;
+  }
+}
+/* The smallest window: the words get the width of the coach's face. */
+@media (max-width: 1180px) and (max-height: 700px) {
+  .report.overview .content {
+    padding-block: 7px 3px;
+  }
+  .talk.brief {
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 7px;
+  }
+  .talk.brief .guide,
+  .brief .bubble:before {
+    display: none;
+  }
+  .sheet > *:not(button) {
+    padding: 2px 0;
+  }
+  .sheet > button {
+    height: 17px;
   }
 }
 

@@ -39,7 +39,7 @@ body {
 }
 
 .review-workspace {
-  --rail: clamp(190px, 18vw, 280px);
+  --rail: clamp(206px, 18vw, 280px);
   --bar-space: 34px;
   width: 100%;
   max-width: 1800px;
@@ -62,7 +62,9 @@ body {
 }
 .review-workspace .workspace-heading h1 {
   font-size: 21px;
-  margin: 0 0 2px;
+  /* Room for the tails of g, p and y: the heading cuts off what is outside. */
+  line-height: 1.5;
+  margin: 0;
 }
 .review-workspace .game-result {
   margin-left: auto;
@@ -267,8 +269,11 @@ body {
 .review-rail {
   min-height: 0;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(126px, 30%);
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 10px;
+}
+.move-card:only-child {
+  grid-row: 1 / -1;
 }
 .move-card {
   display: flex;
@@ -290,10 +295,12 @@ body {
   gap: 2px;
   min-height: 0;
 }
+/* White's moves carry the numbers. */
 .move-card .moves.paired {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
 }
 .move-card .move {
+  gap: 4px;
   padding: 5px;
   font-size: 13px;
   border-radius: 5px;
@@ -309,6 +316,7 @@ body {
   color: #f1f7ea;
 }
 .move-card .moves.paired .move small {
+  flex: none;
   min-width: 0;
 }
 .game-info {
@@ -329,10 +337,12 @@ body {
 }
 .moment-track {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 3px;
+  max-height: clamp(72px, calc(40vh - 180px), 200px);
   overflow: auto;
-  padding: 6px 2px;
+  padding: 6px 2px 0;
   border-top: 1px solid var(--line);
 }
 .moment-track button {
@@ -350,35 +360,11 @@ body {
   gap: clamp(9px, 1.6vw, 26px);
   padding: 9px 15px;
 }
-.strip-accuracy {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.strip-accuracy strong {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  justify-content: center;
-  min-width: 100px;
-  padding: 7px;
-  font-size: 19px;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid var(--line-bright);
-  background: #2a2c29;
-  border-radius: 8px;
-}
-.strip-accuracy strong:first-of-type {
-  border-color: #a0b67d;
-}
-.strip-accuracy .piece {
-  width: 21px;
-  height: 26px;
-}
 .strip-eval {
-  border-left: 1px solid var(--line-bright);
-  padding-left: 14px;
-  min-width: 88px;
+  min-width: 78px;
+}
+.strip-eval.plain {
+  min-width: 56px;
 }
 .strip-eval strong {
   display: block;
@@ -386,20 +372,9 @@ body {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
-.review-strip .timeline {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-}
-.review-strip .timeline-label {
-  display: none;
-}
-.review-strip .chart {
-  height: 54px;
-  background: #252826;
-}
-.review-strip .chart-fill {
-  fill: #424b36;
+/* Without the strip the board and its neighbours get the room. */
+.review-workspace.no-strip {
+  grid-template-rows: 50px minmax(0, 1fr);
 }
 
 @media (max-width: 1150px) {
@@ -423,8 +398,8 @@ body {
   .review-workspace .left > * {
     width: min(100%, calc(100dvh - 260px));
   }
-  .review-strip .chart {
-    height: 43px;
+  .review-workspace.no-strip {
+    grid-template-rows: 39px minmax(0, 1fr);
   }
 }
 .review-workspace .left {

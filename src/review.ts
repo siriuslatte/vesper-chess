@@ -45,7 +45,7 @@ export const notable = [
   "Miss",
   "Blunder",
 ];
-export const model = "vesper-6";
+export const model = "vesper-7";
 export const colors = [
   "#26b2a4",
   "#5a8fcf",
@@ -205,27 +205,108 @@ function trade(p: Chess, s: number): number {
   play(next, taker);
   return victim - Math.max(0, trade(next, s));
 }
-// Candidate captures must be legal even for a pinned or checked defender.
-// First look at the least expensive attacker, including king captures.
-function acceptance(before: Chess, m: string) {
-  const p = before.clone();
-  const s = dest(m);
-  const san = play(p, m);
-  if (
-    san.startsWith("O") ||
-    m.length !== 4 ||
-    value(p, s) < 3 ||
-    value(p, s) === 100 ||
-    trade(p, s) - value(before, s) < 2
-  )
-    return;
-  return legal(p)
-    .filter((reply) => dest(reply) === s)
-    .sort(
-      (a, b) =>
-        value(p, parseSquare(a.slice(0, 2))!) -
-        value(p, parseSquare(b.slice(0, 2))!),
-    )[0];
+/** The dearest loss a move allows, beyond what the move itself wins. */
+function exposed(before: Chess, m: string, limit: number) {
+  const p = before.clone(),
+    white = p.turn === "white";
+  play(p, m);
+  const won = balance(p, white) - balance(before, white);
+  return [...p.board[before.turn]].some((s) => trade(p, s) - won > limit);
+}
+/** What is known around a move, to tell an offer from a loss. */
+type Around = {
+  /** The position after the player's move before this one. */
+  earlier?: Chess;
+  /** The best line of the player without this move. */
+  other?: string[];
+  /** There was a better move, so a piece that falls after this one slipped. */
+  slip?: boolean;
+};
+/** Whether a piece falls in a line, for a loss that lasts another move. */
+function falls(before: Chess, line: string[], on: number) {
+  const p = before.clone(),
+    white = p.turn === "white",
+    start = balance(p, white);
+  let at = on,
+    taken = false;
+  for (const [i, m] of line.slice(0, 5).entries()) {
+    const from = parseSquare(m.slice(0, 2))!;
+    if (i % 2 === 0 && from === at) at = dest(m);
+    else if (i % 2 && dest(m) === at) taken = true;
+    play(p, m);
+    if (i % 2 === 0 && taken && start - balance(p, white) >= 2) return true;
+  }
+  return false;
+}
+/**
+ * Pieces the other side can win after a move, for two points or more beyond
+ * what the move itself wins, the dearest first: the piece that moved, or one
+ * that was left to be taken elsewhere. A piece elsewhere counts once, when it
+ * is first left there, and only when it could have been kept: one that was
+ * lost in any case, or by a king stepping out of check, is no sacrifice.
+ */
+function offers(before: Chess, m: string, { earlier, other }: Around = {}) {
+  const p = before.clone(),
+    white = p.turn === "white",
+    moved = dest(m),
+    san = play(p, m),
+    won = balance(p, white) - balance(before, white);
+  const cornered = before.isCheck() && legal(before).length <= 3;
+  return [...p.board[before.turn]]
+    .filter((s) => value(p, s) >= 3 && value(p, s) < 100)
+    .filter((s) => s !== moved || !san.startsWith("O"))
+    .map((on) => ({ on, cost: trade(p, on) - won }))
+    .filter(({ on, cost }) => {
+      if (cost < 2) return false;
+      if (on === moved) return true;
+      const old =
+        earlier?.board.getColor(on) === before.turn && trade(earlier, on) >= 2;
+      return (
+        !old &&
+        !cornered &&
+        !(other && falls(before, other, on)) &&
+        legal(before).some((x) => !exposed(before, x, cost / 2))
+      );
+    })
+    .sort((a, b) => b.cost - a.cost);
+}
+/**
+ * How far the side to move is behind its balance at the start, when it takes
+ * the best piece it can at once. Two pieces that attack each other are a trade
+ * put off, not an offer.
+ */
+function behind(p: Chess, start: number) {
+  const foes = p.board[p.turn === "white" ? "black" : "white"],
+    back = Math.max(0, ...[...foes].map((s) => trade(p, s)));
+  return start - balance(p, p.turn === "white") - back;
+}
+/**
+ * The capture to look at when the engine's reply leaves an offer alone. It has
+ * to be legal even for a pinned or checked defender, and comes from the least
+ * expensive attacker, including the king.
+ */
+export function acceptance(
+  before: Chess,
+  m: string,
+  reply?: string,
+  around?: Around,
+) {
+  const p = before.clone(),
+    start = balance(before, before.turn === "white");
+  play(p, m);
+  for (const { on } of offers(before, m, around)) {
+    const taker = legal(p)
+      .filter((r) => dest(r) === on)
+      .sort(
+        (a, b) =>
+          value(p, parseSquare(a.slice(0, 2))!) -
+          value(p, parseSquare(b.slice(0, 2))!),
+      )[0];
+    if (reply && dest(reply) === on) continue;
+    const after = p.clone();
+    play(after, taker);
+    if (on === dest(m) || behind(after, start) >= 2) return taker;
+  }
 }
 /**
  * A move anyone finds: it takes a piece that is worth more than the taker or
@@ -244,7 +325,7 @@ export function obvious(before: Chess, m: string) {
   play(after, m);
   return !legal(after).some((reply) => dest(reply) === to);
 }
-export function facts(before: Chess, pv: string[]) {
+export function facts(before: Chess, pv: string[], around?: Around) {
   const p = before.clone(),
     white = p.turn === "white",
     s = dest(pv[0]),
@@ -305,14 +386,12 @@ export function facts(before: Chess, pv: string[]) {
     // A sacrifice is a piece that can be taken for a gain of two points or
     // more, however the taking back on that square goes.
     const offer =
-      t === s &&
-      value(p, t) >= 3 &&
-      piece.role !== "king" &&
-      !san.startsWith("O") &&
-      trade(p, s) - value(before, s) >= 2;
+      p.board.getColor(t) === before.turn &&
+      offers(before, pv[0], around).some((x) => x.on === t);
     play(p, pv[1]);
     const deficit = () => initial - balance(p, white) >= 2;
-    if (offer && deficit() && pv[2]) {
+    const meant = t === s || (!around?.slip && behind(p, initial) >= 2);
+    if (offer && meant && deficit() && pv[2]) {
       // It is one for as long as the player does not take the material
       // straight back. Winning it back later is what a sacrifice is for.
       play(p, pv[2]);
@@ -489,6 +568,11 @@ export function spans(moves: number[]) {
   }
   return out;
 }
+/** Where the piece stands that a Brilliant move offers, as its line shows. */
+export const given = (r: Row) =>
+  r.label === "Brilliant"
+    ? (r.acceptance || r.actual.pv)[1]?.slice(2, 4)
+    : undefined;
 export const isKey = (x: Row) =>
   x.loss > 0.05 ||
   ["Brilliant", "Great", "Tricky"].includes(x.label) ||
@@ -530,10 +614,17 @@ export async function review(
       p: history[i],
       history: history.slice(0, i + 1),
     });
-    const f = facts(p, v.actual.pv);
+    const top = v.actual.pv[0] === v.best.pv[0],
+      around = {
+        earlier: history[i - 1],
+        other: (top ? v.second : v.best)?.pv,
+      },
+      f = facts(p, v.actual.pv, { ...around, slip: !top });
+    // Any offer makes a move worth a deeper look, also one the first look sees
+    // taken in a line too short to judge.
     const offer =
       !v.forced && v.loss <= 0.02 && v.a >= 0.475 && !f.sac
-        ? acceptance(p, m)
+        ? acceptance(p, m, deep ? v.actual.pv[1] : undefined, around)
         : undefined;
     const white = p.turn === "white";
     const phase =
@@ -614,7 +705,7 @@ export async function review(
         taken.pv[0] === offer &&
         ep(taken, engine) <= 0.525 &&
         (taken.depth >= (engine === "sf" ? 5 : 3) || !!taken.mate) &&
-        facts(p, line).sac
+        facts(p, line, around).sac
       ) {
         row.acceptance = line;
       }
@@ -637,7 +728,7 @@ export async function review(
     );
     if (row.label === "Brilliant") {
       row.tags = row.tags.filter((t) => !t.startsWith("Undefended "));
-      row.tags.push("Sound sacrifice on " + m.slice(2, 4));
+      row.tags.push("Sound sacrifice on " + given(row));
     } else delete row.acceptance;
     if (!row.uncertain && v.loss <= 0.02) {
       if (f.san.startsWith("O-")) row.skill = "Castling";
