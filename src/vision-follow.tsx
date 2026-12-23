@@ -279,9 +279,7 @@ export function Follow({
                   <p>{solution(now!)}</p>
                 ) : (
                   phase === "look" &&
-                  !marks.length && (
-                    <p>Remember this. Only the moves follow.</p>
-                  )
+                  !marks.length && <p>Remember this. Only the moves follow.</p>
                 )}
               </div>
             </div>

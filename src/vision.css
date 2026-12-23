@@ -669,7 +669,7 @@
   }
   .vision-moves span {
     height: 31px;
-    font-size: 13.5px;
+    font-size: 13px;
   }
 }
 @keyframes vision-pop {
