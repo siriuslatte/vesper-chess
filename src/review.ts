@@ -458,17 +458,38 @@ export function classify(
     ? "Excellent"
     : quality(r.loss, c.cuts);
 }
+/** Moves that follow each other, in parts of no more than SPAN. */
+export function spans(moves: number[]) {
+  const out: number[][] = [];
+  for (const i of moves) {
+    const part = out.at(-1);
+    if (part && part.at(-1) === i - 1 && part.length < SPAN) part.push(i);
+    else out.push([i]);
+  }
+  return out;
+}
 export const isKey = (x: Row) =>
   x.loss > 0.05 ||
   ["Brilliant", "Great", "Tricky"].includes(x.label) ||
   x.tags.some((t) => t.includes("mate"));
+/**
+ * Runs searches one after the other on one engine that remembers the ones
+ * before, see Pool.chain(). Without it every search stands alone.
+ */
+export type Chain = <T>(
+  engine: Engine,
+  id: unknown,
+  work: (ask: Ask) => Promise<T>,
+) => Promise<T>;
+/** Moves in a row that share one engine memory in the deeper look. */
+const SPAN = 8;
 export async function review(
   game: RecordGame,
   book: number,
   c: Config,
   ask: Ask,
   emit: (row: Row, stage: string, done: number) => void,
-  first = () => {},
+  chain: Chain = (_engine, _id, work) => work(ask),
 ) {
   const { root, history } = mainTrace(game),
     rows: Row[] = [],
@@ -478,12 +499,13 @@ export async function review(
     Number(game.headers.get(p.turn === "white" ? "WhiteElo" : "BlackElo")) ||
     1500;
   const pre = (i: number) => ({ fen: root.fen, moves: root.moves.slice(0, i) });
-  // Every engine request for a move is independent of the other moves, so
-  // gathering can overlap. Labels need the previous move and come later.
-  async function gather(i: number, engine: Engine, deep: boolean) {
+  // What the engine says about a move does not depend on the labels of other
+  // moves, so gathering can overlap. Labels need the previous move and come
+  // later.
+  async function gather(i: number, engine: Engine, deep: boolean, by = ask) {
     const budget = presets[c.preset][engine][+deep],
       m = root.moves[i];
-    const { p, ...v } = await compare(pre(i), m, engine, budget, ask, {
+    const { p, ...v } = await compare(pre(i), m, engine, budget, by, {
       p: history[i],
       history: history.slice(0, i + 1),
     });
@@ -527,7 +549,7 @@ export async function review(
       !terminal(history[i + 1], history.slice(0, i + 2))
     ) {
       const [reply, alt] = (
-        await ask({ root: pre(i + 1), engine, budget, pv: 2 })
+        await by({ root: pre(i + 1), engine, budget, pv: 2 })
       ).lines;
       const after = history[i + 1];
       // A quiet trap: one good answer, and a natural looking one that fails.
@@ -563,7 +585,7 @@ export async function review(
       !terminal(history[i + 1], history.slice(0, i + 2))
     ) {
       const [taken] = (
-        await ask({ root: pre(i + 1), engine, budget, pv: 1, only: offer })
+        await by({ root: pre(i + 1), engine, budget, pv: 1, only: offer })
       ).lines;
       const line = [m, ...taken.pv];
       if (
@@ -623,11 +645,44 @@ export async function review(
     }
     return row;
   }
+  type Gathered = Awaited<ReturnType<typeof gather>>;
   // Stockfish has several workers, so queue all of its moves at once. Lc0 has
   // one, and its network cache makes the request order part of the result.
-  function schedule(moves: number[], engine: Engine, deep: boolean) {
+  function schedule(
+    moves: number[],
+    engine: Engine,
+    deep: boolean,
+    tick = (_: number) => {},
+  ) {
     if (engine === "lc") return (i: number) => gather(i, engine, deep);
-    const jobs = new Map(moves.map((i) => [i, gather(i, engine, deep)]));
+    const jobs = new Map<number, Promise<Gathered>>();
+    if (!deep) for (const i of moves) jobs.set(i, gather(i, engine, deep));
+    else
+      for (const part of spans(moves)) {
+        // From the last move to the first: by the time a move is judged, the
+        // engine has already seen where it leads. The position after the last
+        // one starts the chain, so that move is no exception.
+        const budget = presets[c.preset][engine][1],
+          end = part.at(-1)! + 1,
+          found = new Map<number, Gathered>(),
+          whole = chain(
+            engine,
+            ["review-1", pre(end), part, budget],
+            async (by) => {
+              if (!history[end].isEnd())
+                await by({ root: pre(end), engine, budget, pv: 2 });
+              for (const i of [...part].reverse()) {
+                found.set(i, await gather(i, engine, deep, by));
+                tick(i);
+              }
+            },
+          );
+        for (const i of part)
+          jobs.set(
+            i,
+            whole.then(() => found.get(i)!),
+          );
+      }
     // A canceled review stops at the first failure. Ignore the others.
     for (const job of jobs.values()) job.catch(() => {});
     return (i: number) => jobs.get(i)!;
@@ -639,15 +694,21 @@ export async function review(
     // The first pass is quick next to the second, so it moves the bar less.
     emit(rows[i], "First look", (0.15 * (i + 1)) / all.length);
   }
-  first();
   const revisit = all.filter(
       (i) =>
         critical.has(i) || (c.preset === "Max" && i >= book && !rows[i].forced),
     ),
-    deep = schedule(revisit, primary, true),
+    settled = new Set<number>(),
+    share = () => 0.15 + (0.85 * settled.size) / revisit.length,
+    // The moves of a chain are done long before the last one is in.
+    tick = (i: number) => {
+      settled.add(i);
+      emit(rows[i], "Looking deeper", share());
+    },
+    deep = schedule(revisit, primary, true, tick),
     verify =
       c.mode === "hybrid" ? schedule(revisit, "sf", true) : () => undefined;
-  for (const [n, i] of revisit.entries()) {
+  for (const i of revisit) {
     // Independent CPU and GPU searches can overlap. Join before proceeding
     // to preserve previous-move context separately for each engine.
     const [main, check] = await Promise.all([deep(i), verify(i)]);
@@ -655,7 +716,8 @@ export async function review(
     if (check) row.verification = finish(check, rows[i - 1]?.verification);
     row.first = { best: score(rows[i].best), actual: score(rows[i].actual) };
     rows[i] = row;
-    emit(row, "Looking deeper", 0.15 + (0.85 * (n + 1)) / revisit.length);
+    settled.add(i);
+    emit(row, "Looking deeper", share());
   }
   return rows;
 }

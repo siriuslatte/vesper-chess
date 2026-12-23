@@ -48,6 +48,9 @@ async function once(cfg: Config, budget?: number) {
           cfg,
           (q) => pool.search(budget ? { ...q, budget } : q, cfg),
           () => {},
+          budget
+            ? undefined
+            : (engine, id, work) => pool.chain(engine, id, work, cfg),
         ),
       );
     return { all, ms: Math.round(performance.now() - start) };

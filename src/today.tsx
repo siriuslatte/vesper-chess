@@ -10,7 +10,7 @@ import { siteName } from "./sync";
 import { Ring, Spark } from "./bits";
 import { learned, lessons, upNext } from "./endings";
 import { mainTrace, parseGames } from "./game";
-import { dueSlips, names, slips } from "./mistakes";
+import { dueSlips, names, slips, usualRating } from "./mistakes";
 import {
   activeDays,
   advice,
@@ -145,6 +145,7 @@ export function Today({
       known: lessons.filter((l) => learned(endgames[l.id])).length,
       lines: Object.keys(openings).length,
       recent: form(games),
+      real: usualRating(items, me),
       parts: byPhase(games),
       people: names(items),
       paused: waiting(),
@@ -162,6 +163,9 @@ export function Today({
           : hour < 18
             ? "Good afternoon"
             : "Good evening";
+  // The road is measured by the rating the student really has. A game rating
+  // says how one game went.
+  const level = x.real ?? x.recent.rating;
   const rows = [
     {
       name: "Tactics",
@@ -172,12 +176,12 @@ export function Today({
     },
     {
       name: "Games",
-      value: x.recent.rating
-        ? String(Math.round(x.recent.rating / 10) * 10)
-        : "—",
+      value: level ? String(Math.round(level / 10) * 10) : "—",
       goal: master.games,
-      part: x.recent.rating ? share(x.recent.rating, 200, master.games) : 0,
-      hint: "The level your last reviewed games showed, on average",
+      part: level ? share(level, 200, master.games) : 0,
+      hint: x.real
+        ? "Your rating where you play"
+        : "The level your last reviewed games showed, on average",
     },
     {
       name: "Endgames",

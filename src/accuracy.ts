@@ -6,6 +6,8 @@
 // scripts/fit-accuracy.ts, which compares public games with the accuracies
 // Chess.com published for them.
 import table from "./accuracy.json";
+import { kindsOf, levels, type Terms } from "./level";
+import network from "./level.json";
 /** A move as the side that played it sees it. Scores are in centipawns. */
 export type Judged = {
   before: number;
@@ -138,72 +140,52 @@ export function accuracy<T extends Move>(game: T[], pick: Pick<T>) {
 }
 export const average = <T extends Move>(game: T[], pick: Pick<T>) =>
   game.some(pick) ? accuracy(game, pick).toFixed(1) : "—";
-// The game rating. scripts/fit-rating.ts learned all of its numbers from the
-// games of 6,000 players whose real ratings are known.
-const { level } = table;
+/** The game rating needs the moves too. The played one opens its line. */
+type Moved = Move & { actual: Score & { pv: string[] } };
+const { scale } = network;
+const kept = new WeakMap<object, [number, number] | null>();
 /**
- * The rating of players whose games usually look like these moves. It reads
- * the same table of standings and losses as the accuracy does, with numbers
- * of its own: which moves a player gets right, and where, says far more
- * about their rating than the accuracy alone. A larger loss never counts for
- * more.
- */
-export function levelOf(moves: Judged[]) {
-  const own = moves.filter((m) => !m.forced).length;
-  if (!own) return 0;
-  const points = shares(moves).reduce((s, v, i) => s + v * level.points[i], 0);
-  return Math.max(
-    100,
-    Math.min(3200, 1000 * (points + level.length * Math.log(own / 30))),
-  );
-}
-/** What levelOf() says on average about players of a rating. */
-export function usualFor(rating: number) {
-  const at = level.usual,
-    x = rating / 200 - 0.5,
-    i = Math.max(0, Math.min(at.length - 2, Math.floor(x))),
-    t = Math.max(0, Math.min(1, x - i));
-  return at[i] + t * (at[i + 1] - at[i]);
-}
-/**
- * How much of what a game shows above or below the usual is the game, and not
- * chance: the two halves of a game agree more the longer it is.
- */
-export const holds = (moves: number) => moves / (moves + level.steady);
-/**
- * The Elo system rests on one assumption: a player's level differs from game
- * to game by about 200 points around their rating.
- */
-export const SWING = 200;
-/**
- * The level a player showed in one game.
+ * The level White and Black showed in a game, before rounding.
  *
- * Of a player nothing is known about, it is the rating of the players whose
- * games usually look like this one. When the game states the player's rating,
- * the game is compared with the games of equally rated players instead: how
- * far it stands out among them, less the share of that which is chance, is
- * placed on the 200 points by which a player's level differs from game to
- * game. So a usual game shows the player's own rating, and their best game in
- * fifty about 400 more.
+ * Two readings of the game decide it, and nothing else does: not who played,
+ * and not how they are rated. The network of level.ts says how strong the
+ * players of such games usually are, which it learned from millions of public
+ * games. The accuracy says which of the two played the better game. How much
+ * each counts comes from scripts/fit-rating.ts.
  */
-export function rated<T extends Move>(
+function shown<T extends Moved>(game: T[], terms: Terms) {
+  const kinds = kindsOf(
+    terms.fen,
+    game.map((r) => r.actual.pv[0]),
+  );
+  if (!kinds) return null;
+  // The two looks a review takes at a move are averaged, as for the accuracy.
+  const both = looks(game, () => true).map((x) => levels(x, kinds, terms)),
+    first = game[0].white ? 0 : 1;
+  return [0, 1].map((side) => {
+    const level = mean(both.map((l) => l[(side + first) % 2])) / 1000;
+    return (
+      scale.base +
+      scale.level * level +
+      scale.square * level ** 2 +
+      scale.accuracy * accuracy(game, (r) => r.white === !side)
+    );
+  }) as [number, number];
+}
+/** The rating a player played at in one game, or nothing after a few moves. */
+export function rated<T extends Moved>(
   game: T[],
-  pick: Pick<T>,
-  known?: number,
-) {
+  white: boolean,
+  terms: () => Terms,
+): number | undefined {
   // Moves from the book are known, not found, and say nothing about a level.
   const own = game.filter(
-    (r) => pick(r) && !r.forced && r.label !== "Book",
+    (r) => r.white === white && !r.forced && r.label !== "Book",
   ).length;
-  if (own < 5) return "—";
-  const both = looks(game, pick),
-    shown = mean(both.map(levelOf)),
-    from = known && known > 0 ? Math.min(3200, known) : 0;
-  const value = from
-    ? from +
-      (SWING / level.spread) *
-        holds(both[0].filter((m) => !m.forced).length) *
-        (shown - usualFor(from))
-    : shown;
-  return String(Math.max(100, Math.round(value / 50) * 50));
+  if (own < 5) return;
+  let both = kept.get(game);
+  if (both === undefined) kept.set(game, (both = shown(game, terms())));
+  if (!both) return;
+  const value = both[white ? 0 : 1];
+  return Math.max(100, Math.min(3300, Math.round(value / 50) * 50));
 }

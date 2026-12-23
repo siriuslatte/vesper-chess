@@ -3,6 +3,7 @@ import { Icon } from "./art";
 import { Guide } from "./coach";
 import { Badge, colorOf } from "./badge";
 import { average, ep, labels, notable, rated, type Row } from "./review";
+import type { Terms } from "./level";
 import { moodOf, verdicts } from "./voice";
 import "./review.css";
 import { mainTrace, sans, type RecordGame } from "./game";
@@ -215,14 +216,14 @@ export function Overview({
   rows,
   complete,
   theirs,
-  known,
+  terms,
   choose,
 }: {
   g: RecordGame;
   rows: Row[];
   complete: boolean;
-  /** The rating of White and of Black, where it is known. */
-  known?: (number | undefined)[];
+  /** How the game was played, for the game rating. */
+  terms: () => Terms;
   /** Accuracy of White and Black on the site the game was played on. */
   theirs?: [number, number];
   choose: (label: string) => void;
@@ -279,11 +280,9 @@ export function Overview({
         {pair(
           "Game rating",
           own((r, white) =>
-            complete
-              ? rated(r, (x) => x.white === white, known?.[white ? 0 : 1])
-              : "…",
+            complete ? String(rated(r, white, terms) ?? "—") : "…",
           ),
-          "The level each player showed in this one game: their own rating, moved by how well they played.",
+          "The level each player showed in this one game. Only the moves and the clock count, not the players' ratings.",
         )}
       </div>
     </>

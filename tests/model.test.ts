@@ -21,7 +21,7 @@ import {
   facts,
   obvious,
   classify,
-  rated,
+  spans,
   theory,
   type Row,
 } from "../src/review";
@@ -112,7 +112,7 @@ test("expected points, boundaries, exact scores only and perspective", () => {
       undefined,
     );
 });
-test("accuracy and game rating fall together as moves get worse", () => {
+test("accuracy falls as moves get worse", () => {
   // One side loses `drops` centipawns per move, the other answers perfectly.
   const game = (...drops: number[]) =>
     drops.flatMap((d, n) => [
@@ -122,47 +122,13 @@ test("accuracy and game rating fall together as moves get worse", () => {
   const white = (r: { white: boolean }) => r.white;
   assert.ok(accuracy(game(0, 0, 0, 0, 0, 0), white) > 95);
   assert.equal(average([], white), "—");
-  assert.equal(rated(game(0, 0, 0, 0), white), "—");
-  let last = 101,
-    level = 9999;
+  let last = 101;
   for (const d of [0, 60, 110, 180, 300, 900]) {
-    const rows = game(0, d, 0, d, 20, d),
-      x = accuracy(rows, white),
-      r = Number(rated(rows, white));
-    assert.ok(x <= last && r <= level, d + " " + x + " " + r);
-    assert.ok(r >= 100 && r <= 3200 && r % 50 === 0, String(r));
-    [last, level] = [x, r];
+    const x = accuracy(game(0, d, 0, d, 20, d), white);
+    assert.ok(x <= last, d + " " + x);
+    last = x;
   }
-  // A dreadful short game of a stranger still says little about them.
-  assert.ok(last < 35 && level < 900, last + " " + level);
-  const moves = (loss: number, n = 30) => game(...Array(n).fill(loss)),
-    at = (known?: number, rows = moves(40)) =>
-      Number(rated(rows, white, known));
-  // Of a stranger it is the rating of players whose games look like this one.
-  assert.ok(at() >= 1100 && at() <= 1800, String(at()));
-  // With a known rating the game is compared with the games of equally rated
-  // players. The same game is a good day for a beginner and a poor one for a
-  // master, and it stays near the rating: one game is no proof of another level.
-  assert.ok(at(500) > 500 && at(2400) < 2400, at(500) + " " + at(2400));
-  assert.ok(at(500) < at(1500) && at(1500) < at(2400));
-  assert.ok(Math.abs(at(1500) - 1500) <= 300, String(at(1500)));
-  // Better moves show more and worse moves less, whatever is known.
-  for (const known of [undefined, 500, 1500, 2400]) {
-    assert.ok(at(known, moves(0)) > at(known), String(known));
-    assert.ok(at(known) > at(known, moves(250)), String(known));
-  }
-  assert.ok(at(500, moves(250)) >= 100);
-  // Eight moves of theory show no level at all.
-  assert.equal(
-    rated(
-      game(...Array(8).fill(0)).map((r) => ({ ...r, label: "Book" })),
-      white,
-      1500,
-    ),
-    "—",
-  );
-  // A longer game counts for more.
-  assert.ok(at(500, moves(0, 70)) > at(500, moves(0, 8)));
+  assert.ok(last < 35, String(last));
   // A move without an alternative does not count.
   const rows = game(0, 900, 0, 0, 0, 0).map((r) => ({
     ...r,
@@ -214,39 +180,16 @@ test("accuracy is read from both looks at a move", () => {
   assert.ok(Math.abs(both - (a + b) / 2) < 1e-9, String(both));
   // A review with one look reads as before.
   assert.equal(accuracy(deep, white), a);
-  const level = (x: typeof deep) => Number(rated(x, white));
-  assert.ok(level(deep) > level(rows) && level(rows) > level(quick));
 });
-test("a worse move never raises the game rating", () => {
-  // Twenty fair moves, then one that gives away more and more.
-  const fair = Array.from({ length: 20 }, (_, n) => [
-    { i: 2 * n, white: true, best: { cp: 0 }, actual: { cp: -30 } },
-    { i: 2 * n + 1, white: false, best: { cp: 30 }, actual: { cp: 30 } },
-  ]).flat();
-  for (const known of [undefined, 600, 1800])
-    for (const before of [-600, -200, 0, 200, 600]) {
-      let last = Infinity;
-      for (let d = 0; d <= 1200; d += 50) {
-        const rows = [
-          ...fair,
-          {
-            i: 40,
-            white: true,
-            best: { cp: before },
-            actual: { cp: before - d },
-          },
-          {
-            i: 41,
-            white: false,
-            best: { cp: d - before },
-            actual: { cp: d - before },
-          },
-        ];
-        const r = Number(rated(rows, (x) => x.white, known));
-        assert.ok(r <= last, known + " " + before + " " + d + ": " + r);
-        last = r;
-      }
-    }
+test("a review cuts a game into chains by the game alone", () => {
+  const moves = Array.from({ length: 19 }, (_, i) => i + 3);
+  assert.deepEqual(
+    spans(moves).map((x) => x.length),
+    [8, 8, 3],
+  );
+  // Moves that do not follow each other share nothing.
+  assert.deepEqual(spans([4, 5, 9, 11, 12]), [[4, 5], [9], [11, 12]]);
+  assert.deepEqual(spans([]), []);
 });
 test("popular moves count as book beyond the named lines", () => {
   const g = parseGames("1. e4 e5 2. Nf3 Nc6 3. Nc3 Bc5 4. Qe2 *")[0];

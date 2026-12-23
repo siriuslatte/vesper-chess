@@ -17,14 +17,14 @@ import { Today } from "./today";
 import { Accounts, useAccounts } from "./accounts";
 import { Puzzles } from "./puzzles";
 import { Endgames } from "./endgames";
-import { owner, usualRating } from "./mistakes";
+import { owner } from "./mistakes";
 import type { Target } from "./progress";
 import { Icon, Logo, Piece, Skin, upgradeTheme, type Theme } from "./art";
 import { create, library, remove, save, type Study, type Env } from "./store";
 import { unseen, useReviews } from "./inbox";
 import type { View } from "./shelf";
 import { demo } from "./game";
-import { note } from "./progress";
+import { note, termsFor } from "./progress";
 import {
   branch,
   makePgn,
@@ -150,7 +150,6 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
     () => owner(items, chosen || linked.accounts[0]?.name),
     [items, chosen, linked.accounts],
   );
-  const usual = useMemo(() => usualRating(items, me), [items, me]);
   /** Opens a room with something to do in it. */
   function go(to: Target) {
     if (to.room === "review") {
@@ -546,7 +545,7 @@ function App({ initial, env }: { initial: Study[]; env: Env }) {
               show("Position editor");
             }}
             key={s.id + "-" + start}
-            {...{ s, items, patch, c, theme, tell, show, start, modal, usual }}
+            {...{ s, items, patch, c, theme, tell, show, start, modal }}
             watch={watching}
             front={front}
             more={news.filter((x) => x.id !== s.id)}
@@ -754,8 +753,6 @@ type Props = {
   /** Other reviews that are ready and have not been looked at. */
   more: Study[];
   next: (s: Study) => void;
-  /** The student's rating where they play, when a game of theirs states it. */
-  usual?: number;
   modal: string;
   change: (o: Options) => void;
 };
@@ -781,7 +778,6 @@ function StudyView({
   front,
   more,
   next,
-  usual,
   modal,
   change,
 }: Props) {
@@ -1627,19 +1623,7 @@ function StudyView({
                 rows={rows}
                 complete={!!s.report?.complete}
                 theirs={s.source?.accuracy}
-                known={[true, false].map(
-                  (w) =>
-                    Number(tag(g, w ? "WhiteElo" : "BlackElo")) ||
-                    // A bot game states no rating for the student.
-                    (you === (w ? "white" : "black") ? usual : undefined) ||
-                    // People are paired with their equals, so the rating of
-                    // one player says where the other stands. A bot is no
-                    // such pairing.
-                    (s.match
-                      ? undefined
-                      : Number(tag(g, w ? "BlackElo" : "WhiteElo")) ||
-                        undefined),
-                )}
+                terms={() => termsFor(s)}
                 choose={(l) => {
                   setFilter(l);
                   const sameSide = rows.find(
