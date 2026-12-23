@@ -138,6 +138,7 @@ export function Today({
       openings = lines(),
       endgames = loadBook("endgames"),
       games = played(items, me),
+      mine = new Set(games.map((g) => g.id)),
       news = unseen(items),
       next = upNext(endgames);
     const week = Array.from({ length: 7 }, (_, i) => {
@@ -156,6 +157,8 @@ export function Today({
       kept,
       games,
       all,
+      // What is said about the student is not shown with games of others.
+      mine: all.filter((s) => mine.has(s.study)),
       problems: weaknesses(games),
       week,
       steps: plan({
@@ -275,7 +278,7 @@ export function Today({
           {...{ skin, go }}
           problems={x.problems}
           tip={x.tip}
-          slips={x.all}
+          slips={x.tip.phase ? x.mine : x.all}
           themes={x.kept.themes}
           open={(id, ply) => {
             const item = items.find((s) => s.id === id);

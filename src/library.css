@@ -93,6 +93,7 @@
   font-size: 12.5px;
 }
 .game-foot em {
+  margin: 0;
   font-style: normal;
   color: var(--muted);
 }
@@ -230,6 +231,11 @@
 .game:hover .put,
 .game:focus-within .put {
   opacity: 1;
+}
+/* The date makes room for that button. */
+.game:hover .game-foot,
+.game:focus-within .game-foot {
+  padding-right: 24px;
 }
 .game .put:hover {
   color: #edf1ea;

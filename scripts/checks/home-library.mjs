@@ -55,16 +55,16 @@ export default async function check(t) {
     await page.locator(at).filter({ hasText: what }).first().waitFor();
   };
 
-  // Home at every size: nothing cut off, no scrollbar, and no empty strip
-  // under the cards.
-  for (const [name, w, h] of sizes) {
+  /** Makes the window one of the sizes. */
+  const resize = async ([, w, h]) => {
     await size(w, h);
-    await room("Home");
-    await page.locator(".focus-case").nth(2).waitFor();
     await page.waitForFunction(
       ([w, h]) => innerWidth >= w && innerHeight >= h,
       [w, h],
     );
+  };
+  /** Home shows everything: no scrollbar and no empty strip at the bottom. */
+  const whole = async (name) => {
     const { scroll, left } = await page.evaluate(() => {
       const box = document.querySelector(".home"),
         grid = document.querySelector(".home-grid").getBoundingClientRect();
@@ -76,7 +76,14 @@ export default async function check(t) {
     assert.ok(scroll <= 1, name + " scrolls by " + scroll);
     assert.ok(left >= 0 && left < 40, name + " leaves " + left);
     assert.deepEqual(await cut(page, ".home"), [], name);
-    await shot("home-" + name);
+  };
+
+  for (const s of sizes) {
+    await resize(s);
+    await room("Home");
+    await page.locator(".focus-case").nth(2).waitFor();
+    await whole(s[0]);
+    await shot("home-" + s[0]);
   }
   await size(1378, 862);
 
@@ -146,14 +153,10 @@ export default async function check(t) {
   assert.match(await band.innerText(), /31\s+Games\s+19\s*1\s*10/);
   assert.match(await band.innerText(), /67\.9\s+Accuracy/);
   assert.ok((await page.locator(".shelf-date").count()) > 2);
-  for (const [name, w, h] of sizes) {
-    await size(w, h);
-    await page.waitForFunction(
-      ([w, h]) => innerWidth >= w && innerHeight >= h,
-      [w, h],
-    );
-    assert.deepEqual(await cut(page, ".library"), [], name);
-    await shot("library-" + name);
+  for (const s of sizes) {
+    await resize(s);
+    assert.deepEqual(await cut(page, ".library"), [], s[0]);
+    await shot("library-" + s[0]);
   }
   await size(1378, 862);
   const italian = openings.filter({ hasText: "Italian Game" });
@@ -175,6 +178,43 @@ export default async function check(t) {
   await page.locator(".shelf-date").first().waitFor({ state: "detached" });
   await page.getByLabel("Order").selectOption("newest");
   await page.locator(".shelf-date").first().waitFor();
+
+  // Two connected accounts, one of which is not found, and a bot game to go on
+  // with. That is the most this page ever has to show.
+  await page.evaluate(() => {
+    const account = { speeds: ["rapid"], newest: Date.now() };
+    localStorage.setItem(
+      "accounts",
+      JSON.stringify([
+        { ...account, site: "chess.com", name: "Arden_the_careful_one" },
+        { ...account, site: "lichess", name: "Arden_on_lichess" },
+      ]),
+    );
+    localStorage.setItem(
+      "bot.live",
+      JSON.stringify({
+        id: "game",
+        bot: "otter",
+        side: "White",
+        clock: 3,
+        date: "2026.12.20",
+        moves: ["e2e4", "e7e5"],
+        times: [600000, 600000],
+      }),
+    );
+  });
+  await page.reload();
+  await page.locator(".home .connect-error").waitFor();
+  for (const s of sizes) {
+    await resize(s);
+    await button("Resume").waitFor();
+    await whole(s[0] + " with accounts");
+    await shot("home-accounts-" + s[0]);
+  }
+  await page.evaluate(() => {
+    localStorage.removeItem("accounts");
+    localStorage.removeItem("bot.live");
+  });
 
   /** Changes the saved games and starts again. */
   const keep = async (few, many) => {
@@ -242,12 +282,9 @@ export default async function check(t) {
   // A handful of games, and none but the sample game.
   for (const n of [6, 2, 0]) {
     await keep(n, 0);
-    for (const [name, w, h] of sizes) {
-      await size(w, h);
-      await page.waitForFunction(
-        ([w, h]) => innerWidth >= w && innerHeight >= h,
-        [w, h],
-      );
+    for (const s of sizes) {
+      const [name] = s;
+      await resize(s);
       await room("Home");
       await says(
         ".focus h3",
@@ -270,6 +307,19 @@ export default async function check(t) {
       // With next to no games the ways to more of them stand beside them.
       assert.equal(await button("Import a game").count(), +(n < 4));
       assert.deepEqual(await cut(page, ".library"), [], name + " with " + n);
+      if (!n) {
+        // The only game is large, and still nothing has to be scrolled.
+        const { scroll, left } = await page.evaluate(() => {
+          const box = document.querySelector(".games"),
+            game = document.querySelector(".game").getBoundingClientRect();
+          return {
+            scroll: box.scrollHeight - box.clientHeight,
+            left: innerHeight - game.bottom,
+          };
+        });
+        assert.ok(scroll <= 1, name + " scrolls by " + scroll);
+        assert.ok(left >= 0 && left < 150, name + " leaves " + left);
+      }
       await shot("library-" + n + "-" + name);
     }
   }

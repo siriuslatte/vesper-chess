@@ -708,6 +708,9 @@
 .home .linked {
   margin-top: 12px;
 }
+.home .linked + .connect-error {
+  margin-top: 6px;
+}
 .home .bars {
   flex: 1;
   min-height: 44px;
@@ -806,6 +809,10 @@
   .home .connect,
   .home .linked {
     margin-top: 5px;
+  }
+  .home .linked + .connect-error {
+    margin-top: 5px;
+    padding-block: 4px;
   }
   .home .latest {
     min-height: 74px;

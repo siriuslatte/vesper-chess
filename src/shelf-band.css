@@ -122,6 +122,7 @@
   white-space: nowrap;
 }
 .band-openings em {
+  margin: 0;
   overflow: hidden;
   font-style: normal;
   text-overflow: ellipsis;
@@ -203,11 +204,12 @@
   grid-template-columns: min(28vh, 44%) minmax(0, 1fr);
   padding: 15px;
 }
+/* The only game takes the height that is left under the bars. */
 .games.large.one {
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 3fr 1fr;
 }
 .large.one .game {
-  grid-template-columns: min(56vh, 55%) minmax(0, 1fr);
+  grid-template-columns: min(100vh - 262px, 62%) minmax(0, 1fr);
   gap: 22px;
 }
 .large.one .shelf-add {
