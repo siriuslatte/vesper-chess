@@ -15,7 +15,8 @@ const api = {
   checkUpdate: () => ipcRenderer.invoke("checkUpdate"),
   restart: () => ipcRenderer.invoke("restart"),
   backupPlace: () => ipcRenderer.invoke("backupPlace"),
-  backupWrite: (bytes: Uint8Array) => ipcRenderer.invoke("backupWrite", bytes),
+  backupWrite: (place: string, bytes: Uint8Array) =>
+    ipcRenderer.invoke("backupWrite", place, bytes),
   backupOpen: () => ipcRenderer.invoke("backupOpen"),
   backupKeep: (bytes: Uint8Array) => ipcRenderer.invoke("backupKeep", bytes),
   backupKept: () => ipcRenderer.invoke("backupKept"),

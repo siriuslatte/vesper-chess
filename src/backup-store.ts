@@ -5,8 +5,9 @@
 // opens the next time. Whatever happens on the way, it is all of the old
 // state or all of the new one.
 import { merged, pack, type Backup, type Stored } from "./backup";
+import { demo } from "./game";
 import { create, db, hold, type Study } from "./store";
-/** Holds the values of a restore. To an older version it is an empty game. */
+/** Holds the values of a restore. An older version sees one more example. */
 const PENDING = "restored-progress";
 type Pending = Study & { storage?: Stored };
 /** Everything saved outside the library, whatever wrote it. */
@@ -64,7 +65,7 @@ export async function backup(app: string, step: (share: number) => void) {
  */
 export async function replace(b: Backup, step: (share: number) => void) {
   const values = merged(stored(), b.storage),
-    progress: Pending = { ...create("*", true), id: PENDING, storage: values },
+    progress: Pending = { ...create(demo, true), id: PENDING, storage: values },
     release = hold();
   try {
     // Try whether they fit before anything is given up.

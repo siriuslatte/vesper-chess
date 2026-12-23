@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, dialog, session, shell } from "electron";
 import { join } from "node:path";
 import { cpus } from "node:os";
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { z } from "zod";
@@ -261,23 +262,24 @@ else
           (b) => b.length <= backups.LIMIT && b[0] === 0x1f && b[1] === 0x8b,
           "Not a backup",
         );
-    let place: string | undefined;
+    // The window only gets a name for the place it may write to, once.
+    const places = new Map<string, string>();
     handle("backupPlace", async () => {
       const choice = await dialog.showSaveDialog(win, {
         title: "Save a backup",
         defaultPath: "Vesper " + backups.dayOf(new Date()) + ".vesper",
         filters,
       });
-      place = undefined;
-      if (choice.canceled || !choice.filePath) return false;
+      if (choice.canceled || !choice.filePath) return;
       if (!/\.vesper$/i.test(choice.filePath))
         throw Error("Choose a .vesper filename.");
-      place = choice.filePath;
-      return true;
+      const place = randomUUID();
+      places.set(place, choice.filePath);
+      return place;
     });
-    handle("backupWrite", async (bytes) => {
-      const file = place;
-      place = undefined;
+    handle("backupWrite", async (place, bytes) => {
+      const file = places.get(place);
+      places.delete(place);
       if (!file) throw Error("Choose where to save the backup.");
       await backups.write(file, packed.parse(bytes));
     });

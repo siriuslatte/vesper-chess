@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { about, gameOf, merged, pack, portable, unpack } from "../src/backup";
 import { dayOf, keep, load, newest, write } from "../src/backup-files";
+import type { Row } from "../src/review";
 import type { Study } from "../src/store";
 import { season } from "./season";
 const now = Date.UTC(2026, 11, 20, 12);
@@ -120,8 +121,12 @@ test("a game that cannot be shown is left out, a broken review is dropped", asyn
   const review = { rows: [{ i: 0 }], complete: true };
   assert.equal(gameOf({ ...game, report: review })?.report, undefined);
   assert.deepEqual(gameOf({ ...game, others: [review] })?.others, []);
-  for (const bad of [null, 5, [], {}, { id: "a" }, { id: 4, pgn: "" }])
+  // One game the app cannot open would keep all of it shut.
+  for (const pgn of ["", "hello", "1. e4 e5 2. Ke3 *"])
+    assert.equal(gameOf({ ...game, pgn }), undefined, pgn);
+  for (const bad of [null, 5, [], {}, { id: "a" }, { id: 4, pgn: "1. e4 *" }])
     assert.equal(gameOf(bad), undefined);
+  assert.equal(gameOf({ ...game, date: 1e300 })?.date, 0);
   const { games } = await unpack(
     file(first, { game }, { game: null }, { game: { id: "b" } }, { end: 3 }),
   );
@@ -129,6 +134,44 @@ test("a game that cannot be shown is left out, a broken review is dropped", asyn
     games.map((g) => g.id),
     ["a"],
   );
+});
+test("a review that was stopped half way keeps its gaps", async () => {
+  const [whole] = season(now),
+    rows: Row[] = [];
+  // Moves are searched side by side, so the later ones can be there first.
+  for (const i of [0, 1, 4]) rows[i] = whole.report!.rows[i];
+  const half = {
+    ...whole,
+    report: { ...whole.report!, rows, complete: false },
+    others: [whole.report!],
+  };
+  const { games } = await unpack(await pack(head, {}, [[half]]));
+  assert.deepEqual(games, [half]);
+  assert.ok(!(2 in games[0].report!.rows));
+  // One that says it is finished has none.
+  assert.equal(
+    gameOf({
+      ...game,
+      report: { ...half.report, rows: [null], complete: true },
+    })?.report,
+    undefined,
+  );
+});
+test("games with another start or without a review come back as well", async () => {
+  const list = [
+    '[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n*',
+    "1. e4 {[%clk 0:04:58]} e5 (1... c5 2. Nf3) 2. Nf3 *",
+  ].map((pgn, i) => ({
+    ...game,
+    id: "g" + i,
+    pgn,
+    original: pgn,
+    saved: [1],
+    attempts: [{ i: 1, move: "e7e5", ok: true }],
+    match: { bot: "pip", side: "Black" as const, result: "*" },
+    archived: true,
+  }));
+  assert.deepEqual((await unpack(await pack(head, {}, [list]))).games, list);
 });
 test("anything else is refused as a whole", async () => {
   const good = await pack(head, storage, pages(season(now))),

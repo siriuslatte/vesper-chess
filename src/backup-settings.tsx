@@ -1,6 +1,6 @@
 // Saving everything into one file and putting it back, on the General page
 // of Settings.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Logo } from "./art";
 import { about, unpack, type About, type Backup } from "./backup";
 import { backup, replace, stored } from "./backup-store";
@@ -52,7 +52,7 @@ function Holdings({ now, next }: { now: About; next?: About }) {
             {next && (
               <>
                 <s>{count(now[key])}</s>
-                <Icon name="next" size={11} />
+                <Icon name="next" size={10} />
               </>
             )}
             <b>{count((next || now)[key])}</b>
@@ -76,11 +76,15 @@ export function BackupSettings({
   const [work, set] = useState<Work>(),
     [found, ask] = useState<Backup>(),
     [kept, keep] = useState<number>();
+  // The button that was used gets the focus again when it comes back.
+  const used = useRef("");
   useEffect(() => {
     window.desk.backupKept().then(keep, () => {});
   }, []);
   const now = useMemo(() => about(stored(), items), [items]),
-    next = useMemo(() => found && about(found.storage, found.games), [found]);
+    next = useMemo(() => found && about(found.storage, found.games), [found]),
+    // On a new PC there is nothing to save yet, but maybe something to bring.
+    empty = !now.games && !now.puzzles && !now.days;
   /** One job at a time, with its progress on show and its trouble told. */
   async function run(name: Work["name"], job: () => Promise<unknown>) {
     set({ name, done: 0 });
@@ -93,20 +97,25 @@ export function BackupSettings({
   }
   const step = (name: Work["name"], from: number, to: number) => (n: number) =>
     set({ name, done: from + n * (to - from) });
-  const save = () =>
-    run("Saving", async () => {
-      if (!(await window.desk.backupPlace())) return;
+  const save = () => {
+    used.current = "save";
+    return run("Saving", async () => {
+      const place = await window.desk.backupPlace();
+      if (!place) return;
       const bytes = await backup(env.version, step("Saving", 0, 1));
-      await window.desk.backupWrite(bytes);
+      await window.desk.backupWrite(place, bytes);
       tell("Backup saved");
     });
-  const open = (last = false) =>
-    run("Reading", async () => {
+  };
+  const open = (last = false) => {
+    used.current = last ? "undo" : "open";
+    return run("Reading", async () => {
       const bytes = await (last
         ? window.desk.backupLast()
         : window.desk.backupOpen());
       if (bytes) ask(await unpack(bytes, step("Reading", 0, 1)));
     });
+  };
   const restore = () =>
     run("Restoring", async () => {
       // First a copy of what is there now, then the change.
@@ -157,16 +166,28 @@ export function BackupSettings({
         </div>
       ) : (
         <div className="backup-actions">
-          <button className="primary" onClick={save}>
+          <button
+            className={empty ? "outline" : "primary"}
+            autoFocus={used.current === "save"}
+            onClick={save}
+          >
             <Icon name="download" />
             Save a backup
           </button>
-          <button className="outline" onClick={() => open()}>
+          <button
+            className={empty ? "primary" : "outline"}
+            autoFocus={used.current === "open"}
+            onClick={() => open()}
+          >
             <Icon name="upload" />
             Restore
           </button>
           {kept && (
-            <button className="backup-undo" onClick={() => open(true)}>
+            <button
+              className="backup-undo"
+              autoFocus={used.current === "undo"}
+              onClick={() => open(true)}
+            >
               Undo restore · {day(kept)}
             </button>
           )}

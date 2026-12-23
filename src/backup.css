@@ -32,16 +32,15 @@
 .backup-holdings li {
   display: grid;
   justify-items: center;
-  padding: 11px 4px 9px;
+  padding: 11px 2px 9px;
   background: var(--surface);
   border-radius: 10px;
 }
 .backup-holdings span {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0 2px;
+  gap: 1px;
   margin-top: 6px;
   font-variant-numeric: tabular-nums;
 }
@@ -50,7 +49,7 @@
   letter-spacing: -0.3px;
 }
 .backup-holdings s {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--muted);
   text-decoration: none;
 }
@@ -58,7 +57,7 @@
   color: var(--muted);
 }
 .backup-holdings s ~ b {
-  font-size: 17px;
+  font-size: 16px;
 }
 .backup-holdings [data-turn="1"] b {
   color: var(--green);

@@ -36,10 +36,10 @@ declare global {
       /** Opens the page with the newest installer in the browser. */
       openRelease(): Promise<void>;
       restart(): Promise<void>;
-      /** Asks where a backup goes. False when the person changed their mind. */
-      backupPlace(): Promise<boolean>;
-      /** Writes the backup there. */
-      backupWrite(bytes: Uint8Array): Promise<void>;
+      /** Asks where a backup goes. Nothing when the person changed their mind. */
+      backupPlace(): Promise<string | undefined>;
+      /** Writes the backup to a place that was given, which works once. */
+      backupWrite(place: string, bytes: Uint8Array): Promise<void>;
       /** Asks for a backup file and reads it. */
       backupOpen(): Promise<Uint8Array<ArrayBuffer> | undefined>;
       /** Keeps what a restore is about to replace in the app's own folder. */

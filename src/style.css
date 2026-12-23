@@ -1277,15 +1277,6 @@ header .update {
 header .update:hover {
   background: #f3c875;
 }
-.version {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.version button {
-  font-size: 12px;
-  color: var(--green);
-}
 @media (max-width: 1240px) {
   header .update {
     font-size: 0;

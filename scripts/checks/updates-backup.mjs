@@ -47,7 +47,7 @@ export const start = {
   season: true,
   env: { VESPER_RELEASES: at },
   storage: {
-    puzzles: JSON.stringify({ rating: 1310, played: 84 }),
+    puzzles: JSON.stringify({ rating: 1310, played: 12840 }),
     activity: JSON.stringify({ "2026-10-02": { puzzles: 12 } }),
     config: JSON.stringify({ preset: "Quick", threads: 2, rev: 2 }),
     "a later key": "“kept”",
@@ -69,7 +69,7 @@ export default async function check(t) {
     }, path);
   /** Everything that is saved, in one comparable text. */
   const state = async () => {
-    const [games, values] = await page.evaluate(async () => {
+    const [games, text, values] = await page.evaluate(async () => {
       const db = await new Promise((ok, fail) => {
         const r = indexedDB.open("vesper", 1);
         r.onsuccess = () => ok(r.result);
@@ -80,13 +80,17 @@ export default async function check(t) {
         r.onsuccess = () => ok(r.result);
       });
       db.close();
-      return [games, { ...localStorage }];
+      // As objects, because a gap in a list is not the same as a null.
+      const text = JSON.stringify(games, (_, v) =>
+        Array.isArray(v) ? { ...v } : v,
+      );
+      return [games.length, text, { ...localStorage }];
     });
     const { bot, ...rest } = values;
     return {
-      games: games.length,
+      games,
       values: rest,
-      hash: createHash("sha256").update(JSON.stringify(games)).digest("hex"),
+      hash: createHash("sha256").update(text).digest("hex"),
     };
   };
   const settings = async () => {
@@ -126,11 +130,41 @@ export default async function check(t) {
       );
     }
   };
-  // The app looks for releases by itself. There is none yet.
-  await page.waitForTimeout(100);
+  // Next to the reviewed games: one whose review was stopped, one against a
+  // bot and one from a position of its own.
+  await page.evaluate(async () => {
+    const db = await new Promise((ok) => {
+        const r = indexedDB.open("vesper", 1);
+        r.onsuccess = () => ok(r.result);
+      }),
+      tx = db.transaction("studies", "readwrite"),
+      store = tx.objectStore("studies");
+    store.get("season-0").onsuccess = (e) => {
+      const { source, report, ...game } = e.target.result,
+        rows = [];
+      for (const i of [0, 1, 4]) rows[i] = report.rows[i];
+      store.put({
+        ...game,
+        id: "stopped",
+        report: { ...report, rows, complete: false },
+      });
+      store.put({
+        ...game,
+        id: "bot",
+        match: { bot: "pip", side: "White", result: "1-0" },
+      });
+      const pgn =
+        '[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 *';
+      store.put({ ...game, id: "position", pgn, original: pgn });
+    };
+    await new Promise((ok) => (tx.oncomplete = ok));
+    db.close();
+  });
+  await page.reload();
+  await page.locator(".home").waitFor();
   await settings();
   const [games, reviews, puzzles, days] = await holdings();
-  assert.deepEqual([games, reviews, puzzles], ["30", "30", "84"]);
+  assert.deepEqual([games, reviews, puzzles], ["33", "30", "12,840"]);
   assert.ok(+days > 5);
   await looks("card");
   // Nothing happens when the person closes the dialog.
@@ -189,8 +223,13 @@ export default async function check(t) {
     "0 " + days,
   ]);
   await looks("offer");
-  await button("Cancel").click();
+  // The keyboard stays with the card.
+  const focused = () =>
+    page.evaluate(() => document.activeElement.textContent.trim());
+  assert.equal(await focused(), "Cancel");
+  await page.keyboard.press("Enter");
   await button("Restore").waitFor();
+  assert.equal(await focused(), "Restore");
   assert.deepEqual(await state(), lost);
   // A failure half way leaves the old state as it was.
   await page.evaluate(() => {
@@ -219,7 +258,7 @@ export default async function check(t) {
   await settings();
   await button("Restore").click();
   await button("Replace everything").click();
-  await toast("Restored 30 games");
+  await toast("Restored 33 games");
   await page.locator(".home").waitFor();
   const after = await state();
   assert.equal(after.games, before.games);
@@ -264,7 +303,7 @@ export default async function check(t) {
   await settings();
   await page.getByRole("button", { name: /^Undo restore/ }).click();
   await button("Replace everything").waitFor();
-  assert.deepEqual((await holdings())[0], "30 0");
+  assert.deepEqual((await holdings())[0], "33 0");
   await button("Replace everything").click();
   await toast("Restored 0 games");
   assert.deepEqual((await state()).values.me, "Blake");
@@ -273,13 +312,41 @@ export default async function check(t) {
   await settings();
   await button("Restore").click();
   await button("Replace everything").click();
-  await toast("Restored 30 games");
+  await toast("Restored 33 games");
   assert.equal((await state()).hash, before.hash);
   assert.equal(readdirSync(join(own, "backups")).length, 3);
+  // Two long numbers side by side still fit.
+  await page.evaluate(() =>
+    localStorage.setItem("puzzles", '{"rating":1310,"played":12901}'),
+  );
+  await settings();
+  await button("Restore").click();
+  await button("Replace everything").waitFor();
+  assert.equal((await holdings())[2], "12,901 12,840");
+  await looks("wide");
+  await button("Cancel").click();
+  await page.getByTitle("Close").first().click();
   // The window may not write where nobody asked it to.
   await assert.rejects(
-    page.evaluate(() => window.desk.backupWrite(new Uint8Array([31, 139]))),
+    page.evaluate(() =>
+      window.desk.backupWrite("x", new Uint8Array([31, 139])),
+    ),
     /Choose where/,
+  );
+  // Two saves at once end up where each of them was meant to go.
+  const other = resolve(home, "other.vesper");
+  await page.evaluate(async () => {
+    globalThis.first = await window.desk.backupPlace();
+  });
+  await choose(other);
+  await page.evaluate(async () => {
+    const second = await window.desk.backupPlace();
+    await window.desk.backupWrite(first, new Uint8Array([31, 139, 1]));
+    await window.desk.backupWrite(second, new Uint8Array([31, 139, 2]));
+  });
+  assert.deepEqual(
+    [file, other].map((f) => readFileSync(f).at(-1)),
+    [1, 2],
   );
   await assert.rejects(
     page.evaluate(() => window.desk.backupKeep(new Uint8Array([1, 2]))),
@@ -325,6 +392,10 @@ export default async function check(t) {
     .getByRole("button", { name: "Restart to update" })
     .waitFor({ timeout: patience });
   await shot("update");
+  // Settings has the same offer, without another look.
+  await settings();
+  await page.locator(".updates .primary", { hasText: "Restart" }).waitFor();
+  await page.getByTitle("Close").first().click();
   assert.ok(existsSync(join(own, "updates", next, "dist/main.cjs")));
   assert.equal(
     JSON.parse(readFileSync(join(own, "updates/state.json"))).active,

@@ -4,7 +4,9 @@
 // line says what the file is, then come the saved values, one line for each
 // game and the number of games at the end. Whatever a reader does not know it
 // leaves out, so files of older and newer versions can be read as well.
+import { parseGames } from "./game";
 import { activeDays, readLog } from "./progress";
+import type { Report, Row } from "./review";
 import type { Study } from "./store";
 import { read } from "./tactics";
 /** Raised when files change. Readers down to `READER` still understand them. */
@@ -141,40 +143,61 @@ async function* lines(bytes: Uint8Array<ArrayBuffer>) {
 }
 const object = (x: unknown): x is Record<string, any> =>
   !!x && typeof x === "object" && !Array.isArray(x);
-const list = (x: unknown) => Array.isArray(x);
-/** Whether every screen can show these reviewed moves. */
-const reviewed = (r: unknown) =>
-  object(r) &&
-  list(r.rows) &&
-  r.rows.every(
-    (row: unknown) =>
-      object(row) &&
-      Number.isInteger(row.i) &&
-      typeof row.label === "string" &&
-      object(row.best) &&
-      list(row.best.pv) &&
-      object(row.actual) &&
-      list(row.actual.pv) &&
-      list(row.tags ?? []),
-  );
+const list = (x: unknown): x is unknown[] => Array.isArray(x);
+/** Whether every screen can show this reviewed move. */
+const readable = (row: unknown): row is Row =>
+  object(row) &&
+  Number.isInteger(row.i) &&
+  typeof row.label === "string" &&
+  object(row.best) &&
+  list(row.best.pv) &&
+  object(row.actual) &&
+  list(row.actual.pv) &&
+  list(row.tags ?? []);
+/**
+ * A review, or nothing when it cannot be read. One that was stopped half way
+ * has gaps where moves are missing. A file holds a null in their place, which
+ * no screen expects, so they become gaps again.
+ */
+function reviewOf(x: unknown): Report | undefined {
+  if (!object(x) || !object(x.config) || !list(x.rows)) return;
+  const rows: Row[] = [];
+  for (const [i, row] of x.rows.entries())
+    if (readable(row)) rows[i] = row;
+    else if (row !== null || x.complete) return;
+  return { ...x, rows } as Report;
+}
+/** Whether the app can open these moves. One bad game would keep it shut. */
+function opens(pgn: string) {
+  try {
+    return parseGames(pgn).length > 0;
+  } catch {
+    return false;
+  }
+}
 /** A game as the library needs it, or nothing when it cannot be one. */
 export function gameOf(x: unknown): Study | undefined {
   if (
     !object(x) ||
     typeof x.id !== "string" ||
     !x.id ||
-    typeof x.pgn !== "string"
+    typeof x.pgn !== "string" ||
+    !opens(x.pgn)
   )
     return;
   const game = { ...x } as Study;
   if (typeof x.original !== "string") game.original = game.pgn;
   if (!list(x.saved)) game.saved = [];
   if (!list(x.attempts)) game.attempts = [];
-  if (!Number.isFinite(x.date)) game.date = 0;
+  // Further than this no calendar goes.
+  if (!Number.isFinite(x.date) || Math.abs(x.date) > 8e15) game.date = 0;
   // A review that cannot be read goes, and the game can be reviewed again.
-  if (x.report !== undefined && !reviewed(x.report)) delete game.report;
+  if (x.report !== undefined) game.report = reviewOf(x.report);
+  if (!game.report) delete game.report;
   if (x.others !== undefined)
-    game.others = list(x.others) ? x.others.filter(reviewed) : [];
+    game.others = list(x.others)
+      ? x.others.map(reviewOf).filter((r) => r !== undefined)
+      : [];
   return game;
 }
 /** Lets the window draw and answer, when the last time is a moment ago. */

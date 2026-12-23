@@ -4,6 +4,9 @@ import { Icon, Logo } from "./art";
 import type { Found } from "./releases";
 import type { Env } from "./store";
 import "./update-settings.css";
+// What was found before Settings was opened is still on offer.
+let offered: Found | undefined;
+window.desk.updated((found) => (offered = found));
 export function UpdateSettings({
   env,
   tell,
@@ -11,7 +14,9 @@ export function UpdateSettings({
   env: Env;
   tell: (text: string) => void;
 }) {
-  const [found, set] = useState<Found | "looking" | "none">();
+  const [found, set] = useState<Found | "looking" | "none" | undefined>(
+    offered,
+  );
   useEffect(() => window.desk.updated(set), []);
   async function look() {
     set("looking");
