@@ -101,11 +101,16 @@ test("a blunder lowers the game rating of the player who made it", () => {
             ? { ...r, best: { cp: 500 - before } }
             : r,
       );
-      const side = at % 2;
-      tried++;
-      if (say(g, rows)[side] < say(g)[side]) fell++;
+      const side = at % 2,
+        now = say(g)[side];
+      // Nobody is shown less than 100, so from there it cannot fall.
+      if (now === 100) assert.equal(say(g, rows)[side], 100);
+      else {
+        tried++;
+        if (say(g, rows)[side] < now) fell++;
+      }
     }
-  assert.ok(tried > 15, String(tried));
+  assert.ok(tried > 10, String(tried));
   assert.ok(fell / tried >= 0.95, fell + " of " + tried);
 });
 test("a few moves, or a game that does not replay, get no game rating", () => {

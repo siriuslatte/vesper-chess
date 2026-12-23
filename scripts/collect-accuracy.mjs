@@ -57,11 +57,15 @@ for (
     if ((perBand[b] || 0) >= LIMIT) continue;
     perBand[b] = (perBand[b] || 0) + 1;
     taken++;
+    const clocks = [...g.pgn.matchAll(/\[%clk ([\d.:]+)\]/g)].map((m) => m[1]);
     out.push({
       // Games found through one player stay together when testing.
       group: i,
       moves: moves.join(" "),
       time: g.time_class,
+      // Clock times count for the game rating.
+      control: g.time_control,
+      clocks: clocks.length === moves.length ? clocks.join(" ") : undefined,
       rating: [g.white.rating, g.black.rating],
       accuracy: [g.accuracies.white, g.accuracies.black],
     });
