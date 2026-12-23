@@ -21,11 +21,12 @@ export type View = {
   level: number;
   /** "" for all of them. */
   kind: string;
-  /** How far down the list was, and the card that was opened. */
+  /** How far down the list was when a lesson was opened. */
   top: number;
-  card: string;
+  /** The lesson whose card was opened, or "" for the large one on top. */
+  card?: string;
 };
-export const wide: View = { level: 0, kind: "", top: 0, card: "" };
+export const wide: View = { level: 0, kind: "", top: 0 };
 /** The piece that stands for each kind of ending. */
 const signs: Record<string, string> = {
   Checkmates: "K",
@@ -43,6 +44,9 @@ const state = (p?: Progress) =>
         ? (["mid", "Repeat"] as const)
         : (["high", "Learned"] as const);
 const aim = (l: Lesson) => (l.goal === "win" ? "Win" : "Draw");
+/** What a card says to a screen reader, which cannot see the dots. */
+const spoken = (l: Lesson, s = "") =>
+  [l.title, levels[l.level], aim(l), ...(s ? [s] : [])].join(", ");
 /** The level as one to four dots. */
 const Pips = ({ level }: { level: number }) => (
   <span className="endgame-pips" title={levels[level]}>
@@ -71,10 +75,10 @@ export function EndgameList({
     );
   // Back from a lesson, the list stands where it was left.
   useLayoutEffect(() => {
-    if (!view.card || !scroller.current) return;
+    if (view.card === undefined || !scroller.current) return;
     scroller.current.scrollTop = view.top;
     const card = scroller.current.querySelector<HTMLElement>(
-      "[data-lesson=" + view.card + "]",
+      view.card ? "[data-lesson=" + view.card + "]" : ".endgame-next",
     );
     card?.focus({ preventScroll: true });
     card?.scrollIntoView({ block: "nearest" });
@@ -90,7 +94,19 @@ export function EndgameList({
     // With all of them learned, the one that comes back first.
     next =
       upNext(book, "", Date.now(), shown) ||
-      shown.reduce((a, b) => (book[b.id].due < book[a.id].due ? b : a));
+      shown.reduce((a, b) => (book[b.id].due < book[a.id].due ? b : a)),
+    // A level has few lessons of each kind, so there they stand together.
+    groups =
+      view.level && !kind
+        ? [{ name: levels[view.level], list: shown }]
+        : kinds.map((name) => ({
+            name,
+            list: shown.filter((l) => l.group === name),
+          }));
+  const open = (l: Lesson, card: string) => {
+    look({ ...view, top: scroller.current?.scrollTop || 0, card });
+    go(l.id);
+  };
   return (
     <section className="openings train endgame-room">
       <div className="openings-head">
@@ -116,7 +132,13 @@ export function EndgameList({
       </div>
       <div className="train-scroll" ref={scroller}>
         <div className="endgame-top">
-          <button className="endgame-next" onClick={() => go(next.id)}>
+          <button
+            className="endgame-next"
+            aria-label={
+              (learned(book[next.id]) ? "Repeat " : "Play ") + spoken(next)
+            }
+            onClick={() => open(next, "")}
+          >
             <Diagram
               p={boards.get(next.id)!}
               theme={skin}
@@ -153,12 +175,11 @@ export function EndgameList({
             </button>
           ))}
         </div>
-        {kinds.map((k) => {
-          const list = shown.filter((l) => l.group === k);
-          return (
+        {groups.map(
+          ({ name, list }) =>
             list.length > 0 && (
-              <div key={k + view.level + kind} className="endgame-group">
-                <h2>{k}</h2>
+              <div key={name + view.level + kind} className="endgame-group">
+                <h2>{name}</h2>
                 <div
                   className={
                     "endgame-grid" + (kind || view.level ? " few" : "")
@@ -170,20 +191,8 @@ export function EndgameList({
                       <button
                         key={l.id}
                         data-lesson={l.id}
-                        aria-label={[
-                          l.title,
-                          levels[l.level],
-                          aim(l),
-                          ...(s ? [s[1]] : []),
-                        ].join(", ")}
-                        onClick={() => {
-                          look({
-                            ...view,
-                            top: scroller.current!.scrollTop,
-                            card: l.id,
-                          });
-                          go(l.id);
-                        }}
+                        aria-label={spoken(l, s?.[1])}
+                        onClick={() => open(l, l.id)}
                       >
                         <Diagram
                           p={boards.get(l.id)!}
@@ -201,9 +210,8 @@ export function EndgameList({
                   })}
                 </div>
               </div>
-            )
-          );
-        })}
+            ),
+        )}
       </div>
     </section>
   );

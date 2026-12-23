@@ -2,13 +2,18 @@
 .endgame-room .sides button {
   padding: 7px 13px;
 }
+/* The page keeps its width when a filter leaves nothing to scroll. */
+.endgame-room .train-scroll {
+  scrollbar-gutter: stable;
+}
 .endgame-top {
   display: grid;
   grid-template-columns: minmax(310px, 1.75fr) repeat(5, minmax(0, 1fr));
   gap: 11px;
 }
-.endgame-top > button,
-.endgame-grid button {
+/* Under the pointer a card rises and keeps its color, unlike other buttons. */
+.endgame-room .endgame-top > button,
+.endgame-room .endgame-grid button {
   justify-content: stretch;
   text-align: left;
   white-space: normal;
@@ -19,8 +24,8 @@
     transform 0.16s,
     border-color 0.16s;
 }
-.endgame-top > button:hover:not(:disabled),
-.endgame-grid button:hover {
+.endgame-room .endgame-top > button:hover:not(:disabled),
+.endgame-room .endgame-grid button:hover {
   transform: translateY(-2px);
   border-color: var(--green);
 }
@@ -28,7 +33,7 @@
   border-radius: 6px;
   overflow: hidden;
 }
-.endgame-top > .endgame-next {
+.endgame-room .endgame-top > .endgame-next {
   display: grid;
   grid-template-columns: 128px minmax(0, 1fr);
   align-items: center;
@@ -81,8 +86,7 @@
   justify-self: stretch;
   margin-top: 4px;
 }
-.endgame-kind[aria-pressed="true"],
-.endgame-kind[aria-pressed="true"]:hover {
+.endgame-top > .endgame-kind[aria-pressed="true"] {
   background: #2e3829;
   border-color: var(--green);
 }
@@ -158,8 +162,8 @@
   .endgame-group {
     animation: none;
   }
-  .endgame-top > button,
-  .endgame-grid button {
+  .endgame-room .endgame-top > button,
+  .endgame-room .endgame-grid button {
     transition: none;
   }
 }

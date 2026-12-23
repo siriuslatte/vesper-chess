@@ -103,8 +103,38 @@ export default async function check({
     });
   }
   await size(1394, 900);
-  // One level, then one kind of it. A kind without such lessons is off.
-  await button("First steps").click();
+  // A card keeps its color under the pointer, the one on top too.
+  for (const css of [
+    ".endgame-next",
+    ".endgame-kind",
+    ".endgame-grid button",
+  ]) {
+    const card = page.locator(css).first(),
+      color = () =>
+        card.evaluate((e) => {
+          const s = getComputedStyle(e);
+          return s.backgroundColor + s.backgroundImage;
+        });
+    const calm = await color();
+    await card.hover();
+    await page.waitForFunction(
+      (css) =>
+        getComputedStyle(document.querySelector(css)).transform !== "none",
+      css,
+    );
+    await page.waitForTimeout(250);
+    assert.equal(await color(), calm, css);
+  }
+  // A level stands together instead of one card in each row.
+  for (const level of ["Club", "Advanced", "Master", "First steps"]) {
+    await button(level).click();
+    assert.deepEqual(await page.locator(".endgame-group h2").allInnerTexts(), [
+      level,
+    ]);
+    await fits(level);
+    await picture(level.toLowerCase().replace(" ", "-"));
+  }
+  // Then one kind of it. A kind without such lessons is off.
   assert.ok(await kind("Rook endings").isDisabled());
   assert.equal(
     await page.locator('.endgame-grid [title="First steps"]').count(),
@@ -126,7 +156,7 @@ export default async function check({
     await page.locator(".endgame-next b").innerText(),
     "The opposition",
   );
-  await picture("club");
+  await picture("club-pawns");
   await button("All").click();
   await kind("Pawn endings").click();
   assert.equal(await cards.count(), total);
@@ -162,10 +192,26 @@ export default async function check({
   await next.focus();
   await page.keyboard.press("Enter");
   await page.locator(".lesson-title h2").getByText(title).waitFor();
-  // Seen from Black's side when Black is to play.
+  // From there the list opens at the top, not at the card before it.
   await button("All endgames").click();
+  await next.waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => [
+      document.querySelector(".train-scroll").scrollTop,
+      document.activeElement.className,
+    ]),
+    [0, "endgame-next"],
+  );
+  // Nothing is recorded for this study, so Stockfish judges it. It sees only
+  // half of the win here, which has to be enough to tell the moves apart.
   await page.locator("[data-lesson=saavedra]").click();
   await page.locator(".lesson-title h2").getByText("Saavedra").waitFor();
+  await move("c6c7");
+  await move("b6c5");
+  await page.locator(".verdict.wrong").getByText("Kc5 lets the win").waitFor();
+  for (const m of ["b6b5", "b5b4", "b4b3"]) await move(m);
+  await page.locator(".strip").getByText("Rd3+").waitFor();
+  assert.equal(await page.locator(".verdict.wrong").count(), 0);
   await size(1060, 720);
   await picture("study");
   assert.deepEqual(
