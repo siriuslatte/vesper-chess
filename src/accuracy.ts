@@ -58,8 +58,8 @@ export function facts(m: Judged) {
     +(m.found === undefined),
     m.found ? loss : 0,
     +m.book,
-    // It learned from searches of these sizes.
-    Math.log(Math.max(1e4, Math.min(1e6, m.nodes)) / 1e5),
+    // It learned from searches of these sizes, and knows nothing of larger ones.
+    Math.log(Math.max(1e4, Math.min(2e5, m.nodes)) / 1e5),
   ];
 }
 type Layer = { w: Float32Array; b: Float32Array; out: Float32Array };
@@ -131,11 +131,11 @@ function nodesOf(r: Move, quick: boolean) {
   return (quick && sizes.find((s) => s[1] === r.budget)?.[0]) || r.budget;
 }
 /**
- * The moves of some rows as the network reads them: by the scores of the first
- * look, or by those of the deeper look where a move had two. What a move gave
- * away is the score before it less the score after it, so both must come
- * from searches of the same size: a move counts by its deeper look only when
- * the position after it had one as well.
+ * The moves of some rows as the network reads them: by the deeper look where a
+ * move had two, or all of them by the first one. What a move gave away is the
+ * score before it less the score after it, so both must come from searches of
+ * the same size: a move counts by its deeper look only when the position after
+ * it had one as well.
  */
 function judged<T extends Move>(
   game: T[],
@@ -165,21 +165,22 @@ function judged<T extends Move>(
     };
   });
 }
-/**
- * Two searches of one position never agree exactly, and the accuracy of a
- * game moves by about two points with them. So a number is read from both
- * looks the review took, and the two are averaged.
- */
-const looks = <T extends Move>(game: T[], pick: Pick<T>) =>
-  [false, true].map((early) => judged(game, pick, early));
-const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
+/** How much the first look counts next to the deeper one. */
+const EARLY = 0.25;
 /**
  * Accuracy of some moves of a game, usually one side. It needs the whole game,
  * because a move is worth what the next position turns out to be worth. The
  * network learned it that way.
+ *
+ * Two searches of one position never agree exactly, and the accuracy of a game
+ * moves by about two points with them. The deeper look is the better one, and
+ * a share of the first one evens out some of its chance.
  */
 export function accuracy<T extends Move>(game: T[], pick: Pick<T>) {
-  return mean(looks(game, pick).map(measure));
+  const deep = measure(judged(game, pick));
+  return game.some((r) => r.first && pick(r))
+    ? (1 - EARLY) * deep + EARLY * measure(judged(game, pick, true))
+    : deep;
 }
 const played = new WeakMap<object, (number | undefined)[]>();
 /** The accuracy of White or Black in a whole game, worked out only once. */
@@ -239,12 +240,13 @@ function shown<T extends Moved>(game: T[], terms: Terms) {
       game.map((r) => r.actual.pv[0]),
     );
     if (!kinds) return null;
-    // The two looks a review takes at a move are averaged, as for the accuracy.
-    const both = looks(game, () => true).map((x) => levels(x, kinds, terms)),
+    const found = levels(
+        judged(game, () => true),
+        kinds,
+        terms,
+      ),
       first = game[0].white ? 0 : 1,
-      level = [0, 1].map((side) =>
-        mean(both.map((l) => l[(side + first) % 2])),
-      );
+      level = [0, 1].map((side) => found[(side + first) % 2]);
     for (const side of [0, 1])
       stated[side] ||= Math.max(
         100,

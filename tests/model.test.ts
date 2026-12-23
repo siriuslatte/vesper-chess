@@ -177,7 +177,8 @@ test("accuracy is read from both looks at a move", () => {
     quick = rows.map(({ first, ...r }) => ({ ...r, ...first }));
   const [a, b, both] = [deep, quick, rows].map((x) => accuracy(x, white));
   assert.ok(a > b + 20, a + " " + b);
-  assert.ok(Math.abs(both - (a + b) / 2) < 1e-9, String(both));
+  // The deeper look counts three quarters.
+  assert.ok(Math.abs(both - (0.75 * a + 0.25 * b)) < 1e-9, String(both));
   // A review with one look reads as before.
   assert.equal(accuracy(deep, white), a);
 });
