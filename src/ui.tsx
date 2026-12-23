@@ -7,7 +7,6 @@ import {
   useState,
   type Ref,
 } from "react";
-import { makeOutcome } from "chessops/pgn";
 import { Board } from "./board";
 import { makePiece } from "chessops/fen";
 import { Badge, colorOf } from "./badge";
@@ -25,11 +24,19 @@ import { Icon, Logo, Piece, Skin, upgradeTheme, type Theme } from "./art";
 import { create, library, remove, save, type Study, type Env } from "./store";
 import { settle } from "./backup-store";
 import { unseen, useReviews } from "./inbox";
+import {
+  engines,
+  grows,
+  moved,
+  onOpening,
+  reviewed,
+  versionOf,
+  versions,
+} from "./keeping";
 import type { View } from "./shelf";
 import { demo } from "./game";
 import { note, termsFor } from "./progress";
 import {
-  branch,
   makePgn,
   parseGames,
   mainTrace,
@@ -214,7 +221,7 @@ function App({ initial, env, restored }: Start) {
     busy: () => front.current,
     open: () => (room === "review" ? s.id : undefined),
     done: (game, report) => {
-      Object.assign(game, { report, fresh: true });
+      Object.assign(game, reviewed(game, report), { fresh: true });
       setItems((a) => a.slice());
       save(game).catch((e) => tell(err(e)));
     },
@@ -849,9 +856,6 @@ type Props = {
   modal: string;
   change: (o: Options) => void;
 };
-const engines = { sf: "Stockfish", lc: "Leela", hybrid: "Both" } as const;
-const versionOf = (x: Report) =>
-  engines[x.config.mode] + " · " + x.config.preset;
 function StudyView({
   train,
   library,
@@ -905,15 +909,20 @@ function StudyView({
   const [analysis, result] = useState<Search>(),
     [thinking, think] = useState(false),
     [auto, setAuto] = useState(false);
-  const [undo, setUndo] = useState<
-    { pgn: string; path: number[]; report?: Report }[]
-  >([]);
+  const [undo, setUndo] = useState<{ path: number[]; was: Partial<Study> }[]>(
+    [],
+  );
+  // A review that runs over a finished one is on show here, and takes its
+  // place in the game when it is finished as well.
+  const [draft, setDraft] = useState<Report>();
   const job = useRef(0),
     counter = useRef(0),
     active = useRef<HTMLButtonElement>(null);
   const ply = path.length,
     onMain = path.every((i) => !i),
-    rows = s.report?.rows || [],
+    shown = draft || s.report,
+    kept = versions(s, length),
+    rows = shown?.rows || [],
     // In a game taken up from a position, what the two players did themselves.
     own = ownRows(s, rows),
     r = onMain ? rows[ply - 1] : undefined;
@@ -1014,16 +1023,6 @@ function StudyView({
     front.current = true;
     stageTo("Starting");
     progress(0);
-    // A finished review stays available next to the new one.
-    const before = [
-      ...(s.report ? [s.report] : []),
-      ...(s.others || []),
-    ].filter((x) => x.complete);
-    s.others = before
-      .filter(
-        (x, i) => i === before.findIndex((y) => versionOf(y) === versionOf(x)),
-      )
-      .slice(0, 5);
     tell("");
     let latest = 0;
     const off = window.desk.progress((key, row, stage, done) => {
@@ -1037,26 +1036,26 @@ function StudyView({
         latest = performance.now();
         stageTo(stage);
         progress(done);
-        patch({ report: { ...report, rows: report.rows.slice() } });
+        const part = { ...report, rows: report.rows.slice() },
+          value = reviewed(s, part);
+        if (value) patch(value);
+        else setDraft(part);
       }
     });
     try {
       const finished = await window.desk.review(s.pgn, c, id);
       if (job.current === id) {
-        patch({
-          report: { ...report, rows: finished, complete: true },
-          others: (s.others || []).filter(
-            (x) => versionOf(x) !== versionOf(report),
-          ),
-        });
+        patch(reviewed(s, { ...report, rows: finished, complete: true })!);
         looked(s.id);
       }
     } catch (e) {
-      if (job.current === id && report.rows.length) patch({ report });
+      const value = report.rows.length ? reviewed(s, report) : undefined;
+      if (job.current === id && value) patch(value);
       if (job.current === id && !String(e).includes("Canceled")) tell(err(e));
     } finally {
       off();
       stageTo("");
+      setDraft(undefined);
       if (job.current === id || !job.current) front.current = false;
     }
   }
@@ -1065,15 +1064,8 @@ function StudyView({
     // Opening a game is looking at its review.
     if (s.fresh) patch({ fresh: false });
     if (old?.complete && !s.example) looked(s.id);
-    // A game reviews itself when it is opened: one from an account or a bot,
-    // and one that was pasted and has not been changed since. A line the
-    // student is recording on the board is left alone.
-    const pasted = s.pgn === s.original && main.nodes.length > 0;
-    if ((s.example || s.match || s.source || pasted) && !old) run();
-    else if (old?.complete && old.model !== model && start === undefined)
-      // Labels have improved since. The engine results are saved, so this is
-      // quick and gives the same evaluations.
-      run({ ...c, mode: old.config.mode, preset: old.config.preset });
+    const first = onOpening(s, c, env.networkOK);
+    if (first && (!old || start === undefined)) run(first);
     return () => {
       job.current = 0;
       counter.current++;
@@ -1218,14 +1210,16 @@ function StudyView({
       const n = ++counter.current;
       say("Checking…");
       try {
-        const cfg = s.report!.config;
+        const cfg = shown!.config;
         const q = await compare(view.root, m, r.engine, r.budget, (x) =>
           window.desk.search(x, cfg),
         );
         if (n !== counter.current) return;
-        const ok =
-          q.loss <= 0.02 &&
-          !((q.best.mate ?? 0) > 0 && (q.actual.mate ?? 0) < 0);
+        const had = q.best.mate ?? 0,
+          gets = q.actual.mate ?? 0,
+          // Letting a short mate go is a Miss, however far ahead one stays.
+          slow = had > 0 && had <= 2 && gets === 0,
+          ok = q.loss <= 0.02 && !slow && !(had > 0 && gets < 0);
         const told = explain(
           view.p,
           { ...r, ...q, label: quality(q.loss, cfg.cuts), threat: undefined },
@@ -1234,7 +1228,10 @@ function StudyView({
           undefined,
           view.p.turn,
         );
-        say((ok ? "Strong choice! " : "Try again. ") + told.why);
+        say(
+          (ok ? "Strong choice! " : "Try again. ") +
+            (slow ? "There’s a mate here." : told.why),
+        );
         patch({ attempts: [...s.attempts, { i: r.i, move: m, ok }] });
       } catch (e) {
         say(err(e));
@@ -1242,31 +1239,17 @@ function StudyView({
       return;
     }
     if (line || end) return;
-    const before = selected.tree.children.length,
-      to = branch(g, path, m);
-    if (to.at(-1)! < before) {
-      go(to);
-      return;
-    }
-    const extend = onMain && ply === length;
-    if (extend && busy) {
-      selected.tree.children.pop();
+    if (busy && grows(s, g, path)) {
       tell("Pause the review before extending the main line.");
       return;
     }
-    setUndo([...undo, { pgn: s.pgn, path, report: s.report }]);
-    if (extend) {
-      const t = trace(g, to);
-      g.headers.set(
-        "Result",
-        terminal(t.p, t.history)
-          ? makeOutcome(t.p.outcome() || { winner: undefined })
-          : "*",
-      );
+    const to = moved(s, g, path, m);
+    if (to.value) {
+      setUndo([...undo, { path, was: to.was! }]);
+      patch(to.value);
+      setTab("Analysis");
     }
-    patch({ pgn: makePgn(g), report: extend ? undefined : s.report });
-    setTab("Analysis");
-    go(to);
+    go(to.path);
   }
   function matchesSide(row: Row) {
     return (
@@ -1454,8 +1437,12 @@ function StudyView({
     ),
     points = useMemo(() => balance(main.history), [main]),
     graded = !!rows.length && !retry,
-    // A branch stands where it leaves the game.
-    place = onMain ? view.nodes.length : path.findIndex((i) => i);
+    // A branch stands where it leaves the game. One that begins with the move
+    // of the game leaves it after that.
+    fork = path.findIndex((i) => i),
+    place = onMain
+      ? view.nodes.length
+      : fork + +(selected.nodes[fork].data.san === main.nodes[fork]?.data.san);
   const strip = opt.graph && !!length;
   return (
     <main className={"review-workspace" + (strip ? "" : " no-strip")}>
@@ -1617,7 +1604,7 @@ function StudyView({
                 disabled={busy || retry}
                 onClick={() => {
                   const last = undo.at(-1)!;
-                  patch({ pgn: last.pgn, report: last.report });
+                  patch(last.was);
                   setUndo(undo.slice(0, -1));
                   go(last.path);
                 }}
@@ -1829,9 +1816,9 @@ function StudyView({
             </>
           ) : tab === "Overview" ? (
             <>
-              {!!s.others?.length && !busy && s.report?.complete && (
+              {kept.length > 1 && !busy && s.report?.complete && (
                 <div className="versions" aria-label="Reviews of this game">
-                  {[s.report, ...s.others]
+                  {kept
                     .sort((a, b) => versionOf(a).localeCompare(versionOf(b)))
                     .map((x) => (
                       <button
@@ -1857,7 +1844,7 @@ function StudyView({
               <Overview
                 g={g}
                 rows={own}
-                complete={!!s.report?.complete}
+                complete={!!shown?.complete}
                 theirs={s.source?.accuracy}
                 terms={() => termsFor(s)}
                 choose={(l) => {
@@ -2127,7 +2114,7 @@ function StudyView({
               <dl>
                 {[
                   ["Event", tag(g, "Event")],
-                  ["Date", dateOf(g)],
+                  ["Date", dateOf(g, s)],
                 ].map(
                   ([field, value]) =>
                     /[^?.*]/.test(value) && (

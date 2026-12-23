@@ -1,11 +1,14 @@
 // Which sound belongs to a change on a board, and when a clock runs low.
+import type { Board } from "chessops/board";
 import type { Chess } from "chessops/chess";
-import { makePiece } from "chessops/fen";
+import { makeBoardFen, makePiece } from "chessops/fen";
 import { play, sq } from "./game";
 import { clocks } from "./match";
 import type { Sound } from "./tones";
 type Grid = Map<number, string>;
 const white = (k: string) => k === k.toUpperCase();
+export const pieces = (b: Board): Grid =>
+  new Map([...b].map(([n, piece]) => [n, makePiece(piece)]));
 /**
  * A step forward sounds like the move that was made. A step back, or a jump to
  * another position, is one soft knock.
@@ -61,11 +64,24 @@ export function heard(
 }
 /** The sound of a move that is played in a position. */
 export function soundOf(p: Chess, m: string): Sound {
-  const after = p.clone(),
-    named = (x: Chess): Grid =>
-      new Map([...x.board].map(([n, piece]) => [n, makePiece(piece)]));
+  const after = p.clone();
   play(after, m);
-  return heard(named(p), named(after), m, after.isCheck()).kind;
+  return heard(pieces(p.board), pieces(after.board), m, after.isCheck()).kind;
+}
+/**
+ * Follows one board and gives the sound of each change on it. With premoves
+ * the board shows more than has happened, so `real` is what is compared.
+ */
+export function listener() {
+  let shown = "",
+    was: Grid | undefined;
+  return (grid: Board, real: Board, last?: string, check = false) => {
+    const before = was,
+      changed = shown !== makeBoardFen(grid);
+    shown = makeBoardFen(grid);
+    was = pieces(real);
+    if (before && changed) return heard(before, was, last, check);
+  };
 }
 /** Milliseconds under which a clock is low: ten seconds, or in bullet a tenth. */
 export function lowTime(clock: number) {

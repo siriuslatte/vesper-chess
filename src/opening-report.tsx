@@ -9,8 +9,7 @@ import { Badge } from "./badge";
 import { Board, Diagram } from "./board";
 import { Guide } from "./coach";
 import { courses } from "./courses";
-import type { Mine, PageProps } from "./games";
-import { slips } from "./mistakes";
+import { exercisesIn, type Mine, type PageProps } from "./games";
 import {
   better,
   depths,
@@ -44,7 +43,7 @@ function positions(book: string) {
 /** What was looked at last, so a visit to a game does not lose the place. */
 const place: { side?: Side; family?: string; branch?: string } = {};
 export function OpeningReport(props: PageProps) {
-  const { games, items, me, theme, book, go, train } = props;
+  const { games, theme, book, go, train } = props;
   const count = useMemo(() => {
     const mine = games.filter(opened),
       white = mine.filter((g) => g.white).length;
@@ -57,10 +56,7 @@ export function OpeningReport(props: PageProps) {
     () => looks(games, side, positions(book)),
     [games, side, book],
   );
-  const exercises = useMemo(
-    () => new Set(slips(items, me).map((x) => x.id)),
-    [items, me],
-  );
+  const exercises = useMemo(() => exercisesIn(games), [games]);
   const sides = (
     <div className="sides">
       {(["white", "black"] as const).map((s) => (

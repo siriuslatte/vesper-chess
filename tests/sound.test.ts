@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makePiece } from "chessops/fen";
-import { INITIAL_FEN, play, position } from "../src/game";
-import { heard, lowTime, soundOf } from "../src/hear";
+import { INITIAL_FEN, play, position, replay } from "../src/game";
+import { heard, listener, lowTime, soundOf } from "../src/hear";
 import { clocks } from "../src/match";
+import { planned } from "../src/premove";
 import { readVolume } from "../src/sound";
 import { sounds, tone } from "../src/tones";
 const loudest = (x: Float32Array) =>
@@ -150,4 +151,49 @@ test("a premove sounds like the move it is", () => {
   assert.equal(soundOf(p, "a1a8"), "check");
   // The position itself stays as it was.
   assert.equal(p.turn, "white");
+});
+test("a premove does not hide the sound of the opponent's move", () => {
+  /** Plays the moves with premoves on the board, as a bot game shows them. */
+  const follow = (
+    moves: string,
+    ...shown: [ahead: string[], more: string][]
+  ) => {
+    const all = moves.split(" "),
+      listen = listener();
+    return shown.map(([ahead, more]) => {
+      if (more) all.push(more);
+      const { p } = replay({ fen: INITIAL_FEN, moves: all });
+      return listen(planned(p, ahead).board, p.board, all.at(-1), p.isCheck());
+    });
+  };
+  const soft = { kind: "move", soft: true };
+  // A recapture is lined up, and it comes.
+  assert.deepEqual(
+    follow(
+      "e2e4 e7e5 d2d4 a7a6 c2c3 b7b6 a2a3",
+      [[], ""],
+      [["c3d4"], ""],
+      [["c3d4"], "e5d4"],
+      // The board shows this one already.
+      [[], "c3d4"],
+      [[], "f8b4"],
+    ),
+    [undefined, soft, { kind: "capture" }, undefined, { kind: "check" }],
+  );
+  // The very piece that was lined up is taken.
+  assert.deepEqual(
+    follow(
+      "e2e4 e7e5 d2d4 a7a6 a2a3",
+      [["d4e5"], ""],
+      [["d4e5"], "e5d4"],
+      [[], ""],
+    ),
+    [undefined, { kind: "capture" }, soft],
+  );
+  // Without premoves it is what the board shows.
+  const p = position(INITIAL_FEN),
+    listen = listener();
+  assert.equal(listen(p.board, p.board), undefined);
+  play(p, "e2e4");
+  assert.deepEqual(listen(p.board, p.board, "e2e4"), { kind: "move" });
 });

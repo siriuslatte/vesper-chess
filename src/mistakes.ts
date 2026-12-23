@@ -166,10 +166,8 @@ export function slips(items: Study[], me: string): Slip[] {
 /** Just these exercises, in this order, however old their games are. */
 export function chosen(items: Study[], me: string, ids: string[]): Slip[] {
   const games = new Set(ids.map((id) => id.slice(0, id.lastIndexOf(":")))),
-    list = slips(
-      items.filter((s) => games.has(s.id)),
-      me,
-    );
+    // One game at a time, since slips() stops after a few hundred.
+    list = items.flatMap((s) => (games.has(s.id) ? slips([s], me) : []));
   return ids.flatMap((id) => list.find((x) => x.id === id) || []);
 }
 /** Exercises whose time has come first, then the ones never tried. */

@@ -225,8 +225,10 @@ function Rushed({
   open: Open;
   practice: () => void;
 }) {
+  // The number can run into the thousands, which is too many boards.
   const [all, showAll] = useState(false),
-    some = 4;
+    some = 4,
+    most = 100;
   return (
     <div className="card time-rushed">
       <div className="time-head">
@@ -235,7 +237,7 @@ function Rushed({
         <div className="spacer" />
         {list.length > some && (
           <button aria-expanded={all} onClick={() => showAll(!all)}>
-            {all ? "Show fewer" : "Show all"}
+            {all ? "Show fewer" : list.length > most ? "Show more" : "Show all"}
           </button>
         )}
         <button className="primary" onClick={practice}>
@@ -243,7 +245,7 @@ function Rushed({
         </button>
       </div>
       <div className="time-slips">
-        {list.slice(0, all ? undefined : some).map((x) => (
+        {list.slice(0, all ? most : some).map((x) => (
           <Slip key={x.slip.id} {...{ x, theme, open }} />
         ))}
       </div>
@@ -540,7 +542,8 @@ export function TimeReport({ games, me, theme, go, open }: PageProps) {
               go({
                 room: "puzzles",
                 mode: "mistakes",
-                only: x.rush.map((r) => r.slip.id),
+                // One session holds forty of them.
+                only: x.rush.slice(0, 40).map((r) => r.slip.id),
               })
             }
           />

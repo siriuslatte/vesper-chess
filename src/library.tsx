@@ -19,7 +19,9 @@ import type { Study } from "./store";
 import { siteName, speedName } from "./sync";
 import "./library.css";
 const day = (c: Card) => {
-  const date = c.g.headers.get("Date") || "";
+  // Only a pasted game needs its tag. The others know when they were played,
+  // and their tag may be the day in another time zone.
+  const date = c.s.match || c.s.source ? "" : c.g.headers.get("Date") || "";
   const d = /^\d{4}\.\d\d\.\d\d$/.test(date)
     ? new Date(date.replaceAll(".", "-") + "T12:00")
     : new Date(c.s.date);

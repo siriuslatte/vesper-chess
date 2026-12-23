@@ -2,8 +2,17 @@
 // An account is only a user name on a site. No password is ever asked for:
 // the sites hand out finished games of any player to anyone.
 import { parseGames } from "./game";
-import { sites, speeds, type Fetched, type Site, type Speed } from "./online";
+import {
+  sites,
+  speeds,
+  type Fetched,
+  type Range,
+  type Site,
+  type Speed,
+} from "./online";
 import type { Study } from "./store";
+/** From one moment to another, without the two. */
+type Stretch = { since: number; until: number };
 export type Account = {
   site: Site;
   /** As the site writes it. */
@@ -13,6 +22,8 @@ export type Account = {
   /** When the newest and the oldest game seen so far ended. */
   newest?: number;
   oldest?: number;
+  /** Where games between those two may still be missing, the newest first. */
+  gaps?: Stretch[];
   /** When the site last answered. */
   checked?: number;
 };
@@ -35,6 +46,9 @@ export const sameAccount = (
 ) => a.site === b.site && same(a.name, b.name);
 const moment = (x: unknown) =>
   typeof x === "number" && Number.isFinite(x) && x > 0 ? x : undefined;
+/** All that lies between the marks, to be looked through once more. */
+const between = (newest?: number, oldest?: number): Stretch[] =>
+  newest && oldest ? [{ since: oldest - 1, until: newest + 1 }] : [];
 /** Whatever was saved, as far as it still makes sense. */
 export function readAccounts(text: string | null): Account[] {
   const out: Account[] = [];
@@ -46,17 +60,24 @@ export function readAccounts(text: string | null): Account[] {
         typeof a.name === "string" &&
         validName(a.name) &&
         !out.some((x) => sameAccount(x, a as Account))
-      )
+      ) {
+        const newest = moment(a.newest),
+          oldest = moment(a.oldest);
         out.push({
           site: a.site as Site,
           name: a.name,
           speeds: Array.isArray(a.speeds)
             ? speeds.filter((k) => a.speeds!.includes(k))
             : [...speeds],
-          newest: moment(a.newest),
-          oldest: moment(a.oldest),
+          newest,
+          oldest,
+          // Up to version 1.7.1 games could be missed without a note of it.
+          gaps: Array.isArray(a.gaps)
+            ? a.gaps.filter((g) => moment(g?.since) && moment(g?.until))
+            : between(newest, oldest),
           checked: moment(a.checked),
         });
+      }
   } catch {}
   return out;
 }
@@ -76,6 +97,15 @@ export function fingerprint(pgn: string) {
     .join(" ");
   return name("White") + "|" + name("Black") + "|" + moves;
 }
+/** Turns a kind of game on or off. What was skipped of it so far comes in. */
+export const switched = (a: Account, k: Speed): Account =>
+  a.speeds.includes(k)
+    ? { ...a, speeds: a.speeds.filter((s) => s !== k) }
+    : {
+        ...a,
+        speeds: speeds.filter((s) => s === k || a.speeds.includes(s)),
+        gaps: between(a.newest, a.oldest),
+      };
 /**
  * Games the library does not have yet, as studies, and the account once it
  * has seen them. A game that was pasted in by hand earlier is not added
@@ -88,6 +118,8 @@ export function take(
   now = Date.now(),
   /** Games that were deleted, as site and id. They stay out. */
   dropped?: Set<string>,
+  /** Games to add. The ones after them count as not seen. */
+  most = Infinity,
 ): { added: Study[]; account: Account } {
   const known = new Set(
       items.filter((s) => s.source?.site === a.site).map((s) => s.source!.id),
@@ -97,9 +129,12 @@ export function take(
         .filter((s) => !s.source && !s.example && !s.match)
         .map((s) => fingerprint(s.original)),
     ),
-    added: Study[] = [];
+    added: Study[] = [],
+    times: number[] = [];
   for (const g of games) {
-    if (!a.speeds.includes(g.speed) || known.has(g.id)) continue;
+    if (added.length >= most) break;
+    times.push(g.when);
+    if (!g.speed || !a.speeds.includes(g.speed) || known.has(g.id)) continue;
     if (dropped?.has(a.site + ":" + g.id)) continue;
     known.add(g.id);
     if (pasted.has(fingerprint(g.pgn))) continue;
@@ -128,8 +163,7 @@ export function take(
           : undefined,
     });
   }
-  const times = games.map((g) => g.when),
-    low = Math.min(a.oldest || Infinity, ...times);
+  const low = Math.min(a.oldest || Infinity, ...times);
   return {
     added,
     account: {
@@ -141,12 +175,78 @@ export function take(
   };
 }
 /** What to ask a site for: everything new, or a page of older games. */
-export function rangeFor(a: Account, older = false) {
+export function rangeFor(a: Account, older = false): Range {
   return older && a.oldest
     ? { until: a.oldest, max: 20 }
     : a.newest
       ? { since: a.newest, max: 50 }
       : { max: 20 };
+}
+/** What may still be missing, now that these games came for that range. */
+function unseen(a: Account, { since, until, max }: Range, games: Fetched[]) {
+  const gaps = a.gaps || [];
+  if (since === undefined) return gaps;
+  // A full answer holds the newest games, and there can be more before them.
+  // The last one is asked for again, in case another ended in its second.
+  const low = Math.min(...games.map((g) => g.when)) + 1,
+    rest =
+      games.length >= max && low < (until ?? Infinity)
+        ? [{ since, until: low }]
+        : [];
+  if (until === undefined) return [...rest, ...gaps];
+  // It is not there any more when a kind was switched on in the meantime.
+  return gaps.flatMap((g) =>
+    g.since === since && g.until === until ? rest : [g],
+  );
+}
+/** How often one check asks a site. The rest waits for the next check. */
+const PAGES = 4;
+/**
+ * One check of an account: what is new and then what is missing, or a page of
+ * older games. The account is read again after every answer, because it can be
+ * changed in the meantime. Returns whether it stopped before it found an older
+ * game to add.
+ */
+export async function look(
+  desk: {
+    account: () => Account | undefined;
+    items: () => Study[];
+    dropped: () => Set<string>;
+    ask: (a: Account, range: Range) => Promise<Fetched[]>;
+    keep: (a: Account, added: Study[]) => void;
+  },
+  older = false,
+) {
+  let a = desk.account(),
+    range = a && rangeFor(a, older),
+    count = 0,
+    more = false;
+  for (let page = 0; a && range && page < PAGES; page++) {
+    const games = await desk.ask(a, range);
+    a = desk.account();
+    if (!a) break;
+    const { added, account } = take(
+      desk.items(),
+      a,
+      games,
+      Date.now(),
+      desk.dropped(),
+      older ? 20 : undefined,
+    );
+    account.gaps = unseen(a, range, games);
+    desk.keep(account, added);
+    count += added.length;
+    // Older games of other kinds are passed over until some can be added.
+    const { gaps, oldest } = account;
+    more = older && !count && !!oldest && oldest < (range.until ?? Infinity);
+    range = older
+      ? more
+        ? { until: oldest, max: 100 }
+        : undefined
+      : gaps[0] && { ...gaps[0], max: 100 };
+    a = account;
+  }
+  return more;
 }
 /** "5 minutes ago", for the last time a site was asked. */
 export function ago(then: number, now = Date.now()) {

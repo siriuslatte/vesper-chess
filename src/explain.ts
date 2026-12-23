@@ -389,9 +389,12 @@ function problem(p: Chess, r: Row, me: Party, foe: Party) {
     line = sans(p, pv),
     reply = pv[1];
   if (r.actual.mate && r.actual.mate < 0)
-    return r.actual.mate === -1
+    return r.actual.mate === -1 && reply
       ? "This allows " + line[1] + ", and that’s checkmate"
-      : "This allows mate in " + -r.actual.mate + ", starting with " + line[1];
+      : "This allows mate in " +
+          -r.actual.mate +
+          // An engine line can break off after the move.
+          (reply ? ", starting with " + line[1] : "");
   if (!reply) return "";
   const target = at(reply.slice(2, 4)),
     victim = q.board.get(target),
@@ -516,8 +519,14 @@ export function explain(
     me.act + " " + reasons(phrases.map((x) => say(x, me.tone)));
   const best = sans(p, r.best.pv),
     mate = r.actual.mate,
+    // The length of a mate that got away.
+    missed =
+      r.best.mate && r.best.mate > 0 && !(mate && mate > 0) ? r.best.mate : 0,
+    // The label knows more than the loss: far ahead, a missed mate costs next
+    // to nothing.
+    error = /Mistake|Miss|Blunder/.test(r.label),
     role = p.board.getRole(at(move.slice(0, 2)))!;
-  // A sound offer is the point of the move, whatever else it does.
+  // An offer is the point of the move, whatever else it does.
   const offered = (() => {
     const to = at(move.slice(2, 4)),
       q = after(p, move),
@@ -528,21 +537,15 @@ export function explain(
       exchange(q, to) - (got ? worth[got] : 0) < 1
     )
       return "";
-    const taker = legal(q)
-      .filter((m) => at(m.slice(2, 4)) === to)
-      .sort(
-        (a, b) =>
-          worth[q.board.getRole(at(a.slice(0, 2)))!] -
-          worth[q.board.getRole(at(b.slice(0, 2)))!],
-      )[0];
-    return (
-      "offer{s} {my} " +
-      role +
-      (got ? " for a " + got : "") +
-      (r.actual.pv[1] === taker && line[2]
-        ? ": after " + line[1] + " comes " + line[2]
-        : ", and it can’t be taken safely")
-    );
+    const what = " {my} " + role + (got ? " for a " + got : ""),
+      taken = r.actual.pv[1]?.slice(2, 4) === move.slice(2, 4);
+    // Only a line shows what taking leads to. In a bad position a piece that
+    // does not come back is simply gone.
+    return taken && r.a < 0.475 && outcome(p, r.actual.pv).net <= -1
+      ? "give{s} up" + what
+      : "offer{s}" +
+          what +
+          (taken && line[2] ? ": after " + line[1] + " comes " + line[2] : "");
   })();
   const idea = act(offered ? [offered] : does.length ? does : [quiet(p, move)]);
   const stronger = () => {
@@ -620,17 +623,16 @@ export function explain(
   } else if (r.label === "Brilliant") {
     const taken = sans(p, r.acceptance || r.actual.pv),
       end = outcome(p, r.acceptance || r.actual.pv),
-      on = given(r);
-    // The piece that moved, or one that stays where it can be taken.
+      on = given(r),
+      q = after(p, move);
+    // The piece that moved, or one that stays where it can be taken. An older
+    // review may not know which.
     out.push(
-      me.act +
-        " " +
-        say(
-          on && on !== move.slice(2, 4)
-            ? "leave{s} {my} " + piece(after(p, move), at(on)) + " to be taken"
-            : "sacrifice{s} {my} " + role,
-          me.tone,
-        ),
+      on === move.slice(2, 4)
+        ? act(["sacrifice{s} {my} " + role])
+        : on && q.board.getColor(at(on)) === side
+          ? act(["leave{s} {my} " + piece(q, at(on)) + " to be taken"])
+          : idea,
     );
     if (taken[2])
       out.push(
@@ -648,21 +650,17 @@ export function explain(
       );
   } else if (r.label === "Great") {
     if (offered || does.length) out.push(idea);
+    // The second best move may keep the same standing, only not as well.
     out.push(
-      // The only good move, or the one that makes a mistake cost the most
-      // while others were good too.
-      r.b - r.gap < 0.625
+      level(r.b - r.gap) < level(r.a)
         ? "It’s the only move that " + keeps(r.a, me)
-        : you === undefined
-          ? foe.low + " had just slipped, and this makes the most of it"
-          : side === you
-            ? "They’d just slipped, and this makes them pay"
-            : "You’d just slipped, and this makes you pay",
+        : "No other move comes close",
     );
   } else if (mate && mate > 0) {
     out.push("This forces mate in " + mate);
   } else if (
     r.loss <= 0.05 &&
+    !error &&
     !(mate && mate < 0 && !(r.best.mate && r.best.mate < 0))
   ) {
     out.push(
@@ -677,12 +675,12 @@ export function explain(
           (r.threat.mate ? " runs into mate" : " would be a mistake"),
       );
   } else {
-    if (r.best.mate && r.best.mate > 0)
+    if (missed)
       out.push(
         (you === undefined ? "This misses mate" : me.act + " had mate") +
-          (r.best.mate === 1
+          (missed === 1
             ? " on the spot with "
-            : " in " + r.best.mate + ", starting with ") +
+            : " in " + missed + ", starting with ") +
           best[0],
       );
     else if (r.label === "Miss")
@@ -710,14 +708,14 @@ export function explain(
     said.push(
       r.label === "Book"
         ? "A known move"
-        : r.label === "Inaccuracy"
-          ? "Not quite the most accurate"
-          : "There was a much better move",
+        : error
+          ? "There was a much better move"
+          : "Not quite the most accurate",
     );
   return {
     why: said.map(sentence).join(" "),
     better:
-      r.best.pv[0] === move || r.loss <= 0.02 || r.label === "Book"
+      r.best.pv[0] === move || (r.loss <= 0.02 && !missed) || r.label === "Book"
         ? undefined
         : stronger(),
   };

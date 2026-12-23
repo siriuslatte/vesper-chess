@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { makeSquare } from "chessops/util";
 import {
   again,
   answered,
@@ -26,8 +27,8 @@ import {
   type Shelf,
   type Turn,
 } from "../src/classics";
-import { legal } from "../src/game";
-import type { Row } from "../src/review";
+import { legal, play } from "../src/game";
+import { facts, given, type Row } from "../src/review";
 import type { Line, Query } from "../src/shared";
 const game = (id: string) => classics.find((c) => c.id === id)!;
 const line = (cp: number, ...pv: string[]): Line =>
@@ -178,6 +179,70 @@ test("A question is asked again only after it failed", async () => {
   await ask(q);
   await ask(q);
   assert.equal(calls, 2);
+});
+test("An answer belongs to the position it was asked about", async () => {
+  let calls = 0;
+  const ask = remember(async () => {
+    calls++;
+    return { lines: [], info: {} } as never;
+  });
+  // The queen can be taken after the master's move and after the guess.
+  for (const move of ["b1c3", "g1f3", "b1c3"])
+    await ask({
+      root: { fen: "", moves: [move] },
+      pv: 1,
+      only: "g4d1",
+    } as unknown as Query);
+  assert.equal(calls, 2);
+});
+test("The coach names the piece a master offers", async () => {
+  let offers = 0;
+  for (const c of classics) {
+    const { at, ucis } = unroll(c);
+    for (let i = 0; i < length(c); i++) {
+      const ply = plyOf(c, i),
+        move = ucis[ply],
+        p = at[ply];
+      if (!facts(p, [move]).sac) continue;
+      const after = p.clone();
+      play(after, move);
+      const pieces = new Map(
+          [...after.board].map(([s, x]) => [makeSquare(s) as string, x]),
+        ),
+        // The other side leaves everything alone.
+        declines = legal(after).find((m) => !pieces.has(m.slice(2, 4)))!,
+        other = legal(p).find((m) => m !== move)!;
+      const row = await look(c, ply, move, async (q) => {
+        const lines = q.only
+          ? [line(-60, q.only)]
+          : [line(60, move, declines), line(-300, other)];
+        return { lines, info: {} } as never;
+      });
+      const where = c.id + " " + ply;
+      // A piece that was there to be taken before is not offered again.
+      if (!facts(p, [move], at[ply - 1]).sac) {
+        assert.notEqual(row.label, "Brilliant", where);
+        continue;
+      }
+      if (row.label !== "Brilliant") continue;
+      offers++;
+      const on = given(row)!,
+        piece = pieces.get(on);
+      assert.equal(piece?.color, p.turn, where);
+      assert.equal(row.acceptance?.[0], move, where);
+      for (const text of [reason(c, row, true), reason(c, row, false)]) {
+        assert.match(
+          text,
+          on === move.slice(2, 4)
+            ? RegExp(" sacrifices? (your|the) " + piece!.role)
+            : RegExp(" leaves? (your|the) " + piece!.role + " on " + on),
+          where,
+        );
+        assert.ok(text.length < 110, text);
+      }
+    }
+  }
+  assert.ok(offers >= 50, offers + " offers");
 });
 test("The coach names the master, or says you", async () => {
   const say = async (id: string, san: string, best = san) => {

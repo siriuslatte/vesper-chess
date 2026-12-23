@@ -291,6 +291,64 @@ test("ratings of different speeds are different lines", () => {
   assert.equal(ratingName(both), "Site rating");
   assert.deepEqual(pools([]), []);
 });
+test("every account and every rating of Lichess has its own line", () => {
+  const played = (
+      site: "chess.com" | "lichess",
+      name: string,
+      base: number,
+      elo: number,
+      plus = 0,
+    ) =>
+      game({
+        date: elo,
+        name,
+        elo,
+        base,
+        plus,
+        speed: base + 40 * plus < 600 ? "blitz" : "rapid",
+        s: { source: { site, id: String(elo) } } as Mine["s"],
+      }),
+    lines = (list: Mine[]) =>
+      pools(list).map((p) => [
+        p.name,
+        ...spots(list, "elo", p.id).map((x) => x.value),
+      ]);
+  const two = [
+    played("chess.com", "Arden", 600, 1400),
+    played("chess.com", "Arden_two", 600, 800),
+    played("chess.com", "Arden", 600, 1401),
+    played("chess.com", "Arden_two", 600, 801),
+    played("chess.com", "arden", 600, 1402),
+  ];
+  assert.deepEqual(lines(two), [
+    ["Rapid · Arden", 1400, 1401, 1402],
+    ["Rapid · Arden_two", 800, 801],
+  ]);
+  // One account needs no name, and Lichess counts slow games apart.
+  const slow = [
+    played("lichess", "Arden", 600, 1500),
+    played("lichess", "Arden", 1800, 1720),
+    played("lichess", "Arden", 300, 1501, 5),
+    played("lichess", "Arden", 900, 1721, 15),
+    played("lichess", "Arden", 900, 1502, 10),
+    played("lichess", "Arden", 300, 1600, 3),
+  ];
+  assert.deepEqual(lines(slow), [
+    ["Rapid", 1500, 1501, 1502],
+    ["Classical", 1720, 1721],
+    ["Blitz", 1600],
+  ]);
+  assert.deepEqual(
+    pools([...two, ...slow]).map((p) => p.name),
+    [
+      "Chess.com rapid · Arden",
+      "Lichess rapid",
+      "Chess.com rapid · Arden_two",
+      "Lichess classical",
+      "Lichess blitz",
+    ],
+  );
+});
 test("points and what there is to measure", () => {
   assert.deepEqual(measured(games), ["accuracy", "rating", "elo"]);
   assert.deepEqual(measured([game({ date: 1 })]), []);

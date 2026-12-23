@@ -12,6 +12,7 @@ import { review } from "./review";
 import { knownPositions, theory } from "./theory";
 import { home, log, releaseHost, testing, updates } from "./home";
 import { Releases } from "./releases";
+import { isPage } from "./caller";
 import * as backups from "./backup-files";
 import { Online, linkTo, sites } from "./online";
 import type { Config, Paths } from "./shared";
@@ -130,10 +131,7 @@ else
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     function handle(name: string, fn: (...args: any[]) => unknown) {
       ipcMain.handle(name, (e, ...args) => {
-        if (
-          e.sender !== win.webContents ||
-          e.senderFrame?.url !== pathToFileURL(index).href
-        )
+        if (e.sender !== win.webContents || !isPage(index, e.senderFrame?.url))
           throw Error("Invalid caller");
         return fn(...args);
       });
@@ -156,8 +154,10 @@ else
     let trouble = "";
     async function check(asked = false) {
       try {
-        const pulled = updates.pull(version),
-          found = pulled ? { version: pulled } : await releases?.check(version);
+        const pulled = updates.pull(version, asked),
+          found = pulled
+            ? { version: pulled }
+            : await releases?.check(version, asked);
         if (found && !win.isDestroyed()) win.webContents.send("update", found);
         return found;
       } catch (e) {
@@ -299,7 +299,15 @@ else
       if (!choice.canceled && choice.filePaths[0])
         return backups.load(choice.filePaths[0]);
     });
-    handle("backupKeep", (bytes) => backups.keep(safety, packed.parse(bytes)));
+    handle("backupKeep", (bytes, undo) =>
+      backups.keep(
+        safety,
+        packed.parse(bytes),
+        new Date(),
+        z.boolean().parse(undo),
+      ),
+    );
+    handle("backupUsed", () => backups.used(safety));
     handle("backupKept", async () => (await backups.newest(safety))?.made);
     handle("backupLast", async () => {
       const copy = await backups.newest(safety);
@@ -436,7 +444,8 @@ else
       win.restore();
       win.focus();
     });
-    await win.loadFile(index);
+    // Unlike loadFile, this also finds a folder with a % in its name.
+    await win.loadURL(pathToFileURL(index).href);
   });
 app.on("window-all-closed", () => app.quit());
 app.on("before-quit", () => {

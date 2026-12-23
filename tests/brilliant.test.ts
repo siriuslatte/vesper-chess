@@ -10,7 +10,9 @@ import {
   parseGames,
   play,
   position,
+  replay,
   sans,
+  terminal,
 } from "../src/game";
 import { acceptance, facts, given, review, type Row } from "../src/review";
 import { defaults, presets, type Info } from "../src/shared";
@@ -88,6 +90,56 @@ test("an offer in a short first line gets a deeper look", async () => {
   assert.deepEqual(await asked("Re7", ["e1e7", "h7g6"]), [
     presets.Balanced.sf[0],
   ]);
+});
+test("nothing is offered by a move that ends the game", async () => {
+  // An engine that thinks the moves of the game are the only good ones, and
+  // refuses a position without a future like ours.
+  const reviewed = (fen: string, moves: string) => {
+    const game = parseGames('[FEN "' + fen + '"]\n\n' + moves)[0],
+      { root } = mainTrace(game);
+    return review(
+      game,
+      new Set(),
+      { ...defaults, preset: "Max" },
+      async (q) => {
+        const { p, history } = replay(q.root),
+          best = root.moves[q.root.moves.length],
+          rest = legal(p).filter((m) => m !== best);
+        if (!q.continuation) assert.equal(terminal(p, history), "");
+        return {
+          lines: (q.only ? [q.only] : [best, ...rest].filter(Boolean))
+            .slice(0, q.pv)
+            .map((m) => ({
+              pv: [m],
+              cp: m === best ? 0 : -900,
+              depth: 12,
+              tb: 0,
+              nodes: 1000,
+            })),
+          info: {} as Info,
+          cached: false,
+        };
+      },
+      () => {},
+    );
+  };
+  // The knight gives itself up for the last pawn, and nobody can win.
+  const [last] = await reviewed(
+    "8/8/8/5K2/8/8/pk6/2N5 w - - 0 60",
+    "60. Nxa2 1/2-1/2",
+  );
+  assert.equal(last.label, "Great");
+  assert.equal(last.acceptance, undefined);
+  assert.doesNotMatch(last.tags.join(), /sacrifice/);
+  // The rook can be taken every time, until the game is a draw.
+  const rows = await reviewed(
+    "6k1/8/4p3/8/8/8/6PP/3R2K1 w - - 0 1",
+    "1. Rd5 Kh8 2. Rd1 Kg8 3. Rd5 Kh8 4. Rd1 Kg8 5. Rd5 1/2-1/2",
+  );
+  assert.equal(rows[0].label, "Brilliant");
+  assert.deepEqual(rows[0].acceptance, ["d1d5", "e6d5"]);
+  assert.notEqual(rows[8].label, "Brilliant");
+  assert.equal(rows[8].acceptance, undefined);
 });
 test("the piece that moves is on offer when it can be taken", () => {
   const p = position("2kr3r/pp1n1ppp/2p5/5q2/2B2B2/5Q2/8/6K1 w - - 0 1");
@@ -200,4 +252,11 @@ test("the coach names the piece that is offered and marks its square", () => {
     acceptance: pv,
   };
   assert.equal(given(declined), "d1");
+  // Without that line, nothing is said to stand where nothing stands.
+  const vague = { ...declined, acceptance: undefined };
+  vague.actual.pv = line(p, "Nxe5 Nf6 Qxg4");
+  assert.match(
+    explain(p, vague, "g6", undefined, undefined, "white").why,
+    /^You offer your knight for a pawn\. After Nf6, Qxg4 /,
+  );
 });

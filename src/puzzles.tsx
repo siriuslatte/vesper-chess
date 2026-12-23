@@ -26,7 +26,7 @@ import {
   waiting,
   type Kept,
 } from "./tactics";
-import { loadBook, note, type Target } from "./progress";
+import { clock, loadBook, note, ticking, type Target } from "./progress";
 import { Beside, Ideas, InARow, Marks, Standing } from "./puzzle-side";
 import { sound } from "./sound";
 import { Rush } from "./rush-room";
@@ -85,8 +85,11 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
   const [kept, setKept] = useState(() => read(localStorage.getItem("puzzles")));
   const [book, setBook] = useState(() => loadBook("slips"));
   const all = useMemo(() => slips(items, me), [items, me]);
-  const due = useMemo(() => dueSlips(all, book), [all, book]);
-  const again = useMemo(() => waiting(kept), [kept]);
+  // More is due on a new day, also when the page was open overnight.
+  const [now, tell] = useState(() => clock());
+  useEffect(() => ticking(tell), []);
+  const due = useMemo(() => dueSlips(all, book), [all, book, now]);
+  const again = useMemo(() => waiting(kept), [kept, now]);
   const runs = useRef(0);
   const [run, setRun] = useState<(Run & { n: number }) | undefined>(() =>
     start?.room !== "puzzles"
@@ -225,7 +228,7 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
                     (again.length === 1 ? " puzzle" : " puzzles") +
                     " you missed"
                   : Object.keys(kept.again).length
-                    ? "Nothing due today"
+                    ? "Nothing due right now"
                     : "Missed puzzles come back here"}
               </small>
             </span>

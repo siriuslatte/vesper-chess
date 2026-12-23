@@ -2,7 +2,7 @@
 // the review for what came out of the thought.
 import type { Mine } from "./games";
 import type { Speed } from "./online";
-import { slips, type Slip } from "./mistakes";
+import { costly, slips, type Slip } from "./mistakes";
 import { phases } from "./progress";
 import type { Row } from "./review";
 export type Phase = (typeof phases)[number];
@@ -270,17 +270,22 @@ export function byPace(games: Mine[]) {
 export type Rush = Think & { slip: Slip };
 /** Costly moves made fast with plenty of time left, the worst first. */
 export function rushed(games: Mine[], me: string): Rush[] {
-  const byId = new Map(games.map((g) => [g.id, g]));
-  return slips(
-    games.map((g) => g.s),
-    me,
-  )
-    .flatMap((slip) => {
-      const g = byId.get(slip.study)!,
-        t = thinks(g).find((t) => t.i === slip.i);
-      return t?.mine && t.pace === "fast" && t.before >= g.base! * PLENTY
-        ? [{ ...t, slip }]
-        : [];
+  return games
+    .flatMap((g) => {
+      const fast = thinks(g).filter(
+        (t) =>
+          t.mine &&
+          t.pace === "fast" &&
+          t.before >= g.base! * PLENTY &&
+          t.row &&
+          costly(t.row),
+      );
+      // Game by game, since slips() stops after a few hundred mistakes.
+      const list = fast.length ? slips([g.s], me) : [];
+      return fast.flatMap((t) => {
+        const slip = list.find((x) => x.i === t.i);
+        return slip ? [{ ...t, slip }] : [];
+      });
     })
     .sort((a, b) => b.slip.row.loss - a.slip.row.loss || b.g.date - a.g.date);
 }

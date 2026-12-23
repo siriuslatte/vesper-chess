@@ -3,6 +3,7 @@ import type { Fetched, Node, Note, Puzzle, Range, Site, Table } from "./online";
 import type { Found } from "./releases";
 import type { Report, Row } from "./review";
 import { demo, makePgn, parseGames } from "./game";
+import { mended } from "./keeping";
 export type Env = {
   version: string;
   /** Whether this copy fetches newer versions by itself. */
@@ -44,10 +45,15 @@ declare global {
       backupWrite(place: string, bytes: Uint8Array): Promise<void>;
       /** Asks for a backup file and reads it. */
       backupOpen(): Promise<Uint8Array<ArrayBuffer> | undefined>;
-      /** Keeps what a restore is about to replace in the app's own folder. */
-      backupKeep(bytes: Uint8Array): Promise<void>;
+      /**
+       * Keeps what a restore is about to replace in the app's own folder, or
+       * what an undo of one is about to replace.
+       */
+      backupKeep(bytes: Uint8Array, undo: boolean): Promise<void>;
       /** When the newest of those copies was made. */
       backupKept(): Promise<number | undefined>;
+      /** Takes the newest copy away, once an undo has put it back. */
+      backupUsed(): Promise<void>;
       backupLast(): Promise<Uint8Array<ArrayBuffer> | undefined>;
       /** Loads the window again, after a restore. */
       reload(): Promise<void>;
@@ -166,6 +172,10 @@ export async function library() {
     const first = create(makePgn(parseGames(demo)[0]), true);
     await save(first);
     list.push(first);
+  }
+  for (const s of list) {
+    const value = mended(s);
+    if (value) save(Object.assign(s, value)).catch(() => {});
   }
   return list.sort((a, b) => b.date - a.date);
 }

@@ -2,7 +2,6 @@
 // newest release carries a list of the app's files and one archive with them.
 // Both are fetched here, by the main process, and nothing is sent along but
 // the address itself. src/updates.ts puts the files into place.
-import { writeFileSync } from "node:fs";
 import { BUNDLE, MANIFEST, unpack } from "./bundle";
 import type { Get } from "./online";
 import { newer, parse, type Updates } from "./updates";
@@ -44,6 +43,7 @@ export async function load(get: Get, url: string, { size, time }: Limit) {
 }
 export class Releases {
   private running?: Promise<Found | undefined>;
+  private asked = false;
   private at: string;
   constructor(
     private updates: Updates,
@@ -57,10 +57,15 @@ export class Releases {
   get page() {
     return this.at + "latest";
   }
-  /** Looks for a newer version and brings it in. One look at a time. */
-  check(running: string) {
+  /**
+   * Looks for a newer version and brings it in. One look at a time. When a
+   * person asked, one that did not start gets another chance.
+   */
+  check(running: string, asked = false) {
+    this.asked ||= asked;
     return (this.running ??= this.look(running).finally(() => {
       this.running = undefined;
+      this.asked = false;
     }));
   }
   private async look(running: string): Promise<Found | undefined> {
@@ -79,7 +84,7 @@ export class Releases {
     if (!newer(version, running)) return;
     // Another Electron or engine comes with an installer only.
     if (r.shell !== updates.shell) return { version, page: true };
-    if (updates.refused(version)) return;
+    if (updates.refused(version) && !this.asked) return;
     if (!updates.ready(version)) {
       // From the release that was just read, should a newer one appear now.
       const files = await unpack(
@@ -91,7 +96,7 @@ export class Releases {
       );
       if (files.size !== Object.keys(r.files).length)
         throw Error("Damaged update archive");
-      updates.install(r, (f, to) => writeFileSync(to, files.get(f) ?? ""));
+      updates.install(r, (f) => files.get(f) ?? "");
     }
     return { version };
   }

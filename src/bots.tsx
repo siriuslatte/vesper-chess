@@ -23,8 +23,10 @@ import { answer, mayOffer, type Answer } from "./truce";
 import {
   newMatch,
   matchFrom,
+  matchAfter,
   readMatch,
   begun,
+  given,
   sheet,
   viewMatch,
   advance,
@@ -37,6 +39,7 @@ import {
   speeds,
   thinkingTime,
   timeLeft,
+  stopwatch,
   formatTime,
   matchPgn,
   type Match,
@@ -58,10 +61,10 @@ type Props = {
 };
 const live = "bot.live";
 const restore = () => readMatch(localStorage.getItem(live));
-/** A game that was left unfinished, once something has been played in it. */
+/** A game that was left unfinished, once the player has moved in it. */
 export function running() {
   const m = restore();
-  return m && begun(m) ? m : undefined;
+  return m && takeBack(m) !== m ? m : undefined;
 }
 /** Sets up a game that goes on from a position. The bots' room opens on it. */
 export function takeUp(root: Root, bot: string, side: Color) {
@@ -72,8 +75,7 @@ export function takeUp(root: Root, bot: string, side: Color) {
 export function sparring(moves: string[], side: Color) {
   if (running()) return false;
   const bot = localStorage.getItem("bot.choice") || rivals[4].id;
-  const game = moves.reduce((m, u) => advance(m, u, 0), newMatch(bot, side, 0));
-  localStorage.setItem(live, JSON.stringify(game));
+  localStorage.setItem(live, JSON.stringify(matchAfter(moves, bot, side)));
   return true;
 }
 function stored(m: Match, tell: Props["tell"]) {
@@ -532,7 +534,6 @@ function BoardMatch({
     myTurn = moving === m.side;
   const list = useRef<HTMLDivElement>(null),
     latest = useRef<Match | undefined>(initial),
-    since = useRef(performance.now()),
     pausedForError = useRef(false),
     // A game that goes on with a low clock was warned before.
     warned = useRef(
@@ -541,7 +542,7 @@ function BoardMatch({
     study = useRef<Study | undefined>(undefined),
     offered = useRef(false);
   offered.current = offer;
-  const elapsed = () => Math.max(0, performance.now() - since.current);
+  const [{ elapsed, restart }] = useState(stopwatch);
   const say = (text?: string) => {
     if (text) speak({ text, at: latest.current?.moves.length ?? 0 });
   };
@@ -567,7 +568,7 @@ function BoardMatch({
   /** The game goes on as `next`. A line given here is said in any case. */
   function apply(next: Match, line?: string) {
     if (latest.current !== m || m.end) return;
-    since.current = performance.now();
+    restart();
     latest.current = next;
     pausedForError.current = false;
     refresh(0);
@@ -892,7 +893,7 @@ function BoardMatch({
               className="outline"
               onClick={() => {
                 pausedForError.current = false;
-                since.current = performance.now();
+                restart();
                 fail("");
               }}
             >
@@ -907,7 +908,7 @@ function BoardMatch({
               {[white, black].map((x, i) => (
                 <b
                   key={i}
-                  data-given={(x && x.i < (m.from ?? 0)) || undefined}
+                  data-given={(x && x.i < given(m)) || undefined}
                   data-last={x?.i === m.moves.length - 1 || undefined}
                 >
                   {x ? x.san : i ? "" : "…"}

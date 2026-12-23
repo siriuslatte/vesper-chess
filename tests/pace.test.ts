@@ -322,6 +322,21 @@ test("rushed mistakes are exercises, made fast with time left, worst first", () 
   assert.ok(long.every((t, n) => !n || t.spent <= long[n - 1].spent));
   assert.ok(long.every((t) => t.mine && t.row!.label));
 });
+test("rushed mistakes are counted in all games, not just the newest", () => {
+  const items = season(),
+    once = rushed(all, STUDENT).length,
+    many = Array.from({ length: 10 }, (_, n) =>
+      items.map((s) => ({ ...s, id: s.id + "+" + n })),
+    ).flat(),
+    list = rushed(mine(many, STUDENT, book), STUDENT),
+    ids = list.map((x) => x.slip.id);
+  assert.equal(list.length, 10 * once);
+  // And each of them can be practiced.
+  assert.deepEqual(
+    chosen(many, STUDENT, ids).map((x) => x.id),
+    ids,
+  );
+});
 test("chosen exercises are found however many newer mistakes there are", () => {
   const items = season(),
     // Twenty times the same ten weeks, one after the other.

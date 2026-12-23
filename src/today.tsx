@@ -1,6 +1,6 @@
 // The first page: today's training, where the student stands and what to
 // work on. Everything on it is read from what the other rooms saved.
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon, type Theme as Skin } from "./art";
 import { Diagram } from "./board";
 import { Guide } from "./coach";
@@ -17,6 +17,7 @@ import {
   activeDays,
   advice,
   byPhase,
+  clock,
   empty,
   form,
   loadBook,
@@ -25,6 +26,7 @@ import {
   played,
   readLog,
   streak,
+  ticking,
   type Day,
   type Target,
 } from "./progress";
@@ -34,7 +36,7 @@ import { rivalById } from "./rivals";
 import { RoomIcon } from "./rooms";
 import type { Study } from "./store";
 import { dayOf, read } from "./tactics";
-import { isDue, type Book } from "./training";
+import { toReview, type Book } from "./training";
 import { weaknesses } from "./weakness";
 import "./train.css";
 function lines(): Book {
@@ -129,6 +131,9 @@ export function Today({
   /** Opens the window with the accounts and their settings. */
   manage: () => void;
 }) {
+  // Home may stay open overnight, and a new day needs a new plan.
+  const [now, tell] = useState(() => clock());
+  useEffect(() => ticking(tell), []);
   const x = useMemo(() => {
     const log = readLog(localStorage.getItem("activity")),
       day = dayOf(),
@@ -165,7 +170,7 @@ export function Today({
         today: log[day] || empty(),
         slips: todo.length,
         lines: Object.keys(openings).length,
-        dueLines: Object.values(openings).filter((p) => isDue(p)).length,
+        dueLines: toReview(openings),
         endgame: next && { id: next.id, title: next.title },
         news: news.length ? { count: news.length, id: news[0].id } : undefined,
         pending: [...items]
@@ -184,7 +189,7 @@ export function Today({
       newest: latest(news.length ? news : items),
       news: news.length,
     };
-  }, [items, me, linked.accounts]);
+  }, [items, me, linked.accounts, now]);
   const left = x.steps.filter((s) => s.done < s.goal).length,
     hour = new Date().getHours(),
     hello =

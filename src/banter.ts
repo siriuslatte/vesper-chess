@@ -147,7 +147,7 @@ function speak(
 export function greet(bot: Rival, m: Match, memory: Memory, past: Past[] = []) {
   const last = past.at(-1);
   const kind: Kind =
-    m.moves.length === m.from
+    m.moves.length === (m.from ?? m.book)
       ? "here"
       : m.moves.length
         ? "resume"
@@ -311,7 +311,7 @@ export function react(
       : gap >= 4 && roll(kind) < (gap >= 6 ? 0.5 : 0.25));
   const found = notice(bot, now, memory, about);
   // Its greeting stays up when it is the one to begin from a position.
-  if (n - 1 === now.from) return;
+  if (n - 1 === (now.from ?? now.book)) return;
   for (const [kind, tier, fill] of found) {
     if (!pass(kind, tier)) continue;
     const text = speak(bot, kind, now, memory, fill);

@@ -119,9 +119,11 @@ export function BackupSettings({
   const restore = () =>
     run("Restoring", async () => {
       // First a copy of what is there now, then the change.
-      const bytes = await backup(env.version, step("Restoring", 0, 0.5));
-      await window.desk.backupKeep(bytes);
+      const undo = used.current === "undo",
+        bytes = await backup(env.version, step("Restoring", 0, 0.5));
+      await window.desk.backupKeep(bytes, undo);
       await replace(found!, step("Restoring", 0.5, 1));
+      if (undo) await window.desk.backupUsed().catch(() => {});
       await window.desk.reload();
       // The window goes away from here on.
       await new Promise(() => {});

@@ -285,6 +285,27 @@ export function acceptance(
     )[0];
 }
 /**
+ * What happens when the other side takes a sacrifice that its best defense
+ * declines. The coach shows it. This separate line never supplies the move's
+ * score. `root` is the position after the move, `before` the one it was
+ * played in.
+ */
+export async function taking(
+  root: Root,
+  before: Chess,
+  r: Row,
+  ask: Ask,
+  earlier?: Chess,
+) {
+  const [m, reply] = r.actual.pv;
+  if (r.a < 0.475 || r.uncertain || m !== r.best.pv[0]) return;
+  const only = acceptance(before, m, reply, earlier);
+  if (!only) return;
+  const { engine, budget } = r,
+    [line] = (await ask({ root, engine, budget, pv: 1, only })).lines;
+  if (line?.pv[0] === only) return [m, ...line.pv];
+}
+/**
  * A move anyone finds: it takes a piece that is worth more than the taker or
  * that nobody can take back, or it promotes to a queen. Being the only good
  * move does not make such a move a find.
@@ -568,7 +589,10 @@ export async function review(
       history: history.slice(0, i + 1),
     });
     const earlier = history[i - 1],
-      f = facts(p, v.actual.pv, earlier);
+      f = facts(p, v.actual.pv, earlier),
+      over = terminal(history[i + 1], history.slice(0, i + 2));
+    // Nobody takes a piece any more once the game is over.
+    if (over) f.sac = false;
     const white = p.turn === "white";
     const phase =
       p.board.occupied.size() <= 12
@@ -598,12 +622,7 @@ export async function review(
     if (v.best.mate && v.best.mate > 0 && !(v.actual.mate && v.actual.mate > 0))
       row.tags.push("Missed mate in " + v.best.mate);
     if (v.forced) row.tags.push("Only legal move");
-    if (
-      deep &&
-      v.loss > 0.02 &&
-      v.loss <= 0.1 &&
-      !terminal(history[i + 1], history.slice(0, i + 2))
-    ) {
+    if (deep && v.loss > 0.02 && v.loss <= 0.1 && !over) {
       const [reply, alt] = (
         await by({ root: pre(i + 1), engine, budget, pv: 2 })
       ).lines;
@@ -629,22 +648,9 @@ export async function review(
         row.tags.push("Only one defense avoids a sharp drop");
       }
     }
-    // When the best defense declines a sacrifice, the coach shows what happens
-    // on taking. This separate line never supplies the move's score.
-    const taker =
-      deep &&
-      f.sac &&
-      v.a >= 0.475 &&
-      !v.uncertain &&
-      v.actual.pv[0] === v.best.pv[0]
-        ? acceptance(p, m, v.actual.pv[1], earlier)
-        : undefined;
-    if (taker) {
-      const [taken] = (
-        await by({ root: pre(i + 1), engine, budget, pv: 1, only: taker })
-      ).lines;
-      if (taken?.pv[0] === taker) row.acceptance = [m, ...taken.pv];
-    }
+    const taken =
+      deep && f.sac && (await taking(pre(i + 1), p, row, by, earlier));
+    if (taken) row.acceptance = taken;
     return { row, p, m, f };
   }
   function finish(

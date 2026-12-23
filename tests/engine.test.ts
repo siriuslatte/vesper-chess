@@ -65,6 +65,42 @@ test("real NNUE review, sound and unsound queen offers, only defense, missed mat
     pool.close();
   }
 });
+test("a review survives a game with too few pieces left to mate", async () => {
+  const pool = new Pool(paths, ""),
+    quick: Config = { ...c, preset: "Quick" },
+    bishop = '[FEN "5b2/8/8/8/1PK5/8/5k2/8 b - - 0 60"]\n\n60... Bxb4 ';
+  try {
+    for (const [raw, moves] of [
+      // The last pawn falls, and the king could take back.
+      ['[FEN "8/8/8/5K2/8/8/pk6/2N5 w - - 0 60"]\n\n60. Nxa2 1/2-1/2', 1],
+      [bishop + "1/2-1/2", 1],
+      // The players went on all the same.
+      [bishop + "61. Kxb4 Ke3 1/2-1/2", 3],
+    ] as const) {
+      const rows = await review(
+        parseGames(raw)[0],
+        new Set(),
+        quick,
+        (x) => pool.search(x, quick),
+        () => {},
+        (engine, id, work) => pool.chain(engine, id, work, quick),
+      );
+      assert.equal(rows.length, moves);
+      assert.ok(rows.every((r) => r.label && r.label !== "Brilliant"));
+    }
+    // Without a legal move there is nothing to look at.
+    for (const [fen, end] of [
+      ["7k/5Q2/6K1/8/8/8/8/8 b - - 0 60", /Stalemate/],
+      ["R6k/8/6K1/8/8/8/8/8 b - - 0 60", /Checkmate/],
+    ] as const)
+      await assert.rejects(
+        pool.search({ ...q, root: { fen, moves: [] }, continuation: true }, c),
+        end,
+      );
+  } finally {
+    pool.close();
+  }
+});
 test("abort, restart after death, disk cache, history keys and constrained search", async () => {
   const dir = mkdtempSync(tmpdir() + "\\vesper-test-");
   let pool = new Pool(paths, dir);

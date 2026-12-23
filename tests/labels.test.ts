@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseGames } from "../src/game";
+import { explain } from "../src/explain";
+import { mainTrace, parseGames, position } from "../src/game";
 import { classify, ep, type Row } from "../src/review";
 import { odds, slope } from "../src/odds";
 import { theory } from "../src/theory";
 import { known } from "../scripts/known";
+import { season } from "./season";
 import { defaults, type Line } from "../src/shared";
 const line = (of: { cp?: number; mate?: number }, move = "e2e4"): Line => ({
   pv: [move],
@@ -138,6 +140,86 @@ test("the same loss weighs more for a stronger player", () => {
   assert.equal(slope(400), slope(900));
   assert.equal(slope(2500), slope(3200));
   assert.equal(odds(line({ mate: -3 }), 1500), 0);
+});
+/** What the coach says to White about a move, with the lines of an engine. */
+function told(fen: string, more: Partial<Row>, you: "white" | undefined) {
+  const r = { ...row({ best: 0.5 }), tags: [], marks: [], ...more } as Row;
+  r.a = ep(r.actual);
+  r.b = ep(r.best);
+  r.loss = Math.max(0, r.b - r.a);
+  r.gap = r.second ? r.b - ep(r.second) : 0;
+  r.label ||= label(r);
+  return explain(position(fen), r, undefined, undefined, undefined, you);
+}
+const pv = (moves: string, of: { cp?: number; mate?: number }) => ({
+  ...line(of),
+  pv: moves.split(" "),
+});
+test("the coach names the mate that got away, however far ahead", () => {
+  const fen = "7k/pppn2pp/2p5/n7/3q4/PP3N2/1B3PPP/1QR1R1K1 w - - 0 30",
+    best = pv("e1e8 d7f8 e8f8", { mate: 2 });
+  for (const cp of [600, 1000, 1500, 2500]) {
+    const story = told(fen, { best, actual: pv("f3d4 d7f6", { cp }) }, "white");
+    assert.match(story.why, /^You had mate in 2, starting with Re8\+\./);
+    assert.match(story.better!, /^Re8\+ forces mate in 2/);
+  }
+  // The line of the engine ends with the move that was played.
+  const actual = pv("f3d4", { mate: -4 }),
+    into = { best: pv("e1e8", { cp: 0 }), actual };
+  assert.equal(told(fen, into, "white").why, "This allows mate in 4.");
+});
+test("the coach says what a Great move is worth, not what came before", () => {
+  const fen = "4k3/2p5/3p4/8/r7/8/8/3QK3 w - - 0 1",
+    after = (cp: number, won = 700) => {
+      const best = pv("d1a4 e8e7", { cp: won }),
+        second = pv("d1d4 a4d4", { cp }),
+        more = { label: "Great", best, actual: best, second };
+      return told(fen, more, "white").why;
+    };
+  assert.match(after(0), /It’s the only move that keeps you winning\.$/);
+  // Still better, but not winning any more.
+  assert.match(after(260), /It’s the only move that keeps you winning\.$/);
+  // Winning as well, only not as clearly.
+  assert.match(after(400), /No other move comes close\.$/);
+  // Better either way, or worse either way.
+  assert.match(after(0, 200), /the only move that keeps your advantage\.$/);
+  assert.match(after(75, 200), /No other move comes close\.$/);
+  assert.match(after(-200, -80), /No other move comes close\.$/);
+});
+test("the coach says of an offer only what a line shows", () => {
+  const said = (fen: string, moves: string, cp: number) => {
+    const line = pv(moves, { cp });
+    return told(fen, { label: "Best", best: line, actual: line }, "white").why;
+  };
+  // Two pieces can take the queen, and it makes no difference which one does.
+  const queen = "1r4k1/n7/8/1b6/8/8/4Q2P/6K1 w - - 0 1",
+    knight = "6k1/5pp1/3b4/8/8/5N2/5PPP/3R2K1 w - - 0 1";
+  assert.equal(
+    said(queen, "e2b5 b8b5 h2h4", -900),
+    "You give up your queen for a bishop.",
+  );
+  // The other side has something better to do.
+  assert.equal(
+    said(queen, "e2b5 g8g7", -900),
+    "You offer your queen for a bishop.",
+  );
+  assert.equal(said(knight, "f3e5 g8f8", 300), "You offer your knight.");
+  assert.equal(
+    said(knight, "f3e5 d6e5 d1d8", 300),
+    "You offer your knight: after Bxe5 comes Rd8+.",
+  );
+});
+test("the words of the coach fit the badge", () => {
+  for (const s of season()) {
+    const { history, nodes } = mainTrace(parseGames(s.pgn)[0]);
+    s.report!.rows.forEach((r, i) => {
+      const { why, better } = explain(history[i], r, nodes[i - 1]?.data.san),
+        text = s.id + " " + i + " " + r.label + ": " + why;
+      assert.doesNotMatch(why + better, /undefined on|can’t be taken/, text);
+      if (!/Mistake|Miss|Blunder/.test(r.label))
+        assert.doesNotMatch(why, /much better move|slipped/, text);
+    });
+  }
 });
 test("known positions are book, whatever the way to them", () => {
   const book = (pgn: string) => [...theory(parseGames(pgn)[0], known)];

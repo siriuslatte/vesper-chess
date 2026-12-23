@@ -458,9 +458,12 @@ export class Pool {
   }
   /** Throws unless the question has an answer. */
   private check(q: Query) {
-    const { p, history } = replay(q.root);
-    if (terminal(p, history) && (!q.continuation || p.isEnd()))
-      throw Error("Position ended: " + terminal(p, history));
+    const { p, history } = replay(q.root),
+      end = terminal(p, history);
+    // Players may go on after a draw nobody claimed or noticed, but not
+    // without a legal move.
+    if (end && !(q.continuation && legal(p).length))
+      throw Error("Position ended: " + end);
     if (q.only && !legal(p).includes(q.only))
       throw Error("Invalid constrained move");
     return p;

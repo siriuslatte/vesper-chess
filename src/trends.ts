@@ -265,37 +265,64 @@ export type Metric = "accuracy" | "rating" | "elo";
 export type Pool = {
   id: string;
   name: string;
+  /** The account they belong to. */
+  player: string;
   games: number;
   /** The rating in the newest of the games, and in the oldest. */
   last: number;
   first: number;
 };
-const poolOf = (g: Mine) => (g.s.source?.site || "") + ":" + (g.speed || "");
+/**
+ * Lichess has a rating for slow games of their own, and other limits. These
+ * are the seconds a game of 40 moves gives each side.
+ */
+const lichess: [number, string][] = [
+  [30, "UltraBullet"],
+  [180, "Bullet"],
+  [480, "Blitz"],
+  [1500, "Rapid"],
+  [Infinity, "Classical"],
+];
+function kindOf(g: Mine) {
+  if (g.s.source?.site !== "lichess" || g.base === undefined)
+    return g.speed ? speedName[g.speed] : "Rated";
+  const time = g.base + 40 * (g.plus || 0);
+  return lichess.find(([limit]) => time < limit)![1];
+}
+/** The site, the kind of game and the account. Each has a rating of its own. */
+const poolOf = (g: Mine) =>
+  [g.s.source?.site || "", kindOf(g), (g.name || "").toLowerCase()].join(":");
 /** Every kind of rating the games state, the most played first. */
 export function pools(games: Mine[]): Pool[] {
-  const out = new Map<string, Pool>(),
-    sites = new Set<string>();
+  const out = new Map<string, Pool>();
   for (const g of games) {
     if (g.elo === undefined || g.bot) continue;
     const id = poolOf(g),
       old = out.get(id);
-    sites.add(g.s.source?.site || "");
     if (old) Object.assign(old, { games: old.games + 1, last: g.elo });
     else
       out.set(id, {
         id,
-        name: g.speed ? speedName[g.speed] : "Rated",
+        name: kindOf(g),
+        player: g.name || "",
         games: 1,
         last: g.elo,
         first: g.elo,
       });
   }
-  const list = [...out.values()].sort((a, b) => b.games - a.games);
-  if (sites.size > 1)
-    for (const p of list) {
-      const site = p.id.split(":")[0] as keyof typeof siteName;
-      if (siteName[site]) p.name = siteName[site] + " " + p.name.toLowerCase();
-    }
+  const list = [...out.values()].sort((a, b) => b.games - a.games),
+    /** The accounts on each site. */
+    sites = new Map<string, Set<string>>();
+  for (const { id, player } of list) {
+    const site = id.split(":")[0];
+    sites.set(site, (sites.get(site) || new Set()).add(player.toLowerCase()));
+  }
+  for (const p of list) {
+    const site = p.id.split(":")[0] as keyof typeof siteName;
+    if (sites.size > 1 && siteName[site])
+      p.name = siteName[site] + " " + p.name.toLowerCase();
+    if (sites.get(site)!.size > 1) p.name += " · " + p.player;
+  }
   return list;
 }
 /** What the rating of these pools is called. */

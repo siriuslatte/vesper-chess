@@ -8,13 +8,16 @@ import "./review.css";
 import { mainTrace, sans, type RecordGame } from "./game";
 import { explain, type Story } from "./explain";
 import { display, type Line } from "./shared";
+import type { Study } from "./store";
+import { dayOf } from "./tactics";
 import { Ways } from "./ways";
 import type { Chess } from "chessops/chess";
 export const tag = (g: RecordGame, s: string) =>
   g.headers.get(s) === "?" ? "" : g.headers.get(s) || "";
-/** "Nov 22, 2026", or as much of the date as the PGN knows. */
-export function dateOf(g: RecordGame) {
-  const date = tag(g, "Date");
+/** "Nov 22, 2026", or as much of the date as the PGN of a pasted game knows. */
+export function dateOf(g: RecordGame, s: Study) {
+  const date =
+    s.match || s.source ? dayOf(s.date).replaceAll("-", ".") : tag(g, "Date");
   return /^\d{4}\.\d\d\.\d\d$/.test(date)
     ? new Date(date.replaceAll(".", "-") + "T12:00").toLocaleDateString("en", {
         day: "numeric",

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { about, gameOf, merged, pack, portable, unpack } from "../src/backup";
-import { dayOf, keep, load, newest, write } from "../src/backup-files";
+import { dayOf, keep, load, newest, used, write } from "../src/backup-files";
 import type { Row } from "../src/review";
 import type { Study } from "../src/store";
 import { season } from "./season";
@@ -213,7 +213,7 @@ test("the newest three copies are kept, and nothing else is touched", async () =
   assert.equal(await newest(dir), undefined);
   mkdirSync(dir);
   writeFileSync(join(dir, "mine.vesper"), "x");
-  for (const m of [4, 1, 3, 2, 5]) await keep(dir, new Uint8Array([m]), at(m));
+  for (const m of [1, 2, 3, 4, 5]) await keep(dir, new Uint8Array([m]), at(m));
   assert.deepEqual(readdirSync(dir), [
     "2026-12-23-090305000.vesper",
     "2026-12-23-090405000.vesper",
@@ -223,6 +223,57 @@ test("the newest three copies are kept, and nothing else is touched", async () =
   const last = await newest(dir);
   assert.deepEqual(await load(last!.file), new Uint8Array([5]));
   assert.ok(last!.made > 1e12);
+  // A clock that was set back does not cost the copy that was just made.
+  await keep(dir, new Uint8Array([6]), at(2));
+  await keep(dir, new Uint8Array([7]), at(1));
+  assert.deepEqual(await load((await newest(dir))!.file), new Uint8Array([7]));
+  assert.deepEqual(readdirSync(dir), [
+    "2026-12-23-090505000.vesper",
+    "2026-12-23-090505001.vesper",
+    "2026-12-23-090505002.vesper",
+    "mine.vesper",
+  ]);
+});
+test("undoing restores goes back one by one and loses nothing", async () => {
+  const dir = join(mkdtempSync(join(tmpdir(), "vesper-bak-")), "backups"),
+    text = (b: Uint8Array) => Buffer.from(b).toString();
+  // Copies are named by the clock on the wall, across midnight as well.
+  let now = "own",
+    time = new Date(2026, 11, 24, 0, 0, 0, 0).getTime();
+  const swap = async (next: string, undo = false) => {
+    await keep(dir, Buffer.from(now), new Date(time), undo);
+    time += 60000;
+    now = next;
+    if (undo) await used(dir);
+  };
+  const back = async () =>
+    swap(text(await load((await newest(dir))!.file)), true);
+  const held = async () => {
+    const names = readdirSync(dir).sort();
+    return Promise.all(names.map(async (n) => text(await load(join(dir, n)))));
+  };
+  await swap("wrong");
+  await swap("also wrong");
+  await back();
+  assert.deepEqual([now, await held()], ["wrong", ["also wrong", "own"]]);
+  await back();
+  assert.deepEqual([now, await held()], ["own", ["wrong", "also wrong"]]);
+  // Whoever goes on comes round to where it began.
+  await back();
+  assert.deepEqual([now, await held()], ["also wrong", ["own", "wrong"]]);
+  // With three copies there is a fourth until the undo is done, and the
+  // oldest of them is still there after it.
+  await swap("third");
+  assert.deepEqual(await held(), ["own", "wrong", "also wrong"]);
+  await keep(dir, Buffer.from(now), new Date(time), true);
+  assert.equal((await held()).length, 4);
+  // An undo that failed is tried again.
+  await back();
+  assert.deepEqual(
+    [now, await held()],
+    ["also wrong", ["third", "own", "wrong"]],
+  );
+  await used(join(dir, "none"));
 });
 test("a file is written whole or not at all, and no reason names a path", async () => {
   const dir = mkdtempSync(join(tmpdir(), "vesper-bak-")),

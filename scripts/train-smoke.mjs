@@ -164,7 +164,7 @@ try {
   assert.equal(Number(await page.locator(".level b").innerText()), down);
   const cards = await page.locator(".modes").first().innerText();
   assert.match(cards, /1 solved today/);
-  assert.match(cards, /Nothing due today/);
+  assert.match(cards, /Nothing due right now/);
   assert.match(cards, /Review a game to fill this/);
   console.log("Home, a solved puzzle, a failed one and the rating passed");
   // A rare theme comes from Lichess itself.

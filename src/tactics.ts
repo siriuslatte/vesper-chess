@@ -4,7 +4,7 @@
 import type { Chess } from "chessops/chess";
 import type { Puzzle } from "./online";
 import { play, position } from "./game";
-import { grade, isDue, type Progress } from "./training";
+import { dayStart, grade, isDue, type Progress } from "./training";
 export type Theme = { id: string; name: string; about: string };
 export const groups: { title: string; list: Theme[] }[] = [
   {
@@ -294,7 +294,6 @@ export const change = (k: Kept, puzzle: number, solved: boolean, rd?: number) =>
   Math.round(
     weight(k.played) * trust(rd) * (+solved - chance(k.rating, puzzle)),
   );
-const DAY = 86400000;
 /** The puzzles that have been shown, with one more. */
 const shown = (seen: string[], id: string) =>
   [...seen.filter((x) => x !== id), id].slice(-20000);
@@ -302,11 +301,17 @@ const shown = (seen: string[], id: string) =>
 function toRepeat(list: Kept["again"], p: Puzzle, now: number) {
   const again: Kept["again"] = {
     ...list,
-    [p.id]: { ...p, progress: { box: 1, due: now + DAY, runs: 0, clean: 0 } },
+    [p.id]: {
+      ...p,
+      progress: { box: 1, due: dayStart(1, now), runs: 0, clean: 0 },
+    },
   };
-  // The oldest go first when the list of repeats grows too long.
+  // The oldest go first when the list of repeats grows too long. Those of one
+  // day are due together, whatever the hour, and the newest of them stay.
+  const day = (a: { progress: Progress }) => dayStart(0, a.progress.due);
   for (const a of Object.values(again)
-    .sort((x, y) => y.progress.due - x.progress.due)
+    .reverse()
+    .sort((x, y) => day(y) - day(x))
     .slice(150))
     delete again[a.id];
   return again;

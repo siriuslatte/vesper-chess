@@ -5,8 +5,16 @@ import type { Chess } from "chessops/chess";
 import { parseSan } from "chessops/san";
 import games from "../assets/classics.json";
 import { explain, purpose, quiet, reasons, say, tones } from "./explain";
-import { INITIAL_FEN, legal, play, position, uci } from "./game";
-import { classify, compare, facts, labels, obvious, type Row } from "./review";
+import { INITIAL_FEN, legal, play, position, terminal, uci } from "./game";
+import {
+  classify,
+  compare,
+  facts,
+  labels,
+  obvious,
+  taking,
+  type Row,
+} from "./review";
 import { defaults, type Ask, type Search } from "./shared";
 export type Classic = {
   id: string;
@@ -118,7 +126,7 @@ const budget = 150000;
 export function remember(ask: Ask): Ask {
   const kept = new Map<string, Promise<Search>>();
   return (q) => {
-    const key = [q.root.moves.length, q.pv, q.only].join();
+    const key = [q.root.moves.join(" "), q.pv, q.only].join();
     let answer = kept.get(key);
     if (!answer) {
       answer = ask(q);
@@ -132,13 +140,18 @@ export function remember(ask: Ask): Ask {
 /** The review's view of one move in a game. */
 export async function look(c: Classic, ply: number, move: string, ask: Ask) {
   const { at, ucis } = unroll(c),
-    root = { fen: INITIAL_FEN, moves: ucis.slice(0, ply) };
+    root = { fen: INITIAL_FEN, moves: ucis.slice(0, ply) },
+    history = at.slice(0, ply + 1);
   const { p, ...v } = await compare(root, move, "sf", budget, ask, {
     p: at[ply],
-    history: at.slice(0, ply + 1),
+    history,
   });
-  const f = facts(p, v.actual.pv),
-    before = ucis[ply - 1];
+  const f = facts(p, v.actual.pv, at[ply - 1]),
+    before = ucis[ply - 1],
+    next = p.clone();
+  play(next, move);
+  // Nobody takes a piece any more once the game is over.
+  const sac = f.sac && !terminal(next, [...history, next]);
   const row: Row = {
     ...v,
     i: ply,
@@ -159,7 +172,11 @@ export async function look(c: Classic, ply: number, move: string, ask: Ask) {
       at[ply - 1].board.occupied.size() > at[ply].board.occupied.size(),
     easy: obvious(p, move),
   };
-  row.label = classify(row, undefined, false, 1500, defaults, f.sac);
+  row.label = classify(row, undefined, false, 1500, defaults, sac);
+  if (row.label === "Brilliant") {
+    const after = { fen: INITIAL_FEN, moves: [...root.moves, move] };
+    row.acceptance = await taking(after, p, row, ask, at[ply - 1]);
+  }
   return row;
 }
 /** Judges a guess against the move that was played in the game. */

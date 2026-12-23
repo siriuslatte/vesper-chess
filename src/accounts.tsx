@@ -5,12 +5,12 @@ import { sites, speeds, type Site, type Speed } from "./online";
 import type { Study } from "./store";
 import {
   ago,
-  rangeFor,
+  look,
   readAccounts,
   sameAccount,
   siteName,
   speedName,
-  take,
+  switched,
   trouble,
   validName,
   type Account,
@@ -57,28 +57,37 @@ export function useAccounts(
     setBusy(true);
     setProblem("");
     let count = 0,
+      more = false,
       failed = "";
-    for (const a of now.accounts) {
-      if (only && !sameAccount(a, only)) continue;
+    // Accounts can come and go while this runs, so the next one is looked up.
+    const done: Account[] = [];
+    for (;;) {
+      const a = now.accounts.find(
+        (x) =>
+          (!only || sameAccount(x, only)) &&
+          !done.some((y) => sameAccount(x, y)),
+      );
+      if (!a) break;
+      done.push(a);
       try {
-        const games = await window.desk.games(
-          a.site,
-          a.name,
-          rangeFor(a, older),
+        const left = await look(
+          {
+            account: () => now.accounts.find((x) => sameAccount(x, a)),
+            items: () => now.items,
+            dropped,
+            ask: (x, range) => window.desk.games(x.site, x.name, range),
+            keep(account, added) {
+              if (added.length) {
+                now.items = [...added, ...now.items];
+                add(added);
+                count += added.length;
+              }
+              keep(now.accounts.map((x) => (sameAccount(x, a) ? account : x)));
+            },
+          },
+          older,
         );
-        const { added, account } = take(
-          now.items,
-          a,
-          games,
-          Date.now(),
-          dropped(),
-        );
-        if (added.length) {
-          now.items = [...added, ...now.items];
-          add(added);
-        }
-        keep(now.accounts.map((x) => (sameAccount(x, a) ? account : x)));
-        count += added.length;
+        more ||= left;
       } catch (e) {
         failed = trouble(e, a.site);
       }
@@ -89,7 +98,10 @@ export function useAccounts(
     if (count)
       tell(count + (count === 1 ? " new game" : " new games") + " imported");
     else if (!quiet)
-      tell(failed || (older ? "No older games" : "No new games"));
+      tell(
+        failed ||
+          (more ? "None found yet" : older ? "No older games" : "No new games"),
+      );
     return count;
   }
   /** Looks the name up on its site, keeps it and fetches the first games. */
@@ -105,7 +117,12 @@ export function useAccounts(
     } catch (e) {
       throw Error(trouble(e, site));
     }
-    const account: Account = { site, name: shown, speeds: [...speeds] };
+    const account: Account = {
+      site,
+      name: shown,
+      speeds: [...speeds],
+      gaps: [],
+    };
     keep([...live.current.accounts, account]);
     await sync(account, false, true);
   }
@@ -114,21 +131,14 @@ export function useAccounts(
   const toggle = (a: Account, k: Speed) =>
     keep(
       live.current.accounts.map((x) =>
-        sameAccount(x, a)
-          ? {
-              ...x,
-              speeds: x.speeds.includes(k)
-                ? x.speeds.filter((s) => s !== k)
-                : speeds.filter((s) => s === k || x.speeds.includes(s)),
-            }
-          : x,
+        sameAccount(x, a) ? switched(x, k) : x,
       ),
     );
   useEffect(() => {
-    const look = () => void sync(undefined, false, true);
-    const first = setTimeout(look, 2500),
-      timer = setInterval(look, EVERY),
-      back = () => Date.now() - live.current.asked > 120000 && look();
+    const check = () => void sync(undefined, false, true);
+    const first = setTimeout(check, 2500),
+      timer = setInterval(check, EVERY),
+      back = () => Date.now() - live.current.asked > 120000 && check();
     window.addEventListener("focus", back);
     return () => {
       clearTimeout(first);

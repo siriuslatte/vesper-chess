@@ -1,5 +1,6 @@
 import { INITIAL_FEN, play, position, terminal, type Root } from "./game";
 import { rivalById } from "./rivals";
+import { dayOf } from "./tactics";
 
 // A saved game remembers its clock by its place in this list, so the order
 // never changes and new clocks go at the end. `speeds` is the order on screen.
@@ -52,6 +53,11 @@ export type Match = {
    * position of another one. They are nobody's moves in this game.
    */
   from?: number;
+  /**
+   * Half-moves of an opening that were on the board when the game began. The
+   * student chose them, so unlike a game with `from` this one counts.
+   */
+  book?: number;
   /** How many half-moves had been played when a draw was last refused. */
   refused?: number;
   end?: { reason: string; result: "1-0" | "0-1" | "1/2-1/2" };
@@ -65,7 +71,7 @@ export function newMatch(bot: string, side: Color, clock: number): Match {
     bot,
     side,
     clock,
-    date: new Date().toISOString().slice(0, 10).replaceAll("-", "."),
+    date: dayOf().replaceAll("-", "."),
     moves: [],
     times: [],
   };
@@ -88,8 +94,19 @@ export function matchFrom(
     times: root.moves.map(() => clocks[clock].seconds * 1000),
   };
 }
+/** A game that begins at the end of an opening line. */
+export const matchAfter = (
+  moves: string[],
+  bot: string,
+  side: Color,
+): Match => ({
+  ...moves.reduce((m, u) => advance(m, u, 0), newMatch(bot, side, 0)),
+  ...(moves.length && { book: moves.length }),
+});
+/** Half-moves that were on the board before anybody played. */
+export const given = (m: Match) => m.from ?? m.book ?? 0;
 /** Something has been played since the game was set up. */
-export const begun = (m: Match) => m.moves.length > (m.from ?? 0);
+export const begun = (m: Match) => m.moves.length > given(m);
 /** A saved game, when it is one that can go on. */
 export function readMatch(text: string | null): Match | undefined {
   try {
@@ -102,8 +119,11 @@ export function readMatch(text: string | null): Match | undefined {
       Array.isArray(m.times) &&
       m.times.length === m.moves.length &&
       m.moves.length <= 1024 &&
-      (m.from === undefined ||
-        (Number.isInteger(m.from) && m.from >= 0 && m.from <= m.moves.length))
+      [m.from, m.book].every(
+        (n) =>
+          n === undefined ||
+          (Number.isInteger(n) && n >= 0 && n <= m.moves.length),
+      )
     ) {
       rivalById(m.bot);
       viewMatch(m);
@@ -125,6 +145,26 @@ export function timeLeft(m: Match, side: Color, elapsed: number) {
   const onMove = side === turn(m);
   const base = m.times.at(onMove ? -2 : -1) ?? clocks[m.clock].seconds * 1000;
   return onMove ? Math.max(0, (m.remaining ?? base) - elapsed) : base;
+}
+/**
+ * Measures how long the side to move has been thinking. It is read all the
+ * time, and still once a minute in a window nobody sees. A longer gap means
+ * that the PC was asleep, and that time is nobody's.
+ */
+export function stopwatch(now = () => performance.now()) {
+  let start = now(),
+    seen = start;
+  return {
+    restart() {
+      start = seen = now();
+    },
+    elapsed() {
+      const t = now();
+      if (t - seen > 90000) start += t - seen;
+      seen = t;
+      return Math.max(0, t - start);
+    },
+  };
 }
 const win = (white: boolean) => (white ? ("1-0" as const) : ("0-1" as const));
 export function resign(m: Match): Match {
@@ -181,7 +221,7 @@ export function advance(m: Match, move: string, elapsed: number): Match {
 export function takeBack(m: Match): Match {
   const count = turn(m) === m.side ? 2 : 1;
   // The moves that were there before the game stay on the board.
-  if (m.end || m.moves.length - count < (m.from ?? 0)) return m;
+  if (m.end || m.moves.length - count < given(m)) return m;
   return {
     ...m,
     moves: m.moves.slice(0, -count),

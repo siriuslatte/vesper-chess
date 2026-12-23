@@ -1,7 +1,7 @@
 // The student's own games, read once for every page that looks back at them:
 // the opening, the clock after each move, the result and what the review said.
 import { mainTrace } from "./game";
-import { statedRating, takenUp } from "./mistakes";
+import { costly, statedRating, takenUp } from "./mistakes";
 import type { Speed } from "./online";
 import { played, type Target } from "./progress";
 import type { Row } from "./review";
@@ -12,9 +12,11 @@ import { familyOf, type Side } from "./training";
 export type Mine = {
   s: Study;
   id: string;
-  /** When it was played or added, in milliseconds. */
+  /** When it was played, or added when nothing says more. In milliseconds. */
   date: number;
   white: boolean;
+  /** The name the student played under. */
+  name?: string;
   /** The other player, and the bot's id when it was one. */
   foe: string;
   bot?: string;
@@ -61,6 +63,17 @@ export function seconds(clk: string) {
     ? undefined
     : parts.reduce((s, n) => s * 60 + n, 0);
 }
+/**
+ * The day a pasted game names as its own, at noon, unless that is after it was
+ * pasted. Other games know the moment they were played.
+ */
+function playedAt(s: Study, tag = "") {
+  const [, y, m, d] = tag.match(/^(\d{4})\.(\d\d)\.(\d\d)$/) || [];
+  if (!y || s.source || s.match) return s.date;
+  const day = new Date(+y, +m - 1, +d, 12);
+  // There is no February 30.
+  return day.getMonth() === +m - 1 ? Math.min(day.getTime(), s.date) : s.date;
+}
 /** Every game where the student's side is known, oldest first. */
 export function mine(items: Study[], me: string, book: string): Mine[] {
   const seen = new Map(played(items, me).map((p) => [p.id, p])),
@@ -83,8 +96,9 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
             card.g.headers.get("VesperFinish");
         game = {
           id: s.id,
-          date: s.date,
+          date: playedAt(s, card.g.headers.get("Date")),
           white,
+          name: white ? card.white : card.black,
           foe: white ? card.black : card.white,
           bot: s.match?.bot,
           elo: statedRating(s, card.mine),
@@ -127,6 +141,15 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
   }
   return out.sort((a, b) => a.date - b.date);
 }
+/** The ids slips() gives the exercises, from all games and not just the newest. */
+export const exercisesIn = (games: Mine[]) =>
+  new Set(
+    games.flatMap((g) =>
+      g.rows
+        .filter((r) => r.white === g.white && costly(r))
+        .map((r) => g.id + ":" + r.i),
+    ),
+  );
 /** What every page of the Progress room gets. */
 export type PageProps = {
   /** Oldest first. Games without a finished review have no rows. */

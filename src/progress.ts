@@ -78,6 +78,19 @@ export function note(kind: keyof Day, n = 1) {
     );
   } catch {}
 }
+/** The day and the hour, all that Home has to know of the time. */
+export const clock = (now = Date.now()) =>
+  dayOf(now) + " " + new Date(now).getHours();
+/** Tells the time every minute, and when the window comes back to the front. */
+export function ticking(tell: (now: string) => void) {
+  const look = () => tell(clock()),
+    timer = setInterval(look, 60000);
+  window.addEventListener("focus", look);
+  return () => {
+    clearInterval(timer);
+    window.removeEventListener("focus", look);
+  };
+}
 /** Days in a row with some training, counting back from today. */
 export function streak(active: Iterable<string>, now = Date.now()) {
   const days = new Set(active),

@@ -9,6 +9,7 @@ import { explain } from "./explain";
 import { defaults, type Query } from "./shared";
 import { INITIAL_FEN, sans as write } from "./game";
 import {
+  another,
   catalog,
   courseFor,
   covers,
@@ -34,6 +35,7 @@ import {
   type Side,
 } from "./training";
 import type { Node } from "./online";
+import { note } from "./progress";
 import { sound } from "./sound";
 import "./openings.css";
 const replies = replyData as unknown as Replies;
@@ -157,6 +159,7 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
     };
     store(next);
     localStorage.setItem("openings", JSON.stringify(next));
+    if (another(old, learn)) note("openings");
     return progress;
   }
   if (session) {

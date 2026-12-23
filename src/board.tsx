@@ -6,7 +6,7 @@ import { parseSquare } from "chessops/util";
 import { Piece, type Theme } from "./art";
 import { legal, sq } from "./game";
 import { slides } from "./slides";
-import { heard } from "./hear";
+import { listener, pieces } from "./hear";
 import { sound } from "./sound";
 import { arrow } from "./arrow";
 import { Badge } from "./badge";
@@ -59,17 +59,20 @@ export function Board({
   const root = useRef<HTMLDivElement>(null),
     shown = useRef<Map<number, string>>(undefined),
     dropped = useRef("");
-  const placement = makeBoardFen(grid);
+  const placement = makeBoardFen(grid),
+    // Without the moves lined up.
+    real = ahead && pos;
+  const [listen] = useState(listener);
+  useLayoutEffect(() => {
+    const noise = listen(grid, real?.board ?? grid, last, !!pos?.isCheck());
+    if (noise && !edit) sound(noise.kind, noise.soft);
+  }, [placement, real]);
   useLayoutEffect(() => {
     const before = shown.current,
       skip = dropped.current;
-    shown.current = new Map(
-      [...grid].map(([n, piece]) => [n, makePiece(piece)]),
-    );
+    shown.current = pieces(grid);
     dropped.current = "";
     if (!before || edit || !root.current) return;
-    const noise = heard(before, shown.current, last, !!pos?.isCheck());
-    sound(noise.kind, noise.soft);
     // In a game with premoves a piece stays in the hand while the opponent
     // moves, unless it is gone.
     const stays = (s: string) =>

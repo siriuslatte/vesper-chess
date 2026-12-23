@@ -59,7 +59,7 @@ export const start = {
     const rows = Array.from({ length: 100 }, (_, i) => {
       const rating = lo + Math.floor(((hi - lo) * i) / 100),
         // The fifth puzzle of a rush, and the ones close to it, are long.
-        list = rating >= 645 && rating < 675 ? long : pool,
+        list = rating >= 630 && rating < 690 ? long : pool,
         { before, moves } = list[next % list.length],
         id = "t" + (next++).toString(36);
       lines.set(id, moves);

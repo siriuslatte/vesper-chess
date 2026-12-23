@@ -197,6 +197,36 @@ test("a version that did not start here is not brought in again", async () => {
   publish("1.8.2");
   assert.deepEqual(await c.check(), { version: "1.8.2" });
 });
+test("whoever asks for it gets a version that did not start once more", async () => {
+  const c = copy(),
+    r = new Releases(c.updates(), get, at);
+  publish("1.8.1");
+  await c.check();
+  c.updates().reject("1.8.1");
+  // Also while the app is looking by itself.
+  const found = await Promise.all([r.check("1.8.0"), r.check("1.8.0", true)]);
+  assert.deepEqual(found[1], { version: "1.8.1" });
+  assert.equal(c.updates().pick()?.version, "1.8.1");
+  assert.ok(c.updates().onTrial("1.8.1"));
+  c.updates().reject("1.8.1");
+  assert.equal(await r.check("1.8.0"), undefined);
+});
+test("a damaged version is fetched again", async () => {
+  const c = copy();
+  for (const [v, running] of [
+    ["1.8.1", "1.8.0"],
+    ["1.8.2", "1.8.1"],
+  ]) {
+    publish(v);
+    await c.check(running);
+    c.updates().pick();
+    c.updates().confirm(v);
+  }
+  writeFileSync(join(c.dir, "updates/1.8.2/dist/ui.js"), Buffer.alloc(2000));
+  assert.equal(c.updates().pick()?.version, "1.8.1");
+  assert.deepEqual(await c.check("1.8.1"), { version: "1.8.2" });
+  assert.equal(c.updates().pick()?.version, "1.8.2");
+});
 test("no network, a busy server and answers without an end", async () => {
   const limit = (time: number) => ({ size: 5000, time }),
     within = (time: number) => ({ list: limit(time), files: limit(time) }),

@@ -1,6 +1,7 @@
 // Premoves, draw offers and games that go on from a position.
 import assert from "node:assert/strict";
-import test from "node:test";
+import { registerHooks } from "node:module";
+import test, { mock } from "node:test";
 import { makeBoardFen } from "chessops/fen";
 import { parseSquare } from "chessops/util";
 import { decline, greet, linesFor, react, remember } from "../src/banter";
@@ -18,11 +19,14 @@ import {
   agree,
   begun,
   clocks,
+  flag,
+  matchAfter,
   matchFrom,
   matchPgn,
   newMatch,
   readMatch,
   sheet,
+  stopwatch,
   takeBack,
   timeLeft,
   turn,
@@ -262,6 +266,41 @@ test("a game goes on from a position with the moves that led there", () => {
   );
   assert.ok(linesFor(b, "resume").includes(greet(b, two, remember(two))));
 });
+test("an opening handed to a bot is not a game before the player moves", () => {
+  const line = "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6".split(" "),
+    b = rivalById("fox"),
+    m = matchAfter(line, "fox", "White"),
+    memory = remember(m);
+  assert.deepEqual(m.moves, line);
+  // It can be left without a result, and the bot knows that it is new.
+  assert.ok(!begun(m) && !mayOffer(m));
+  assert.equal(takeBack(m), m);
+  assert.ok(linesFor(b, "here").includes(greet(b, m, memory)));
+  // The moves of the line stay on the board.
+  const one = advance(m, "f1e2", 0);
+  assert.ok(begun(one));
+  assert.deepEqual(takeBack(one).moves, line);
+  const saved = JSON.stringify(one);
+  assert.equal(JSON.stringify(readMatch(saved)), saved);
+  // When the bot begins, the player has not moved yet either.
+  const black = matchAfter(line, "fox", "Black"),
+    reply = advance(black, "f1e2", 0);
+  assert.equal(takeBack(reply), reply);
+  assert.equal(react(b, black, reply, remember(black)), undefined);
+  // It counts like any other game, so it is not marked as taken up.
+  assert.equal(one.from, undefined);
+  assert.equal(readMatch(JSON.stringify({ ...one, book: 12 })), undefined);
+  // Without moves it is an ordinary game, and a line can end with mate.
+  const plain = matchAfter([], "fox", "White");
+  assert.ok(linesFor(b, "hello").includes(greet(b, plain, remember(plain))));
+  const mate = matchAfter("f2f3 e7e5 g2g4 d8h4".split(" "), "fox", "White");
+  assert.equal(mate.end?.reason, "Checkmate");
+  // One that an older version saved goes on as it did.
+  const old = readMatch(JSON.stringify({ ...m, book: undefined }))!;
+  assert.ok(begun(old));
+  assert.equal(takeBack(old).moves.length, line.length - 2);
+  assert.equal(advance(old, "f1e2", 0).moves.length, line.length + 1);
+});
 test("repetition counts the moves from before the game", () => {
   const dance = "g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1".split(" "),
     m = matchFrom({ fen: INITIAL_FEN, moves: dance }, "bear", "Black");
@@ -362,3 +401,112 @@ test("moves from before the game are not counted as the student's", () => {
     undefined,
   );
 });
+
+test("time asleep is nobody's, time in the background is the player's", () => {
+  let now = 5000;
+  const { elapsed, restart } = stopwatch(() => now);
+  /** Time goes by, and the clock is read that often. */
+  const pass = (ms: number, every: number) => {
+    for (let t = 0; t < ms; t += every) {
+      now += every;
+      elapsed();
+    }
+    return elapsed();
+  };
+  let m = newMatch("fox", "White", 3);
+  m = advance(advance(m, "e2e4", 2000), "e7e5", 1000);
+  assert.equal(pass(5000, 100), 5000);
+  // Timers of a hidden window slow down to one in a second and in a minute.
+  assert.equal(pass(60000, 1000), 65000);
+  assert.equal(pass(240000, 60000), 305000);
+  // An hour with the lid closed.
+  assert.equal(pass(3600000, 3600000), 305000);
+  assert.equal(timeLeft(m, "White", elapsed()), 293000);
+  // The move after it is on the clock again, right from the start.
+  assert.equal(pass(1000, 100), 306000);
+  now += 3600000;
+  restart();
+  assert.equal(elapsed(), 0);
+  assert.equal(pass(2000, 100), 2000);
+  // A long think in a hidden window still loses on time.
+  restart();
+  const left = timeLeft(m, "White", pass(600000, 60000));
+  assert.equal(left, 0);
+  assert.equal(flag(m).end?.reason, "Time out");
+});
+
+/** Runs something as if the PC stood in Chicago on the evening of the 23rd. */
+async function evening(run: () => void | Promise<void>) {
+  const home = process.env.TZ;
+  process.env.TZ = "America/Chicago";
+  mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 24, 1, 30) });
+  try {
+    await run();
+  } finally {
+    mock.timers.reset();
+    if (home === undefined) delete process.env.TZ;
+    else process.env.TZ = home;
+  }
+}
+test("a game has the date of the day where the player is", () =>
+  evening(() => {
+    const m = newMatch("fox", "White", 0);
+    assert.equal(m.date, "2026.12.23");
+    assert.match(matchPgn(m), /\[Date "2026\.12\.23"\]/);
+  }));
+test("the library shows the day a game was played, whatever its tag says", () =>
+  evening(async () => {
+    // Styles and pictures are for the browser.
+    const hooks = registerHooks({
+      load: (url, context, next) =>
+        /\.(css|png)(\?|$)/.test(url)
+          ? {
+              format: "module",
+              source: "export default ''",
+              shortCircuit: true,
+            }
+          : next(url, context),
+    });
+    try {
+      const { createElement } = await import("react"),
+        { renderToStaticMarkup } = await import("react-dom/server"),
+        { Library } = await import("../src/library"),
+        { dateOf } = await import("../src/panels");
+      const pgn = '[Date "2026.12.24"]\n[Result "1-0"]\n\n1. e4 1-0',
+        card = (more: Partial<Study>) => {
+          const s: Study = {
+            id: JSON.stringify(more),
+            pgn,
+            original: pgn,
+            saved: [],
+            attempts: [],
+            date: Date.now(),
+            ...more,
+          };
+          const day = renderToStaticMarkup(
+            createElement(Library, {
+              items: [s],
+              book: "",
+              theme: { images: {} } as never,
+              me: "",
+              queue: { left: 0, on: false },
+              open() {},
+              add() {},
+              change() {},
+              erase() {},
+            }),
+          ).match(/moves · (\w+ \d+)/)?.[1];
+          // The review of the game says the same.
+          assert.equal(dateOf(parseGames(pgn)[0], s), day + ", 2026");
+          return day;
+        };
+      // An older version gave its bot games the day in Greenwich.
+      const match = { bot: "fox", side: "White", result: "1-0" } as const;
+      assert.equal(card({ match }), "Dec 23");
+      assert.equal(card({ source: { site: "lichess", id: "x" } }), "Dec 23");
+      // A pasted game was played on the day it states.
+      assert.equal(card({}), "Dec 24");
+    } finally {
+      hooks.deregister();
+    }
+  }));
