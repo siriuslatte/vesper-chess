@@ -7,7 +7,7 @@
 // Chess.com published for them.
 import table from "./accuracy.json";
 import { kindsOf, levels, type Terms } from "./level";
-import network from "./level.json";
+import scale from "./rating.json";
 /** A move as the side that played it sees it. Scores are in centipawns. */
 export type Judged = {
   before: number;
@@ -142,35 +142,73 @@ export const average = <T extends Move>(game: T[], pick: Pick<T>) =>
   game.some(pick) ? accuracy(game, pick).toFixed(1) : "—";
 /** The game rating needs the moves too. The played one opens its line. */
 type Moved = Move & { actual: Score & { pv: string[] } };
-const { scale } = network;
+/** The rule behind the game rating, and what stands in for missing ratings. */
+export type Rule = {
+  base: number;
+  ratings: number;
+  height: number;
+  middle: number;
+  width: number;
+};
+/**
+ * Chess.com's game rating, as public reviews show it: it starts from the
+ * average rating of the two players, and the accuracy moves it up or down.
+ * scripts/fit-rating.ts found the numbers.
+ */
+export const byRatings = (
+  r: Rule,
+  own: number,
+  other: number,
+  accuracy: number,
+) =>
+  r.base +
+  r.ratings * ((own + other) / 2) +
+  r.height * Math.tanh((accuracy - r.middle) / r.width);
+/** The columns the rating a game implies is worked out from, by two levels. */
+export const hints = (own: number, other: number, accuracy: number) => [
+  1,
+  (own + other) / 2000,
+  ((own + other) / 2000) ** 2,
+  (own - other) / 1000,
+  accuracy / 100,
+];
 const kept = new WeakMap<object, [number, number] | null>();
 /**
- * The level White and Black showed in a game, before rounding.
+ * The game rating of White and Black, before rounding.
  *
- * Two readings of the game decide it, and nothing else does: not who played,
- * and not how they are rated. The network of level.ts says how strong the
- * players of such games usually are, which it learned from millions of public
- * games. The accuracy says which of the two played the better game. How much
- * each counts comes from scripts/fit-rating.ts.
+ * It needs the ratings of both players, as on Chess.com. For a player without
+ * one the game has to say it: the network of level.ts knows how strong the
+ * players of such games usually are, from millions of public games.
  */
 function shown<T extends Moved>(game: T[], terms: Terms) {
-  const kinds = kindsOf(
-    terms.fen,
-    game.map((r) => r.actual.pv[0]),
-  );
-  if (!kinds) return null;
-  // The two looks a review takes at a move are averaged, as for the accuracy.
-  const both = looks(game, () => true).map((x) => levels(x, kinds, terms)),
-    first = game[0].white ? 0 : 1;
-  return [0, 1].map((side) => {
-    const level = mean(both.map((l) => l[(side + first) % 2])) / 1000;
-    return (
-      scale.base +
-      scale.level * level +
-      scale.square * level ** 2 +
-      scale.accuracy * accuracy(game, (r) => r.white === !side)
+  const played = [true, false].map((white) =>
+      accuracy(game, (r) => r.white === white),
+    ),
+    stated = [0, 1].map((side) => terms.ratings?.[side]);
+  if (!stated[0] || !stated[1]) {
+    const kinds = kindsOf(
+      terms.fen,
+      game.map((r) => r.actual.pv[0]),
     );
-  }) as [number, number];
+    if (!kinds) return null;
+    // The two looks a review takes at a move are averaged, as for the accuracy.
+    const both = looks(game, () => true).map((x) => levels(x, kinds, terms)),
+      first = game[0].white ? 0 : 1,
+      level = [0, 1].map((side) =>
+        mean(both.map((l) => l[(side + first) % 2])),
+      );
+    for (const side of [0, 1])
+      stated[side] ||= Math.max(
+        100,
+        hints(level[side], level[1 - side], played[side]).reduce(
+          (s, v, i) => s + v * scale.hints[i],
+          0,
+        ),
+      );
+  }
+  return [0, 1].map((side) =>
+    byRatings(scale.rule, stated[side]!, stated[1 - side]!, played[side]),
+  ) as [number, number];
 }
 /** The rating a player played at in one game, or nothing after a few moves. */
 export function rated<T extends Moved>(
@@ -187,5 +225,5 @@ export function rated<T extends Moved>(
   if (both === undefined) kept.set(game, (both = shown(game, terms())));
   if (!both) return;
   const value = both[white ? 0 : 1];
-  return Math.max(100, Math.min(3300, Math.round(value / 50) * 50));
+  return Math.max(100, Math.min(3600, Math.round(value / 50) * 50));
 }

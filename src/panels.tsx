@@ -282,7 +282,7 @@ export function Overview({
           own((r, white) =>
             complete ? String(rated(r, white, terms) ?? "—") : "…",
           ),
-          "The level each player showed in this one game. Only the moves and the clock count, not the players' ratings.",
+          "Like on Chess.com: from both ratings and the accuracy. A game without ratings is judged by its moves.",
         )}
       </div>
     </>

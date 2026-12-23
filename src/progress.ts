@@ -107,7 +107,7 @@ export type Played = {
 /** How a saved game was played. A bot's clock says nothing about its moves. */
 export function termsFor(s: Study) {
   const terms = termsOf(parseGames(s.pgn)[0]);
-  return s.match ? { fen: terms.fen } : terms;
+  return s.match ? { fen: terms.fen, ratings: terms.ratings } : terms;
 }
 /** The student's own reviewed games, oldest first. */
 export function played(items: Study[], me: string): Played[] {

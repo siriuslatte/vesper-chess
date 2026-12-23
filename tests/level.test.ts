@@ -5,9 +5,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accuracy, flat, rated } from "../src/accuracy";
+import { accuracy, byRatings, flat, rated } from "../src/accuracy";
 import { INITIAL_FEN, parseGames, mainTrace } from "../src/game";
 import { kindsOf, levels, termsOf } from "../src/level";
+import scale from "../src/rating.json";
 type Fixture = {
   control: string;
   ratings: [number, number];
@@ -131,4 +132,40 @@ test("a few moves, or a game that does not replay, get no game rating", () => {
     undefined,
   );
   assert.ok(accuracy(strong.rows, (r) => r.white) > 50);
+});
+test("with ratings the game rating follows the reviews people reported", () => {
+  const { reports } = JSON.parse(
+      readFileSync("scripts/game-ratings.json", "utf8"),
+    ) as { reports: [number, number | null, number, number, number][] },
+    off = reports
+      .map(([own, other, accuracy, shown]) =>
+        Math.abs(byRatings(scale.rule, own, other ?? own, accuracy) - shown),
+      )
+      .sort((a, b) => a - b);
+  assert.ok(off[off.length >> 1] < 120, "half within " + off[off.length >> 1]);
+  // A better game never gets a lower number, whoever plays it.
+  for (let a = 1; a <= 100; a++)
+    assert.ok(
+      byRatings(scale.rule, 1500, 1500, a) >
+        byRatings(scale.rule, 1500, 1500, a - 1),
+    );
+});
+test("both players' ratings move the game rating, stated or not", () => {
+  const at = (ratings?: (number | undefined)[]) =>
+      say(strong, [...strong.rows], { ...strong.terms, ratings }),
+    low = at([1000, 1000]),
+    mixed = at([1000, 2000]),
+    high = at([2000, 2000]);
+  for (const side of [0, 1]) {
+    assert.ok(low[side] < mixed[side] && mixed[side] < high[side]);
+    assert.ok(high[side] - low[side] > 500);
+  }
+  // One stated rating counts, and the moves speak for the other player.
+  const one = at([1000, undefined]),
+    other = at([2000, undefined]);
+  assert.ok(one[0] < other[0] && one[1] < other[1]);
+  const named = parseGames(
+    '[WhiteElo "1204"]\n[BlackElo "?"]\n\n1. e4 e5 *',
+  )[0];
+  assert.deepEqual(termsOf(named).ratings, [1204, undefined]);
 });

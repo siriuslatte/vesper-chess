@@ -271,11 +271,6 @@ def write(net, a):
         scale = float(np.abs(v).max()) / 32767
         text = base64.b64encode(np.round(v / scale).astype("<i2").tobytes())
         rows.append([name, scale, text.decode()])
-    try:
-        with open(a.to, encoding="utf8") as file:
-            scale = json.load(file)["scale"]
-    except (OSError, KeyError):
-        scale = {"base": 0, "level": 1000, "square": 0, "accuracy": 0}
     with open(a.to, "w", encoding="utf8", newline="\n") as file:
         json.dump(
             {
@@ -283,7 +278,6 @@ def write(net, a):
                 "layers": a.layers,
                 "inputs": INPUTS,
                 "plies": a.plies,
-                "scale": scale,
                 "weights": rows,
             },
             file,

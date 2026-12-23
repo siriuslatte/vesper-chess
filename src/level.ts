@@ -18,6 +18,8 @@ export type Terms = {
   control?: string;
   /** Seconds on the clock of the player who moved, after each move. */
   left?: (number | undefined)[];
+  /** The ratings of White and Black, where the game states them. */
+  ratings?: (number | undefined)[];
 };
 export const speeds = ["ultra", "bullet", "blitz", "rapid", "classical"];
 const roles = ["pawn", "knight", "bishop", "rook", "queen", "king"] as const;
@@ -83,7 +85,15 @@ export function termsOf(g: RecordGame): Terms {
     const clock = d.comments?.join(" ").match(/\[%clk\s+([\d.:]+)\]/)?.[1];
     return clock?.split(":").reduce((s, x) => s * 60 + Number(x), 0);
   });
-  return { fen: fenOf(g), control: g.headers.get("TimeControl"), left };
+  const ratings = ["WhiteElo", "BlackElo"].map(
+    (name) => Number(g.headers.get(name)) || undefined,
+  );
+  return {
+    fen: fenOf(g),
+    control: g.headers.get("TimeControl"),
+    left,
+    ratings,
+  };
 }
 /** The seconds a game starts with and gains a move, and Lichess's name for it. */
 function paceOf(control?: string) {
