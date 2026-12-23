@@ -533,10 +533,12 @@ async function panel(t, { all, solve, fail, id, changed }) {
   await page.locator(".mode").filter({ hasText: "Your mistakes" }).click();
   await page.locator(".lesson[data-task]").waitFor();
   assert.match(await page.locator(".puzzle-standing").innerText(), /To go\s*1/);
+  await page.getByText("Your week starts here.").waitFor();
   await all("panel-mistake-one");
   await button("Back to the puzzles").click();
   await page.locator(".mode.lead").click();
   await page.locator(".lesson[data-task]").waitFor();
+  await page.getByText("Your week starts here.").waitFor();
   await all("panel-new");
   console.log("  the panel beside a puzzle passed");
 }

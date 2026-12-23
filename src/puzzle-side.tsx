@@ -259,6 +259,7 @@ function Days({
   const most = Math.max(8, ...list.map((d) => d.solved + d.missed));
   return (
     <div className="puzzle-days">
+      {!list.some((d) => d.solved + d.missed) && <p>Your week starts here.</p>}
       {list.map((d, i) => (
         <div
           key={d.key}
