@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Chess } from "chessops/chess";
-import { Board, Diagram } from "./board";
+import { Board } from "./board";
 import { Icon, Piece, type Theme as Skin } from "./art";
 import { Guide } from "./coach";
+import { EndgameList, wide } from "./endgame-list";
 import { legal, makeFen, play, position, sans as write } from "./game";
 import type { Table } from "./online";
 import { compare } from "./review";
 import { defaults, type Query } from "./shared";
-import { grade, isDue, when, type Progress } from "./training";
+import { grade, when, type Progress } from "./training";
 import {
   best,
   ended,
   holds,
   keeps,
-  learned,
   lessons,
-  levels,
   reply,
+  scripted,
   upNext,
   verdictOf,
   type Lesson,
@@ -31,6 +31,7 @@ export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
       ? { id: start, n: 0 }
       : undefined,
   );
+  const [view, setView] = useState(wide);
   const runs = useRef(0);
   const go = (id: string) => setOpen({ id, n: ++runs.current });
   const lesson = lessons.find((l) => l.id === open?.id);
@@ -58,65 +59,7 @@ export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
         }}
       />
     );
-  const groups = [...new Set(lessons.map((l) => l.group))],
-    known = lessons.filter((l) => learned(book[l.id])).length;
-  return (
-    <section className="openings train">
-      <div className="openings-head">
-        <h1>Endgames</h1>
-        <div className="spacer" />
-        <div className="level" title="Lessons played without a mistake">
-          <small>Learned</small>
-          <b>
-            {known} / {lessons.length}
-          </b>
-        </div>
-      </div>
-      <div className="train-scroll">
-        {groups.map((g) => (
-          <div key={g}>
-            <h2>{g}</h2>
-            <div className="endgame-grid">
-              {lessons
-                .filter((l) => l.group === g)
-                .map((l) => {
-                  const p = book[l.id];
-                  return (
-                    <button key={l.id} onClick={() => go(l.id)}>
-                      <Diagram
-                        p={position(l.fen)}
-                        theme={skin}
-                        flip={l.side === "black"}
-                      />
-                      <span>
-                        <b>{l.title}</b>
-                        <small>
-                          {levels[l.level]} ·{" "}
-                          {l.goal === "win" ? "Win" : "Hold the draw"}
-                        </small>
-                        {p && (
-                          <em
-                            className={
-                              !learned(p) ? "low" : isDue(p) ? "mid" : "high"
-                            }
-                          >
-                            {!learned(p)
-                              ? "Try again"
-                              : isDue(p)
-                                ? "Repeat"
-                                : "Learned"}
-                          </em>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+  return <EndgameList {...{ book, skin, view, go }} look={setView} />;
 }
 function Play({
   l,
@@ -205,11 +148,11 @@ function Play({
     }
     const started = performance.now();
     void (async () => {
-      const t = await lookup(p);
-      let m: string | undefined;
+      let m = scripted(l, moves);
+      const t = m ? undefined : await lookup(p);
       // In a drawn position the tablebase has no favorite. Stockfish picks
       // the try that asks the most of the defender.
-      if (!t || t.verdict === "draw" || t.verdict === "unknown") {
+      if (!m && (!t || t.verdict === "draw" || t.verdict === "unknown")) {
         try {
           const [line] = (
             await search({
@@ -292,7 +235,9 @@ function Play({
   }
   async function showHint() {
     helped.current = true;
-    let m = table?.at === at && table.t ? best(l, table.t) : undefined;
+    let m =
+      scripted(l, moves) ||
+      (table?.at === at && table.t ? best(l, table.t) : undefined);
     if (!m) {
       check(true);
       try {

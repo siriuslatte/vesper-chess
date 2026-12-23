@@ -10,6 +10,13 @@
   "b3c4",
   "h7h8q"
  ],
+ "skewer": [
+  "a8h8",
+  "a2a7",
+  "h8h7",
+  "f7e6",
+  "h7a7"
+ ],
  "positions": {
   "8/8/8/1k6/8/7P/2K5/8 b - - 1 1": {
    "category": "draw",
@@ -477,6 +484,489 @@
      "category": "draw",
      "dtm": 0,
      "dtz": 0
+    }
+   ]
+  },
+  "R7/P4k2/8/8/8/8/r7/7K w - - 0 1": {
+   "category": "win",
+   "dtm": 43,
+   "dtz": 15,
+   "moves": [
+    {
+     "uci": "a8h8",
+     "san": "Rh8",
+     "category": "loss",
+     "dtm": -42,
+     "dtz": -14
+    },
+    {
+     "uci": "a8b8",
+     "san": "Rb8",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "a8c8",
+     "san": "Rc8",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "a8d8",
+     "san": "Rd8",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h1g1",
+     "san": "Kg1",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "a8e8",
+     "san": "Re8",
+     "category": "win",
+     "dtm": 27,
+     "dtz": 1
+    },
+    {
+     "uci": "a8f8",
+     "san": "Rf8+",
+     "category": "win",
+     "dtm": 27,
+     "dtz": 1
+    },
+    {
+     "uci": "a8g8",
+     "san": "Rg8",
+     "category": "win",
+     "dtm": 27,
+     "dtz": 1
+    }
+   ]
+  },
+  "7R/P4k2/8/8/8/8/r7/7K b - - 1 1": {
+   "category": "loss",
+   "dtm": -42,
+   "dtz": -14,
+   "moves": [
+    {
+     "uci": "a2a1",
+     "san": "Ra1+",
+     "category": "win",
+     "dtm": 41,
+     "dtz": 13
+    },
+    {
+     "uci": "f7e6",
+     "san": "Ke6",
+     "category": "win",
+     "dtm": 35,
+     "dtz": 1
+    },
+    {
+     "uci": "f7f6",
+     "san": "Kf6",
+     "category": "win",
+     "dtm": 35,
+     "dtz": 1
+    },
+    {
+     "uci": "a2a7",
+     "san": "Rxa7",
+     "category": "win",
+     "dtm": 35,
+     "dtz": 3
+    },
+    {
+     "uci": "a2a3",
+     "san": "Ra3",
+     "category": "win",
+     "dtm": 33,
+     "dtz": 1
+    },
+    {
+     "uci": "a2a4",
+     "san": "Ra4",
+     "category": "win",
+     "dtm": 33,
+     "dtz": 1
+    },
+    {
+     "uci": "a2a5",
+     "san": "Ra5",
+     "category": "win",
+     "dtm": 33,
+     "dtz": 1
+    },
+    {
+     "uci": "a2a6",
+     "san": "Ra6",
+     "category": "win",
+     "dtm": 33,
+     "dtz": 1
+    },
+    {
+     "uci": "f7e7",
+     "san": "Ke7",
+     "category": "win",
+     "dtm": 33,
+     "dtz": 1
+    },
+    {
+     "uci": "f7g6",
+     "san": "Kg6",
+     "category": "win",
+     "dtm": 29,
+     "dtz": 1
+    },
+    {
+     "uci": "f7g7",
+     "san": "Kg7",
+     "category": "win",
+     "dtm": 29,
+     "dtz": 1
+    },
+    {
+     "uci": "a2b2",
+     "san": "Rb2",
+     "category": "win",
+     "dtm": 23,
+     "dtz": 1
+    },
+    {
+     "uci": "a2c2",
+     "san": "Rc2",
+     "category": "win",
+     "dtm": 19,
+     "dtz": 1
+    },
+    {
+     "uci": "a2d2",
+     "san": "Rd2",
+     "category": "win",
+     "dtm": 17,
+     "dtz": 1
+    },
+    {
+     "uci": "a2e2",
+     "san": "Re2",
+     "category": "win",
+     "dtm": 17,
+     "dtz": 1
+    },
+    {
+     "uci": "a2f2",
+     "san": "Rf2",
+     "category": "win",
+     "dtm": 17,
+     "dtz": 1
+    },
+    {
+     "uci": "a2g2",
+     "san": "Rg2",
+     "category": "win",
+     "dtm": 13,
+     "dtz": 1
+    },
+    {
+     "uci": "a2h2",
+     "san": "Rh2+",
+     "category": "win",
+     "dtm": 13,
+     "dtz": 1
+    }
+   ]
+  },
+  "7R/r4k2/8/8/8/8/8/7K w - - 0 2": {
+   "category": "win",
+   "dtm": 35,
+   "dtz": 3,
+   "moves": [
+    {
+     "uci": "h8h7",
+     "san": "Rh7+",
+     "category": "loss",
+     "dtm": -34,
+     "dtz": -2
+    },
+    {
+     "uci": "h8h2",
+     "san": "Rh2",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h8h3",
+     "san": "Rh3",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h8h4",
+     "san": "Rh4",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h8h5",
+     "san": "Rh5",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h8h6",
+     "san": "Rh6",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h8b8",
+     "san": "Rb8",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h8c8",
+     "san": "Rc8",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h8d8",
+     "san": "Rd8",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h1g1",
+     "san": "Kg1",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h1g2",
+     "san": "Kg2",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h1h2",
+     "san": "Kh2",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h8e8",
+     "san": "Re8",
+     "category": "win",
+     "dtm": 25,
+     "dtz": 1
+    },
+    {
+     "uci": "h8a8",
+     "san": "Ra8",
+     "category": "win",
+     "dtm": 23,
+     "dtz": 1
+    },
+    {
+     "uci": "h8f8",
+     "san": "Rf8+",
+     "category": "win",
+     "dtm": 21,
+     "dtz": 1
+    },
+    {
+     "uci": "h8g8",
+     "san": "Rg8",
+     "category": "win",
+     "dtm": 21,
+     "dtz": 1
+    }
+   ]
+  },
+  "8/r4k1R/8/8/8/8/8/7K b - - 1 2": {
+   "category": "loss",
+   "dtm": -34,
+   "dtz": -2,
+   "moves": [
+    {
+     "uci": "f7e6",
+     "san": "Ke6",
+     "category": "win",
+     "dtm": 33,
+     "dtz": 1
+    },
+    {
+     "uci": "f7f6",
+     "san": "Kf6",
+     "category": "win",
+     "dtm": 33,
+     "dtz": 1
+    },
+    {
+     "uci": "f7g6",
+     "san": "Kg6",
+     "category": "win",
+     "dtm": 31,
+     "dtz": 1
+    },
+    {
+     "uci": "f7e8",
+     "san": "Ke8",
+     "category": "win",
+     "dtm": 23,
+     "dtz": 1
+    },
+    {
+     "uci": "f7f8",
+     "san": "Kf8",
+     "category": "win",
+     "dtm": 21,
+     "dtz": 1
+    },
+    {
+     "uci": "f7g8",
+     "san": "Kg8",
+     "category": "win",
+     "dtm": 21,
+     "dtz": 1
+    }
+   ]
+  },
+  "8/r6R/4k3/8/8/8/8/7K w - - 2 3": {
+   "category": "win",
+   "dtm": 33,
+   "dtz": 1,
+   "moves": [
+    {
+     "uci": "h7a7",
+     "san": "Rxa7",
+     "category": "loss",
+     "dtm": -32,
+     "dtz": -32
+    },
+    {
+     "uci": "h7h2",
+     "san": "Rh2",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h7h3",
+     "san": "Rh3",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h7h4",
+     "san": "Rh4",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h7h5",
+     "san": "Rh5",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h7h6",
+     "san": "Rh6+",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h7h8",
+     "san": "Rh8",
+     "category": "draw",
+     "dtm": 0,
+     "dtz": 0
+    },
+    {
+     "uci": "h1g1",
+     "san": "Kg1",
+     "category": "win",
+     "dtm": 21,
+     "dtz": 1
+    },
+    {
+     "uci": "h1g2",
+     "san": "Kg2",
+     "category": "win",
+     "dtm": 21,
+     "dtz": 1
+    },
+    {
+     "uci": "h7b7",
+     "san": "Rb7",
+     "category": "win",
+     "dtm": 19,
+     "dtz": 1
+    },
+    {
+     "uci": "h7c7",
+     "san": "Rc7",
+     "category": "win",
+     "dtm": 19,
+     "dtz": 1
+    },
+    {
+     "uci": "h7d7",
+     "san": "Rd7",
+     "category": "win",
+     "dtm": 19,
+     "dtz": 1
+    },
+    {
+     "uci": "h1h2",
+     "san": "Kh2",
+     "category": "win",
+     "dtm": 19,
+     "dtz": 1
+    },
+    {
+     "uci": "h7e7",
+     "san": "Re7+",
+     "category": "win",
+     "dtm": 17,
+     "dtz": 1
+    },
+    {
+     "uci": "h7f7",
+     "san": "Rf7",
+     "category": "win",
+     "dtm": 17,
+     "dtz": 1
+    },
+    {
+     "uci": "h7g7",
+     "san": "Rg7",
+     "category": "win",
+     "dtm": 11,
+     "dtz": 1
     }
    ]
   }

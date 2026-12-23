@@ -1,0 +1,165 @@
+/* The list of endgame lessons. The lesson itself is in openings.css and train.css. */
+.endgame-room .sides button {
+  padding: 7px 13px;
+}
+.endgame-top {
+  display: grid;
+  grid-template-columns: minmax(310px, 1.75fr) repeat(5, minmax(0, 1fr));
+  gap: 11px;
+}
+.endgame-top > button,
+.endgame-grid button {
+  justify-content: stretch;
+  text-align: left;
+  white-space: normal;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  transition:
+    transform 0.16s,
+    border-color 0.16s;
+}
+.endgame-top > button:hover:not(:disabled),
+.endgame-grid button:hover {
+  transform: translateY(-2px);
+  border-color: var(--green);
+}
+.endgame-room .diagram {
+  border-radius: 6px;
+  overflow: hidden;
+}
+.endgame-top > .endgame-next {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: center;
+  gap: 17px;
+  padding: 11px;
+  background: linear-gradient(105deg, #2e3829, var(--panel) 78%);
+  border-color: #4e5f3d;
+}
+.endgame-next > span {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+}
+.endgame-next b {
+  font-size: 18px;
+  line-height: 1.25;
+}
+.endgame-next > span > i {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: 9px;
+  background: var(--green);
+  color: #24301f;
+  font-style: normal;
+  font-weight: 700;
+}
+.endgame-kind {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  padding: 11px 13px 13px;
+}
+.endgame-kind .piece {
+  width: 50px;
+  height: 50px;
+}
+.endgame-kind b {
+  font-size: 14.5px;
+  text-align: center;
+}
+.endgame-kind small {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.endgame-kind .track {
+  justify-self: stretch;
+  margin-top: 4px;
+}
+.endgame-kind[aria-pressed="true"],
+.endgame-kind[aria-pressed="true"]:hover {
+  background: #2e3829;
+  border-color: var(--green);
+}
+.endgame-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 11px;
+}
+/* A few of them have room for larger boards. */
+.endgame-grid.few {
+  grid-template-columns: repeat(auto-fill, minmax(226px, 1fr));
+}
+.endgame-group {
+  animation: endgame-in 0.18s ease-out;
+}
+@keyframes endgame-in {
+  from {
+    opacity: 0;
+  }
+}
+.endgame-grid button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  padding: 9px 9px 11px;
+}
+.endgame-grid b {
+  align-self: start;
+  padding: 0 2px;
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+.endgame-facts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 21px;
+  padding: 0 2px;
+}
+.endgame-facts small {
+  font-weight: 700;
+}
+.endgame-facts .win {
+  color: #b1d98c;
+}
+.endgame-facts .draw {
+  color: #9dc7e0;
+}
+.endgame-facts em {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.endgame-pips {
+  display: flex;
+  gap: 3px;
+}
+.endgame-pips i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3d4642;
+}
+.endgame-pips .on {
+  background: #d9c58a;
+}
+@media (max-width: 1180px) {
+  .endgame-kind b {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .endgame-group {
+    animation: none;
+  }
+  .endgame-top > button,
+  .endgame-grid button {
+    transition: none;
+  }
+}

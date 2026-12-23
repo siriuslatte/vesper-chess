@@ -162,7 +162,7 @@ try {
   await page.screenshot({ path: ".tmp/train-puzzle.png" });
   await button("Back to the puzzles").click();
   assert.equal(Number(await page.locator(".level b").innerText()), down);
-  const cards = await page.locator(".modes").innerText();
+  const cards = await page.locator(".modes").first().innerText();
   assert.match(cards, /1 solved today/);
   assert.match(cards, /Nothing due today/);
   assert.match(cards, /Review a game to fill this/);
@@ -211,7 +211,8 @@ try {
   console.log("A theme from Lichess and a mistake from a reviewed game passed");
   // An endgame against the tablebase: one slip, then the whole win.
   await button("Endgames").click();
-  assert.equal(await page.locator(".endgame-grid button").count(), 21);
+  const total = await page.locator(".endgame-grid button").count();
+  assert.ok(total >= 45);
   const card = page
     .locator(".endgame-grid button")
     .filter({ hasText: "The square" });
@@ -243,7 +244,8 @@ try {
   await play();
   assert.match(await page.locator(".say p").innerText(), /1 slip on the way/);
   await button("All endgames").click();
-  assert.match(await page.locator(".level").innerText(), /0 \/ 21/);
+  const learned = (n) => new RegExp("\\b" + n + " / " + total + "$");
+  assert.match(await page.locator(".level").innerText(), learned(0));
   assert.match(await card.innerText(), /Try again/);
   await card.click();
   await play();
@@ -252,7 +254,7 @@ try {
     /Without a single slip/,
   );
   await button("All endgames").click();
-  assert.match(await page.locator(".level").innerText(), /1 \/ 21/);
+  assert.match(await page.locator(".level").innerText(), learned(1));
   assert.match(await card.innerText(), /Learned/);
   console.log("An endgame with a slip, then played clean, passed");
   // Home has counted all of it.
