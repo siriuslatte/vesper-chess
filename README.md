@@ -2,9 +2,13 @@
 
 A chess trainer for Windows: a daily plan, puzzles, endgames, openings, bots that play and talk like people, a review of your games with a coach, and a look back at all of them. Engines, reviews and bots run on your own PC. There is no login and no subscription.
 
-![Play bots](docs/bot-roster.png)
+![Home](docs/home.png)
 
 ![Game review](docs/review.png)
+
+![Progress](docs/progress.png)
+
+![Play bots](docs/bot-roster.png)
 
 ## Install
 

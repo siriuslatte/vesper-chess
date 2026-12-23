@@ -374,7 +374,10 @@ export default async function check(t) {
     shell.openExternal = async (url) => void (globalThis.opened = url);
   });
   publish(next, "other");
-  await button("Check for updates").click();
+  // The app may look by itself at this very moment. Then the button is gone.
+  await button("Check for updates")
+    .click({ timeout: 2000 })
+    .catch(() => {});
   await page
     .locator(".updates")
     .getByRole("button", { name: "Get version " + next })

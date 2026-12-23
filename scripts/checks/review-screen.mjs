@@ -292,6 +292,12 @@ export default async function check(t) {
     partial.id = "partial";
     delete quiet.source;
     delete partial.source;
+    // A finished review by an earlier version, which is done again on opening.
+    const older = await saved("season-7");
+    older.id = "older";
+    delete older.source;
+    older.report.model = "vesper-6";
+    older.report.config.preset = "Max";
     for (const r of quiet.report.rows)
       if (r) Object.assign(r, { label: "Good", loss: 0.01, tags: [] });
     partial.report.complete = false;
@@ -301,6 +307,14 @@ export default async function check(t) {
         put = (x) => tx.objectStore("studies").put(x);
       put(quiet);
       put(partial);
+      put(older);
+      put(
+        study(
+          "resigned",
+          '[White "Arden"]\n[Black "Blake"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0',
+          "White",
+        ),
+      );
       put(
         study(
           "plain",
@@ -350,6 +364,49 @@ export default async function check(t) {
   await button("Resume review").click();
   await page.locator(".progress").waitFor();
   await page.locator(".progress button").click();
+  // A finished review stays until the new one is finished as well, whether the
+  // new one is paused or the student just leaves.
+  const kept = (id) =>
+    page.evaluate(async (id) => {
+      const db = await new Promise((ok, fail) => {
+        const r = indexedDB.open("vesper", 1);
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => fail(r.error);
+      });
+      const s = await new Promise((ok, fail) => {
+        const r = db.transaction("studies").objectStore("studies").get(id);
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => fail(r.error);
+      });
+      db.close();
+      const { complete, model, rows } = s.report || {};
+      return { complete, model, rows: rows?.length, pgn: s.pgn };
+    }, id);
+  const half = () =>
+    page
+      .locator(".progress")
+      .filter({ hasText: /· [1-9]/ })
+      .waitFor({ timeout: patience });
+  const old = await kept("older");
+  assert.equal(old.complete, true);
+  await open("older");
+  await half();
+  await page.locator(".progress button").click();
+  await button("Review again").waitFor();
+  assert.deepEqual(await kept("older"), old);
+  await open("older");
+  await half();
+  await room("Home");
+  await page.locator(".home").waitFor();
+  assert.deepEqual(await kept("older"), old);
+  // A move after the end of a finished game is a line of its own.
+  await open("resigned");
+  await page.getByTitle("End", { exact: true }).click();
+  await move("f1b5");
+  await still();
+  const { pgn } = await kept("resigned");
+  assert.match(pgn, /\[Result "1-0"\]/);
+  assert.match(pgn, /2\. Nf3 Nc6 \( 2\.\.\. Nc6 3\. Bb5 \) 1-0/);
   await open("plain");
   await page.locator(".review-stations button").first().waitFor();
   assert.equal(
