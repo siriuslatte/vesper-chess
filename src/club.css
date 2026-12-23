@@ -319,7 +319,7 @@
     height: 19px;
     width: 19px;
     margin-left: -5px;
-    filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+    filter: var(--mute) drop-shadow(0 0 0.5px #f4f3ea)
       drop-shadow(0 0 0.5px #f4f3ea);
   }
   .taken small {
@@ -330,7 +330,7 @@
   .drag .piece {
     width: 100%;
     height: 100%;
-    filter: saturate(0.7) drop-shadow(0 1.6px 0.3px #19161155);
+    filter: var(--mute) drop-shadow(0 1.6px 0.3px #19161155);
   }
   .square small {
     font-size: 1.84cqw;

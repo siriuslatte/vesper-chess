@@ -292,12 +292,11 @@ export default async function check(t) {
     partial.id = "partial";
     delete quiet.source;
     delete partial.source;
-    // A finished review by an earlier version, which is done again on opening.
+    // A finished review by an earlier version of the app.
     const older = await saved("season-7");
     older.id = "older";
     delete older.source;
     older.report.model = "vesper-6";
-    older.report.config.preset = "Max";
     for (const r of quiet.report.rows)
       if (r) Object.assign(r, { label: "Good", loss: 0.01, tags: [] });
     partial.report.complete = false;
@@ -364,8 +363,9 @@ export default async function check(t) {
   await button("Resume review").click();
   await page.locator(".progress").waitFor();
   await page.locator(".progress button").click();
-  // A finished review stays until the new one is finished as well, whether the
-  // new one is paused or the student just leaves.
+  // A finished review opens as it is, also one by an older version: no engine
+  // starts. It stays until a new one is finished as well, whether that one is
+  // paused or the student just leaves.
   const kept = (id) =>
     page.evaluate(async (id) => {
       const db = await new Promise((ok, fail) => {
@@ -389,13 +389,23 @@ export default async function check(t) {
       .waitFor({ timeout: patience });
   const old = await kept("older");
   assert.equal(old.complete, true);
+  const again = async () => {
+    await open("older");
+    await button("Review again").click();
+    await button("Max").click();
+    await button("Start review").click();
+    await half();
+  };
   await open("older");
-  await half();
+  await button("Review again").waitFor();
+  await still();
+  assert.equal(await page.locator(".progress").count(), 0);
+  assert.deepEqual(await kept("older"), old);
+  await again();
   await page.locator(".progress button").click();
   await button("Review again").waitFor();
   assert.deepEqual(await kept("older"), old);
-  await open("older");
-  await half();
+  await again();
   await room("Home");
   await page.locator(".home").waitFor();
   assert.deepEqual(await kept("older"), old);

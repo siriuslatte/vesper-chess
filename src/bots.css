@@ -443,7 +443,7 @@
   height: 21px;
 }
 .bot-sides button:last-child .piece {
-  filter: brightness(1.9);
+  filter: var(--vivid) brightness(1.9);
 }
 .bot-sides button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--green) 10%, var(--play-panel));

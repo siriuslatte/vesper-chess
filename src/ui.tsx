@@ -1064,8 +1064,8 @@ function StudyView({
     // Opening a game is looking at its review.
     if (s.fresh) patch({ fresh: false });
     if (old?.complete && !s.example) looked(s.id);
-    const first = onOpening(s, c, env.networkOK);
-    if (first && (!old || start === undefined)) run(first);
+    const first = onOpening(s, c);
+    if (first) run(first);
     return () => {
       job.current = 0;
       counter.current++;

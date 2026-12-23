@@ -217,7 +217,8 @@
 .review-finish .piece {
   width: clamp(76px, 14vh, 130px);
   height: clamp(76px, 14vh, 130px);
-  filter: drop-shadow(0 0 0.8px #f4f3ea) drop-shadow(0 6px 10px #0006);
+  filter: var(--vivid) drop-shadow(0 0 0.8px #f4f3ea)
+    drop-shadow(0 6px 10px #0006);
 }
 .review-finish strong {
   color: var(--green);

@@ -300,10 +300,22 @@ footer i {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  filter: saturate(0.7) drop-shadow(0 2px 1px #11181040);
+  /* The ivory pictures are muted already, see scripts/pieces.mjs. */
+  --mute: ;
+  --vivid: saturate(1.4286);
+  filter: var(--mute) drop-shadow(0 2px 1px #11181040);
 }
 svg.piece {
   padding: 2.5%;
+}
+/* Its shadow is part of the picture. */
+.board .square .piece.raised {
+  filter: none;
+}
+svg.piece,
+.piece.own-art {
+  --mute: saturate(0.7);
+  --vivid: ;
 }
 .square .piece {
   position: absolute;
@@ -321,7 +333,7 @@ svg.piece {
   box-shadow: inset 0 0 0 0.75cqw #fffdf4d9;
 }
 .drag .piece {
-  filter: saturate(0.7) drop-shadow(0 6px 5px #0e150d73);
+  filter: var(--mute) drop-shadow(0 6px 5px #0e150d73);
 }
 .dot,
 .capture {
@@ -1243,11 +1255,11 @@ dd {
 /* Dark pieces need a light edge on the dark interface. */
 .taken .piece,
 .match .piece {
-  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+  filter: var(--mute) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 .taken[data-dark] .piece {
-  filter: brightness(1.9) drop-shadow(0 0 0.5px #f4f3ea)
+  filter: var(--vivid) brightness(1.9) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 header .update {

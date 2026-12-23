@@ -259,7 +259,7 @@
   width: 27px;
   height: 27px;
   flex: none;
-  filter: saturate(0.7) drop-shadow(0 0 0.6px #20241c);
+  filter: var(--mute) drop-shadow(0 0 0.6px #20241c);
 }
 .outcome {
   display: flex;

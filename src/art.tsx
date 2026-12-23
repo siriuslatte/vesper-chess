@@ -1,5 +1,5 @@
 import { createContext, useContext, useId } from "react";
-import { ivory } from "./pieces";
+import { ivory, raised } from "./pieces";
 import { logo } from "./logo";
 const paths = {
   review: "M3 20V4m0 16h18M6 15l4-5 4 3 6-8m-5 0h5v5",
@@ -119,12 +119,30 @@ export function upgradeTheme(saved: Partial<Theme>): Theme {
 export const Skin = createContext(defaultTheme);
 export const keys = "KQRBNPkqrbnp";
 
-export function Piece({ k, theme }: { k: string; theme?: Theme }) {
+export function Piece({
+  k,
+  theme,
+  board,
+}: {
+  k: string;
+  theme?: Theme;
+  /** On a full board, where the shadow is part of the picture. */
+  board?: boolean;
+}) {
   const id = useId(),
     shared = useContext(Skin),
     skin = theme || shared;
-  const art = skin.images[k] || (skin.set === "vector" ? "" : ivory[k]);
-  if (art) return <img className="piece" draggable={false} src={art} alt="" />;
+  const own = skin.images[k],
+    art = own || (skin.set === "vector" ? "" : (board ? raised : ivory)[k]);
+  if (art)
+    return (
+      <img
+        className={"piece" + (own ? " own-art" : board ? " raised" : "")}
+        draggable={false}
+        src={art}
+        alt=""
+      />
+    );
   const white = k === k.toUpperCase(),
     role = k.toLowerCase();
   const edge = white ? "#363532" : "#1f1e1b",
