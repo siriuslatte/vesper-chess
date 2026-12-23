@@ -6,6 +6,7 @@ const few = [
   ["1. e4 e5 2. Nf3 a5", "1-0"],
   ["1. e4 e5 2. Nf3 h5", "*"],
   ["1. e4 e5 2. Nf3 Nc6 3. Na3 a5 4. Bc4", "0-1"],
+  ["1. d4 d5 2. c4", "1/2-1/2"],
   // One from a position of its own, which belongs to no opening.
   [
     "1. Kd2 Kd7",
@@ -90,7 +91,7 @@ export default async function check(t) {
           last = box.lastElementChild.getBoundingClientRect();
         return last.bottom - box.getBoundingClientRect().bottom;
       });
-      assert.ok(side <= 1, what + ": the side is " + side + " too tall");
+      assert.ok(Math.abs(side) <= 1, what + ": the side is off by " + side);
     };
   await show();
   await page.locator(".repertoire .board").waitFor();
@@ -262,4 +263,14 @@ export default async function check(t) {
   assert.ok(Math.abs(whole / part - 2) < 0.05, whole + " and " + part);
   await tight("a few games");
   await shot("few");
+  // Nobody left the known moves of this one, so there is nothing to choose.
+  await page.locator(".repertoire-line", { hasText: "Queen's Gambit" }).click();
+  await page.getByRole("heading", { name: "Queen's Gambit" }).waitFor();
+  assert.equal(
+    await page.locator('.repertoire-who [aria-pressed="true"]').count(),
+    0,
+  );
+  assert.equal(await page.locator(".repertoire-depth").isVisible(), false);
+  await tight("nobody left");
+  await shot("nobody-left");
 }
