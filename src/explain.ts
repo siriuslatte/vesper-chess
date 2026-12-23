@@ -5,7 +5,7 @@ import type { Color, Role, Square } from "chessops/types";
 import { attacks } from "chessops/attacks";
 import { makeSquare, parseSquare } from "chessops/util";
 import { legal, play, sans } from "./game";
-import { ep, type Row } from "./review";
+import { ep, given, type Row } from "./review";
 const worth: Record<Role, number> = {
   pawn: 1,
   knight: 3,
@@ -566,7 +566,14 @@ export function explain(
         (all.length && all[0] === does[0]
           ? "was more accurate"
           : all.length
-            ? reasons(all.map((x) => say(x, { ...me.tone, s: true })))
+            ? reasons(
+                all
+                  .map((x) =>
+                    // "O-O castles" would say it twice.
+                    x === "castle{s}" ? "bring{s} the king to safety" : x,
+                  )
+                  .map((x) => say(x, { ...me.tone, s: true })),
+              )
             : r.b < 0.295
               ? "holds out longer"
               : keeps(r.b, me)),
@@ -612,8 +619,19 @@ export function explain(
     out.push(note || idea);
   } else if (r.label === "Brilliant") {
     const taken = sans(p, r.acceptance || r.actual.pv),
-      end = outcome(p, r.acceptance || r.actual.pv);
-    out.push(me.act + " " + say("sacrifice{s} {my} " + role, me.tone));
+      end = outcome(p, r.acceptance || r.actual.pv),
+      on = given(r);
+    // The piece that moved, or one that stays where it can be taken.
+    out.push(
+      me.act +
+        " " +
+        say(
+          on && on !== move.slice(2, 4)
+            ? "leave{s} {my} " + piece(after(p, move), at(on)) + " to be taken"
+            : "sacrifice{s} {my} " + role,
+          me.tone,
+        ),
+    );
     if (taken[2])
       out.push(
         "After " +
@@ -622,11 +640,11 @@ export function explain(
           taken[2] +
           (taken[2].endsWith("#")
             ? " is checkmate"
-            : mate && mate > 0
+            : (mate && mate > 0) || end.mate
               ? " forces mate"
               : end.net >= 1
                 ? " wins back more"
-                : " keeps a winning attack"),
+                : " " + keeps(r.a, me)),
       );
   } else if (r.label === "Great") {
     if (offered || does.length) out.push(idea);
