@@ -31,12 +31,6 @@ export function pins(keys: Row[], every: number) {
     if (kept.every((k) => Math.abs(k.i - r.i) >= every)) kept.push(r);
   return kept.sort((a, b) => a.i - b.i);
 }
-/** The few moves that say most about a game, in the order they were played. */
-export const loudest = (keys: Row[], count = 3) =>
-  [...keys]
-    .sort((a, b) => rank(a) - rank(b) || b.loss - a.loss)
-    .slice(0, count)
-    .sort((a, b) => a.i - b.i);
 /** How many points White is ahead in each position. */
 export const balance = (history: Chess[]) =>
   history.map((p) => material(p, "white"));
@@ -71,16 +65,21 @@ function mates(p: Chess, line: string[]) {
   }
   return q.isCheckmate();
 }
-/** Six places to look at in a game nobody has reviewed, three in a short one. */
-export function stations(length: number) {
-  const count = length < 24 ? 3 : 6;
-  return [
-    ...new Set(
-      Array.from({ length: count }, (_, i) =>
-        Math.round((length * (i + 1)) / count),
-      ),
-    ),
-  ].filter(Boolean);
+/**
+ * Three or six places of a game to look at, as numbers of half-moves: the
+ * moves that say most about it, then stops along the way.
+ */
+export function places(keys: Row[], length: number, most = 6) {
+  const count = Math.min(most, (keys.length || length / 4) < 6 ? 3 : 6),
+    list = [...keys]
+      .sort((a, b) => rank(a) - rank(b) || b.loss - a.loss)
+      .slice(0, count)
+      .map((r) => r.i + 1);
+  for (let i = count; i && list.length < count; i--) {
+    const stop = Math.round((length * i) / count);
+    if (stop && !list.includes(stop)) list.push(stop);
+  }
+  return list.sort((a, b) => a - b);
 }
 /** "+3", "−1" or "0". */
 export const signed = (n: number) =>

@@ -183,6 +183,8 @@ export type Playback = {
   auto: boolean;
   /** How the engine rates the line, and whether White is to move in it. */
   score?: readonly [Line, boolean];
+  /** The suggestions the line was picked from, to go on to another one. */
+  ideas?: Line[];
 };
 type CoachPosition = {
   r: Row;

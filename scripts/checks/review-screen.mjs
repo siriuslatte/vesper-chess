@@ -1,12 +1,13 @@
-// The review screen at three window sizes: a reviewed game in all three tabs,
-// a line, practice, a game nobody has reviewed, a running review, a finished
-// one without critical moments and an empty board.
+// The review screen at several window sizes: a reviewed game in all three tabs,
+// lines, practice, a game nobody has reviewed, a running, an interrupted and a
+// finished review, a game without critical moments and an empty board.
 import { patience } from "../test-window.mjs";
 export const start = { season: true };
 // The first one is what the smallest window, 1060 x 720, leaves for the page.
 const sizes = [
   [1044, 681],
   [1060, 720],
+  [1366, 700],
   [1394, 900],
   [1920, 1080],
 ];
@@ -73,6 +74,13 @@ export default async function check(t) {
     assert.ok(got.apart && got.rail, what + " overlaps");
     assert.ok(!got.nan, what + " shows a missing number");
   };
+  /** The report is seen whole, without scrolling. */
+  const whole = async (what) => {
+    const [all, seen] = await page
+      .locator(".report .content")
+      .evaluate((x) => [x.scrollHeight, x.clientHeight]);
+    assert.ok(all <= seen + 1, `${what} needs ${all} and has ${seen}`);
+  };
   const open = async (id) => {
     await page.evaluate((id) => localStorage.setItem("recent", id), id);
     await page.reload();
@@ -118,6 +126,7 @@ export default async function check(t) {
       }
       await still();
       await sound(name + " at " + w);
+      if (name === "Overview") await whole("Overview at " + w);
       await shot(w + "-" + name.toLowerCase());
     }
   }
@@ -148,9 +157,41 @@ export default async function check(t) {
   await page.locator(".review-ways button").nth(1).click();
   await button("Return to position").waitFor();
   assert.match(await page.locator(".strip-eval strong").innerText(), /\d/);
+  // Both stay while a line plays, and one click changes to the other.
+  const ways = page.locator(".review-ways button");
+  const playing = (list) =>
+    list.evaluateAll((all) =>
+      all.map((x) => x.getAttribute("aria-current") === "true"),
+    );
+  assert.deepEqual(await playing(ways), [false, true]);
   await still();
+  await sound("A line");
   await shot("line");
+  await ways.nth(0).click();
+  assert.deepEqual(await playing(ways), [true, false]);
   await button("Return to position").click();
+  // The reply has the evaluation of the move it answers.
+  const score = await page.locator(".strip-eval strong").innerText();
+  await page.getByRole("button", { name: /^Show (threat|reply)$/ }).click();
+  await button("Return to position").waitFor();
+  assert.match(await page.locator(".strip-eval strong").innerText(), /\d/);
+  await button("Return to position").click();
+  assert.equal(await page.locator(".strip-eval strong").innerText(), score);
+  // The suggestions stay as well.
+  await tab("Analysis");
+  const ideas = page.locator(".variation");
+  await ideas.nth(1).waitFor();
+  await ideas.nth(1).click();
+  await button("Return to position").waitFor();
+  assert.equal((await playing(ideas)).indexOf(true), 1);
+  await ideas.nth(0).click();
+  assert.equal((await playing(ideas)).indexOf(true), 0);
+  await still();
+  await sound("An engine line");
+  await shot("engine-line");
+  await button("Return to position").click();
+  await ideas.first().waitFor();
+  await tab("Coach");
   // Practice shows the material so far and nothing of the review.
   await button("Retry").click();
   await button("Return to review").waitFor();
@@ -213,9 +254,28 @@ export default async function check(t) {
       date: Date.now(),
       own,
     });
+    // A reviewed game without a key move, and a review that was interrupted.
+    const saved = (id) =>
+      new Promise((ok, fail) => {
+        const r = db.transaction("studies").objectStore("studies").get(id);
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => fail(r.error);
+      });
+    const quiet = await saved("season-14"),
+      partial = await saved("season-5");
+    quiet.id = "quiet";
+    partial.id = "partial";
+    delete quiet.source;
+    delete partial.source;
+    for (const r of quiet.report.rows)
+      if (r) Object.assign(r, { label: "Good", loss: 0.01, tags: [] });
+    partial.report.complete = false;
+    partial.report.rows = partial.report.rows.slice(0, 20);
     await new Promise((ok, fail) => {
       const tx = db.transaction("studies", "readwrite"),
         put = (x) => tx.objectStore("studies").put(x);
+      put(quiet);
+      put(partial);
       put(
         study(
           "plain",
@@ -243,6 +303,28 @@ export default async function check(t) {
     });
     db.close();
   });
+  // No key moves: no card and no icons, and the coach offers places to go.
+  await open("quiet");
+  await page.locator(".strip-eval strong").waitFor();
+  assert.equal(await page.locator(".moments-card").count(), 0);
+  assert.equal(await pins.count(), 0);
+  await tab("Coach");
+  await page.getByTitle("Start", { exact: true }).click();
+  await page.locator(".review-stations button").first().waitFor();
+  await still();
+  await sound("A quiet game");
+  await shot("quiet");
+  // A move the interrupted review has not reached.
+  await open("partial");
+  await page.locator(".move-card .move").nth(39).click();
+  await page.getByText("I have not seen this move yet").waitFor();
+  await page.locator(".review-stations button").first().waitFor();
+  await still();
+  await sound("An interrupted review");
+  await shot("partial");
+  await button("Resume review").click();
+  await page.locator(".progress").waitFor();
+  await page.locator(".progress button").click();
   await open("plain");
   await page.locator(".review-stations button").first().waitFor();
   assert.equal(
@@ -302,12 +384,13 @@ export default async function check(t) {
     /1–0\s+Checkmate/,
   );
   assert.equal(await page.locator(".strip-eval strong").innerText(), "1–0");
+  assert.equal(await page.locator(".review-stations button").count(), 3);
   await still();
   await sound("Checkmate");
   await shot("mate");
   // An empty board.
   await open("empty");
-  for (const [w, h] of [sizes[0], sizes[2]]) {
+  for (const [w, h] of [sizes[0], sizes[3]]) {
     await fit(w, h);
     assert.equal(await page.locator(".review-strip").count(), 0);
     await tab("Analysis");
@@ -316,11 +399,18 @@ export default async function check(t) {
     await sound("Empty board, " + w);
     await shot("empty-" + w);
   }
+  // The usual first moves are one click away, in a low window too.
   await tab("Overview");
   await button("Import a game").waitFor();
-  await still();
-  await shot("empty-overview");
-  await move("e2e4");
+  const first = page.getByRole("button", { name: "1. e4", exact: true });
+  for (const [w, h] of [sizes[0], sizes[3]]) {
+    await fit(w, h);
+    assert.ok(await first.isVisible());
+    await sound("The first moves, " + w);
+    await whole("The first moves, " + w);
+    await shot("empty-overview-" + w);
+  }
+  await first.click();
   await page.locator(".move").first().waitFor();
   await page.locator(".review-strip").waitFor();
 }

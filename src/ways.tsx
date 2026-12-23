@@ -7,14 +7,16 @@ import { Icon, Piece, type Theme } from "./art";
 import { Badge } from "./badge";
 import { Diagram } from "./board";
 import { Guide } from "./coach";
-import { sans } from "./game";
-import { ahead, loudest, stations } from "./moments";
+import { INITIAL_FEN, position, sans } from "./game";
+import { ahead, places } from "./moments";
 import type { Row } from "./review";
 import { display, type Line } from "./shared";
 import type { Mood } from "./voice";
 import "./ways.css";
 type Look = { theme: Theme; flip: boolean };
 type Browse = (label: string, moves: string[], offset?: number) => void;
+/** The first moves most games start with. */
+const openers = ["e2e4", "d2d4", "g1f3", "c2c4", "g2g3", "b2b3"];
 /** Something the coach says, with room for more below its words. */
 export function Talk({
   mood,
@@ -45,8 +47,15 @@ export function Ways({
   r,
   p,
   browse,
+  playing,
   ...look
-}: Look & { r: Row; p: Chess; browse: Browse }) {
+}: Look & {
+  r: Row;
+  p: Chess;
+  browse: Browse;
+  /** The line that is on the big board right now. */
+  playing?: string[];
+}) {
   const top = r.best.pv[0] === r.actual.pv[0],
     other = top ? r.second : r.best;
   const ways: [string, string, Line, string[]][] = [
@@ -71,6 +80,7 @@ export function Ways({
           <button
             key={name}
             aria-label={name + ", " + first + " " + display(line, r.white)}
+            aria-current={pv.join() === playing?.join() || undefined}
             onClick={() => browse(name, pv)}
           >
             <Diagram {...look} p={to.p} last={to.last} />
@@ -93,6 +103,7 @@ export function Suggestions({
   count,
   white,
   browse,
+  playing,
   ...look
 }: Look & {
   p: Chess;
@@ -101,6 +112,8 @@ export function Suggestions({
   count: number;
   white: boolean;
   browse: Browse;
+  /** The line that is on the big board right now. */
+  playing?: string[];
 }) {
   if (!lines)
     return (
@@ -124,6 +137,7 @@ export function Suggestions({
             key={i}
             className="variation review-idea"
             title={"Depth " + l.depth}
+            aria-current={l.pv === playing || undefined}
             onClick={() => browse("Engine line", l.pv)}
           >
             <Diagram {...look} p={to.p} last={to.last} />
@@ -167,6 +181,7 @@ export function Finish({
 /** A few places of a game: its key moves, or stops along the way. */
 export function Stations({
   keys = [],
+  most,
   history,
   names,
   last,
@@ -174,18 +189,18 @@ export function Stations({
   ...look
 }: Look & {
   keys?: Row[];
+  /** How many boards there is room for. */
+  most?: number;
   history: Chess[];
   /** Every move as a player writes it: "12... Nf6". */
   names: string[];
   last: string[];
   jump: (ply: number) => void;
 }) {
+  const list = places(keys, names.length, most);
   return (
-    <div className="review-stations">
-      {(keys.length
-        ? loudest(keys, keys.length < 6 ? 3 : 6).map((r) => r.i + 1)
-        : stations(names.length)
-      ).map((n) => {
+    <div className={"review-stations" + (list.length > 3 ? " many" : "")}>
+      {list.map((n) => {
         const label = keys.find((r) => r.i === n - 1)?.label;
         return (
           <button
@@ -201,6 +216,25 @@ export function Stations({
           </button>
         );
       })}
+    </div>
+  );
+}
+/** The usual first moves, to play one with a click on an empty board. */
+export function Openers({
+  move,
+  ...look
+}: Look & { move: (m: string) => void }) {
+  const p = position(INITIAL_FEN);
+  return (
+    <div className="review-stations">
+      {openers.map((m) => (
+        <button key={m} onClick={() => move(m)}>
+          <Diagram {...look} p={ahead(p, [m]).p} last={m} />
+          <span>
+            <b>1. {sans(p, [m])[0]}</b>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

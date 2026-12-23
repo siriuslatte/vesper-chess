@@ -74,7 +74,15 @@ import {
 import { Timeline } from "./timeline";
 import { balance, numberAt, signed } from "./moments";
 import { moodOf, verdicts } from "./voice";
-import { Finish, Stations, Suggestions, Talk, Tries } from "./ways";
+import {
+  Finish,
+  Openers,
+  Stations,
+  Suggestions,
+  Talk,
+  Tries,
+  Ways,
+} from "./ways";
 import "./style.css";
 import "./workspace.css";
 import { BotRoom, BotIcon, sparring } from "./bots";
@@ -1126,12 +1134,23 @@ function StudyView({
   function browse(title: string, moves: string[], offset = 0) {
     setAuto(false);
     // The evaluation of the line itself, when it is one the engine gave.
-    const scored = [r?.best, r?.actual, r?.second].find((l) => l?.pv === moves),
-      idea = analysis?.lines.find((l) => l.pv === moves);
+    const ideas =
+        tab === "Analysis" ? (analysis?.lines ?? line?.ideas) : undefined,
+      // The reply is the rest of the line that was played.
+      scored = [r?.best, r?.actual, r?.second].find((l) =>
+        l?.pv.join().endsWith(moves.join()),
+      ),
+      threat = r?.threat?.pv === moves && r.threat,
+      idea = ideas?.find((l) => l.pv === moves);
     setLine({
       title,
       moves,
-      score: scored ? [scored, r!.white] : idea && [idea, p.turn === "white"],
+      score: threat
+        ? [threat, !r!.white]
+        : scored
+          ? [scored, r!.white]
+          : idea && [idea, view.p.turn === "white"],
+      ideas,
       base: tab === "Analysis" ? path : path.slice(0, ply - 1 + offset),
       step: 1,
       auto: opt.auto,
@@ -1598,6 +1617,26 @@ function StudyView({
                   </button>
                 ))}
               </div>
+              {/* What there is to compare it with stays one click away. */}
+              {line.ideas ? (
+                <Suggestions
+                  {...{ browse, theme, flip }}
+                  p={view.p}
+                  white={view.p.turn === "white"}
+                  lines={line.ideas}
+                  count={c.pv}
+                  playing={line.moves}
+                />
+              ) : (
+                told && (
+                  <Ways
+                    {...{ browse, theme, flip }}
+                    r={r!}
+                    p={pre}
+                    playing={line.moves}
+                  />
+                )
+              )}
             </>
           ) : retry && r ? (
             <div className="review-focus">
@@ -1655,7 +1694,19 @@ function StudyView({
                 </button>
               </div>
               {end ? (
-                <Finish {...{ p, end, theme }} />
+                <>
+                  <Finish {...{ p, end, theme }} />
+                  {onMain && ply > 3 && (
+                    <Stations
+                      {...{ theme, flip, jump }}
+                      keys={rows.filter(isKey)}
+                      most={3}
+                      history={main.history}
+                      names={spoken}
+                      last={main.root.moves}
+                    />
+                  )}
+                </>
               ) : (
                 <Suggestions
                   {...{ p, white, browse, theme, flip }}
@@ -1689,6 +1740,9 @@ function StudyView({
                   names={spoken}
                   last={main.root.moves}
                 />
+              )}
+              {!length && main.root.fen === INITIAL_FEN && (
+                <Openers {...{ theme, flip, move }} />
               )}
               {!busy && (
                 <button
@@ -1772,7 +1826,7 @@ function StudyView({
                       : "Ready when you are"
                 }
               />
-              {!ply && onMain && (
+              {onMain && (
                 <Stations
                   {...{ theme, flip, jump }}
                   keys={rows.filter(isKey)}
@@ -1781,12 +1835,18 @@ function StudyView({
                   last={main.root.moves}
                 />
               )}
-              {(!onMain || !ply) && (
+              {!(onMain && ply && busy) && (
                 <button
                   className="primary wide"
-                  onClick={() => (onMain ? jump(1) : setTab("Analysis"))}
+                  onClick={() =>
+                    !onMain ? setTab("Analysis") : ply ? run() : jump(1)
+                  }
                 >
-                  {onMain ? "First move" : "Analyze this line"}
+                  {!onMain
+                    ? "Analyze this line"
+                    : ply
+                      ? "Resume review"
+                      : "First move"}
                 </button>
               )}
             </>
@@ -1989,6 +2049,13 @@ function StudyView({
                 {!visibleMoves.length && !!length && (
                   <small>No moves match these filters.</small>
                 )}
+                {/* A score sheet that waits for its first move. */}
+                {!length &&
+                  Array.from({ length: 10 }, (_, i) => (
+                    <span className="review-blank" key={i} aria-hidden>
+                      {i + 1}.
+                    </span>
+                  ))}
               </div>
             </>
           ) : (

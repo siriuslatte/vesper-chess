@@ -2,15 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { INITIAL_FEN, mainTrace, parseGames, position } from "../src/game";
-import {
-  ahead,
-  balance,
-  loudest,
-  numberAt,
-  pins,
-  signed,
-  stations,
-} from "../src/moments";
+import { ahead, balance, numberAt, pins, places, signed } from "../src/moments";
 import { isKey, type Row } from "../src/review";
 import { season } from "./season";
 const row = (i: number, label: string, loss = 0) => ({ i, label, loss }) as Row;
@@ -34,10 +26,6 @@ test("icons keep their distance and the loudest moves keep their icon", () => {
   assert.deepEqual(
     pins([row(1, "Blunder", 0.3), row(2, "Blunder", 0.5)], 2).map((r) => r.i),
     [2],
-  );
-  assert.deepEqual(
-    loudest(keys).map((r) => r.i),
-    [4, 9, 11],
   );
 });
 test("the icons fit in every game of the season", () => {
@@ -69,11 +57,25 @@ test("a line is shown a few moves on, or at its mate", () => {
   // The position it starts from is left as it was.
   assert.equal(p.turn, "white");
 });
-test("a game without a review has places to look at", () => {
-  assert.deepEqual(stations(60), [10, 20, 30, 40, 50, 60]);
-  assert.deepEqual(stations(12), [4, 8, 12]);
-  assert.deepEqual(stations(2), [1, 2]);
-  assert.deepEqual(stations(0), []);
+test("every game has places to look at", () => {
+  assert.deepEqual(places([], 60), [10, 20, 30, 40, 50, 60]);
+  assert.deepEqual(places([], 60, 3), [20, 40, 60]);
+  assert.deepEqual(places([], 12), [4, 8, 12]);
+  assert.deepEqual(places([], 2), [1, 2]);
+  assert.deepEqual(places([], 0), []);
+  // The loudest moves come first, and stops fill up what is missing.
+  const keys = [
+    row(3, "Inaccuracy", 0.06),
+    row(4, "Blunder", 0.4),
+    row(9, "Brilliant"),
+    row(11, "Great"),
+  ];
+  assert.deepEqual(places(keys, 60), [5, 10, 12]);
+  assert.deepEqual(places(keys.slice(0, 1), 60), [4, 40, 60]);
+  assert.deepEqual(places([row(59, "Blunder", 0.4)], 60), [20, 40, 60]);
+  const many = Array.from({ length: 9 }, (_, i) => row(i, "Mistake", i / 9));
+  assert.deepEqual(places(many, 60), [4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(places(many, 60, 3), [7, 8, 9]);
 });
 test("the moves of a line carry their numbers", () => {
   const white = position("4k3/8/8/8/8/8/8/4K3 w - - 0 14"),

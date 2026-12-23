@@ -29,6 +29,16 @@
   border-color: var(--line-bright);
   background: var(--surface);
 }
+/* The line on the big board. */
+.review-ways > button[aria-current],
+.variation.review-idea[aria-current] {
+  border-color: #75885c;
+  background: #2a3126;
+}
+/* A forced move has no other way next to it. */
+.review-ways > button:only-child {
+  grid-column: 1 / -1;
+}
 .review-ways .diagram,
 .review-stations .diagram,
 .review-idea .diagram {
@@ -132,6 +142,11 @@
 .review-idea:hover {
   border-color: var(--line-bright);
 }
+/* Below the moves of a line there is less room for the others. */
+.review-moves + .review-ideas > .review-idea {
+  grid-template-columns: clamp(64px, 10vh, 146px) minmax(0, 1fr);
+  padding: 8px;
+}
 .review-idea > span {
   padding-top: 2px;
   line-height: 1.5;
@@ -167,6 +182,15 @@
     background: var(--surface);
   }
 }
+/* An empty line of the score sheet, with room for both moves. */
+.moves > .review-blank {
+  grid-column: 1 / -1;
+  padding: 5px;
+  border-bottom: 1px solid var(--line);
+  color: #7f877b;
+  font-size: 13px;
+  line-height: 1.5;
+}
 .review-finish {
   display: grid;
   justify-items: center;
@@ -191,6 +215,9 @@
 }
 .review-finish b {
   font-size: 16px;
+}
+.review-finish + .review-stations {
+  margin-top: 11px;
 }
 .review-tries {
   display: flex;
@@ -242,11 +269,22 @@
 }
 /* In a small window the coach, the better move and both boards fit at once. */
 @media (max-height: 800px) {
-  .review-stations > button:nth-child(n + 4) {
+  /* Every second place still covers the whole game. */
+  .review-stations.many > button:nth-child(odd) {
     display: none;
+  }
+  .review-stations .diagram {
+    width: min(100%, 12.5vh);
   }
   .review-ways .diagram {
     width: min(100%, 14.5vh);
+  }
+  .review-finish {
+    padding: 12px;
+  }
+  .review-finish .piece {
+    width: 60px;
+    height: 60px;
   }
   .review-ways em {
     display: none;
