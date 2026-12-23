@@ -28,6 +28,7 @@ import {
   type Row,
 } from "../src/review";
 import { defaults, display, type Ask, type Info } from "../src/shared";
+import { measure } from "../src/accuracy";
 import { parseInfo } from "../src/engine";
 export const annotated =
   '[Event "Nested"]\n[White "A"]\n[Black "B"]\n[WhiteElo "1830"]\n\n1. e4 {[%clk 0:04:58]} e5 (1...c5 $1 {Sicilian} 2.Nf3 (2.Nc3 Nc6) d6) 2.Nf3 *';
@@ -479,4 +480,15 @@ test("what a move costs counts the best answer", () => {
   assert.equal(cost("6k1/8/2p5/3n4/8/2N5/8/6K1 w - - 0 1", "c3d5 c6d5"), 0);
   // The answer takes something else and nothing takes back.
   assert.equal(cost("3r2k1/8/8/8/8/8/3B4/6K1 w - - 0 1", "g1h1 d8d2"), 3);
+});
+test("the app computes the accuracy the network was trained to give", () => {
+  const known = JSON.parse(
+    readFileSync("tests/fixtures/accuracy.json", "utf8"),
+  );
+  assert.ok(known.length > 5);
+  for (const g of known)
+    assert.ok(
+      Math.abs(measure(g.moves) - g.accuracy) < 0.05,
+      measure(g.moves) + " is not " + g.accuracy,
+    );
 });

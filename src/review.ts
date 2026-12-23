@@ -115,7 +115,7 @@ export type Row = {
    * The scores of the quick first look, kept when a deeper look replaces them.
    * Two looks at a position steady the accuracy and the game rating.
    */
-  first?: { best: Score; actual: Score };
+  first?: { best: Score; actual: Score; found?: boolean };
   info: Info;
 };
 type Score = { cp?: number; mate?: number };
@@ -843,7 +843,11 @@ export async function review(
     const [main, check] = await Promise.all([deep(i), verify(i)]);
     const row = finish(main, rows[i - 1]);
     if (check) row.verification = finish(check, rows[i - 1]?.verification);
-    row.first = { best: score(rows[i].best), actual: score(rows[i].actual) };
+    row.first = {
+      best: score(rows[i].best),
+      actual: score(rows[i].actual),
+      found: rows[i].best.pv[0] === rows[i].actual.pv[0],
+    };
     rows[i] = row;
     settled.add(i);
     emit(row, "Looking deeper", share());
