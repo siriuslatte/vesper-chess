@@ -126,18 +126,14 @@
 }
 /* The moves of a line, with their numbers. */
 .wrap.review-moves {
-  gap: 2px;
+  gap: 2px 9px;
+}
+.review-moves .pair {
+  gap: 1px;
 }
 .review-moves button {
   gap: 5px;
   padding: 7px 9px;
-}
-.review-moves small:empty {
-  display: none;
-}
-.review-moves small {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 .variation.review-idea {
   display: grid;
@@ -193,15 +189,6 @@
     background: var(--surface);
   }
 }
-/* An empty line of the score sheet, with room for both moves. */
-.moves > .review-blank {
-  grid-column: 1 / -1;
-  padding: 5px;
-  border-bottom: 1px solid var(--line);
-  color: #7f877b;
-  font-size: 13px;
-  line-height: 1.5;
-}
 .review-finish {
   display: grid;
   justify-items: center;
@@ -217,7 +204,8 @@
 .review-finish .piece {
   width: clamp(76px, 14vh, 130px);
   height: clamp(76px, 14vh, 130px);
-  filter: drop-shadow(0 0 0.8px #f4f3ea) drop-shadow(0 6px 10px #0006);
+  filter: var(--vivid) drop-shadow(0 0 0.8px #f4f3ea)
+    drop-shadow(0 6px 10px #0006);
 }
 .review-finish strong {
   color: var(--green);

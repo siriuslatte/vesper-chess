@@ -1,5 +1,8 @@
 // Tests the current code and publishes it to every installed copy on this PC.
 // npm run ship -- "What changed, in a few words" [--minor]
+// With --tested it publishes the version in package.json without testing it
+// here, and only if GitHub has tested this very commit.
+
 import { execSync } from "node:child_process";
 import {
   cpSync,
@@ -33,9 +36,30 @@ const order = (a, b) => {
 };
 const [major, minor, patch] = part(order(old, published) > 0 ? old : published);
 // A release with new rooms or features starts a new middle number.
-const version = process.argv.includes("--minor")
-  ? [major, minor + 1, 0].join(".")
-  : [major, minor, patch + 1].join(".");
+const tested = process.argv.includes("--tested");
+const version = tested
+  ? old
+  : process.argv.includes("--minor")
+    ? [major, minor + 1, 0].join(".")
+    : [major, minor, patch + 1].join(".");
+if (tested) {
+  const ask = (c) => execSync(c, { windowsHide: true }).toString().trim();
+  if (order(old, published) <= 0)
+    throw Error("Version " + old + " is out already. Raise it first.");
+  if (ask("git status --porcelain --untracked-files=normal"))
+    throw Error("There are changes that GitHub has not tested.");
+  const { check_runs: runs } = JSON.parse(
+    ask(
+      "gh api repos/{owner}/{repo}/commits/" +
+        ask("git rev-parse HEAD") +
+        "/check-runs",
+    ),
+  );
+  if (
+    !runs.some((x) => x.name === "Test and build" && x.conclusion === "success")
+  )
+    throw Error("GitHub has not passed this commit.");
+}
 const installed = "release/Vesper-Bots/resources/app/update.json";
 const id = shell();
 if (
@@ -48,10 +72,12 @@ if (
 const run = (c) => execSync(c, { stdio: "inherit", windowsHide: true });
 try {
   writeFileSync("package.json", before.replace(`"${old}"`, `"${version}"`));
-  run("npm.cmd run check");
-  run("npm.cmd test");
+  if (!tested) {
+    run("npm.cmd run check");
+    run("npm.cmd test");
+  }
   run("npm.cmd run build");
-  if (!process.argv.includes("--quick")) {
+  if (!tested && !process.argv.includes("--quick")) {
     run("node scripts/smoke.mjs");
     run("node scripts/bot-smoke.mjs");
     run("node scripts/trainer-smoke.mjs");

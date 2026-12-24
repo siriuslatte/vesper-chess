@@ -251,7 +251,7 @@ export function Board({
           >
             {i % 8 === 0 && <small>{s[1]}</small>}
             {i >= 56 && <small className="file">{s[0]}</small>}
-            {piece && <Piece k={makePiece(piece)} theme={theme} />}
+            {piece && <Piece k={makePiece(piece)} theme={theme} board />}
             {hint && <span className={piece ? "capture" : "dot"} />}
             {badge && isLast && <Badge name={badge} />}
           </div>

@@ -86,7 +86,7 @@
   height: 26px;
 }
 .here-colors button:last-child .piece {
-  filter: brightness(1.9);
+  filter: var(--vivid) brightness(1.9);
 }
 .here .primary {
   height: 46px;
@@ -121,11 +121,6 @@
 }
 .review-workspace .transport .play {
   flex-basis: 46px;
-}
-/* Moves of a review that were on the board before its game began. */
-.moves .move[data-given] {
-  color: var(--muted);
-  font-weight: 500;
 }
 @media (prefers-reduced-motion: reduce) {
   .here-bots button {

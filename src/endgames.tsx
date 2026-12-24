@@ -33,6 +33,7 @@ import {
 } from "./endings";
 import { loadBook, note } from "./progress";
 import { sound } from "./sound";
+import { MoveLine } from "./score";
 import "./train.css";
 const search = (q: Query) => window.desk.search(q, { ...defaults, threads: 4 });
 export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
@@ -265,8 +266,7 @@ function Play({
   }
   const side = l.side === "white" ? "White" : "Black",
     listed = write(first, moves),
-    count = Math.ceil(held.current),
-    firstMove = first.turn === "white" ? 0 : 1;
+    count = Math.ceil(held.current);
   return (
     <section className="lesson">
       <div className="lesson-board">
@@ -359,18 +359,12 @@ function Play({
             back={state === "done" ? result : undefined}
           />
           {/* At the bottom, so a new line of moves pushes nothing down. */}
-          <div className="strip endgame-moves">
-            {listed.map((x, i) => (
-              <span key={i}>
-                {(i + firstMove) % 2 === 0
-                  ? (i + firstMove) / 2 + 1 + ". "
-                  : i === 0
-                    ? "1... "
-                    : ""}
-                {x}
-              </span>
-            ))}
-          </div>
+          <MoveLine
+            className="strip endgame-moves"
+            first={{ turn: first.turn, fullmoves: 1 }}
+            count={listed.length}
+            cell={(i) => <span>{listed[i]}</span>}
+          />
           {!exact && first.board.occupied.size() <= 7 && (
             <div className="warn">
               <span>No connection. Stockfish is judging the moves.</span>
