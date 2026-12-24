@@ -41,6 +41,7 @@ import {
 } from "./rush";
 import { sound } from "./sound";
 import { aside, dayOf, right, unfold, type Kept } from "./tactics";
+import { MoveLine } from "./score";
 import "./rush.css";
 // Leftovers of a run serve the next one, also after a visit to another room.
 const stock = new Stock((level) => window.desk.puzzles(level, ""));
@@ -673,26 +674,19 @@ function Over({
             >
               <Icon name="back" />
             </button>
-            <div className="strip" ref={line}>
-              {card.line.sans.map((san, i) => {
-                const p = card.line.history[i],
-                  n =
-                    p.turn === "white"
-                      ? p.fullmoves + ". "
-                      : i
-                        ? ""
-                        : p.fullmoves + "… ";
-                return (
-                  <button
-                    key={i}
-                    className={step === i + 1 ? "on" : ""}
-                    onClick={() => go(i + 1)}
-                  >
-                    {n + san}
-                  </button>
-                );
-              })}
-            </div>
+            <MoveLine
+              ref={line}
+              first={card.line.history[0]}
+              count={card.line.sans.length}
+              cell={(i) => (
+                <button
+                  className={step === i + 1 ? "on" : ""}
+                  onClick={() => go(i + 1)}
+                >
+                  {card.line.sans[i]}
+                </button>
+              )}
+            />
             <button
               title="Next move"
               disabled={step >= total}

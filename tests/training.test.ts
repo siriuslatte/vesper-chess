@@ -14,18 +14,17 @@ import {
   gaps,
   grade,
   isDue,
-  bookNote,
   covers,
   drillOf,
   named,
   prepare,
   popularity,
-  reason,
   toReview,
   upgradeSaved,
   walk,
   when,
 } from "../src/training";
+import { bookNote, reason } from "../src/lessons";
 const json = (f: string) => JSON.parse(readFileSync("assets/" + f, "utf8"));
 const book = Array.from("abcde", (k) =>
   readFileSync("assets/" + k + ".tsv", "utf8"),
@@ -41,7 +40,7 @@ test("every course has variations, and every note sits on a legal line", () => {
       assert.equal(walk(moves).ucis.length, moves.length, key);
     }
   }
-  assert.match(bookNote(["e4"])!, /most popular first move/);
+  assert.match(bookNote(["e4"])!, /center/);
 });
 test("every named variation is playable and explained", () => {
   for (const [n, o] of all.entries()) {

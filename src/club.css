@@ -753,50 +753,6 @@
     white-space: nowrap;
     font-weight: 600;
   }
-  .moves,
-  .moves.paired {
-    flex: 1;
-    display: grid;
-    gap: 0;
-    align-content: start;
-    grid-template-columns: 1fr 1fr;
-    min-height: 42px;
-    overflow-y: auto;
-    background: #252421;
-    padding: 0;
-  }
-  .moves .move {
-    padding: 6px 15px;
-    border-radius: 2px;
-    justify-content: start;
-    font-size: 16px;
-    height: 35px;
-  }
-  .move small,
-  .moves.paired .move small {
-    min-width: 32px;
-    text-align: right;
-    margin-right: 8px;
-    color: #aaa9a4;
-    font-weight: 400;
-    font-size: 14px;
-  }
-  .move:nth-child(4n + 3),
-  .move:nth-child(4n + 4) {
-    background: #ffffff06;
-  }
-  .moves .move.on {
-    background: #505049;
-    color: #fff;
-  }
-  .move .badge {
-    width: 18px;
-    height: 18px;
-    font-size: 11px;
-  }
-  .moves .move:hover {
-    background: #ffffff1a;
-  }
   .empty {
     text-align: center;
     padding: 24px 12px;

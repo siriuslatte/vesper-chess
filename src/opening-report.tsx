@@ -29,6 +29,7 @@ import {
 } from "./repertoire";
 import { knownPositions, type Tree } from "./theory";
 import { walk, type Replies, type Side } from "./training";
+import { MoveLine } from "./score";
 import "./opening-report.css";
 const replies = replyData as unknown as Replies;
 /** The labels of a move that cost something. */
@@ -365,17 +366,18 @@ function Leaving({
       </div>
       <div className="repertoire-side">
         <h3 title={title}>{title}</h3>
-        <div className="repertoire-moves">
-          {line.sans.map((san, i) => (
+        <MoveLine
+          className="repertoire-moves"
+          first={{ turn: "white", fullmoves: 1 }}
+          count={line.sans.length}
+          cell={(i) => (
             <span
-              key={i}
               className={who === "foe" && i === ply - 1 && now ? "left" : ""}
             >
-              {i % 2 ? "" : i / 2 + 1 + ". "}
-              {san}
+              {line.sans[i]}
             </span>
-          ))}
-        </div>
+          )}
+        />
         <div className="sides repertoire-who">
           {(["you", "foe"] as const).map((w) => (
             <button

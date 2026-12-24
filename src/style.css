@@ -170,8 +170,7 @@ header {
   margin: 12px 0;
 }
 .current,
-.on,
-.move.on {
+.on {
   background: #374336;
   color: var(--green);
 }
@@ -694,32 +693,6 @@ footer button {
 .bot-log {
   background-color: var(--play-panel);
 }
-.moves {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: flex-start;
-  gap: 3px;
-  flex: 0 1 clamp(56px, 16%, 112px);
-  min-height: 42px;
-  overflow: auto;
-  padding: 0 var(--p) 10px;
-}
-.move {
-  gap: 5px;
-  padding: 5px 7px;
-  font-size: 14px;
-  justify-content: flex-start;
-}
-.move small {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.move .badge {
-  width: 16px;
-  height: 16px;
-  font-size: 10px;
-  margin-left: auto;
-}
 footer {
   min-height: 38px;
   justify-content: space-between;
@@ -789,6 +762,10 @@ footer i {
   padding: 13px;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.item svg {
+  vertical-align: -4px;
+  margin-right: 8px;
 }
 .variation b {
   color: var(--green);
@@ -1060,24 +1037,6 @@ dd {
   font-size: 12px;
   margin-right: 4px;
 }
-.moves.paired {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.moves.paired .move small {
-  min-width: 24px;
-}
-.moves > small {
-  grid-column: 1 / -1;
-}
-.moves .move {
-  background-color: var(--deep);
-}
-.moves .move:hover {
-  background-color: var(--surface);
-}
-.moves .move.on {
-  background-color: #374336;
-}
 .shell details summary {
   padding-block: 4px;
 }
@@ -1102,9 +1061,6 @@ dd {
   }
   .tabs button {
     padding-block: 8px;
-  }
-  .moves {
-    flex-basis: 55px;
   }
   .coach-actions button {
     padding: 7px 6px;

@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { INITIAL_FEN, mainTrace, parseGames, position } from "../src/game";
-import { ahead, balance, numberAt, pins, places, signed } from "../src/moments";
+import { ahead, balance, pins, places, signed } from "../src/moments";
+import { numberAt } from "../src/notation";
 import { isKey, type Row } from "../src/review";
 import { season } from "./season";
 const row = (i: number, label: string, loss = 0) => ({ i, label, loss }) as Row;

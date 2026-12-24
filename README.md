@@ -53,7 +53,9 @@ On Home, under **Your games**, pick Chess.com or Lichess, type the user name and
 
 ## The coach
 
-The coach says one or two short sentences about a move: what it does, or what goes wrong and what was there instead. When it knows which side was yours (a connected account, a bot game, or the side chosen in the move list), it talks to you: “You win a pawn and attack the rook”, “Qxd6 simply takes your bishop”, “You miss a chance to win a pawn. Now they’re winning.” In puzzles and exercises the move is always yours. Without a side it speaks of White and Black. It only says what the board or an engine line shows, and it only speaks of material that falls within three moves. Facts and words are in `src/explain.ts`. There is no read-aloud.
+The coach comments every move the way a person beside you would: what the move does, what the other side threatens or answers, what the better move was for and how it goes on from there, and how it all fits the game so far. After a slip there is sometimes a habit to take along, and when the same slip comes back in one game, he says so. When he knows which side was yours (a connected account, a bot game, or the side chosen in the move list), he talks to you: “Rd2 hits your queen on e2, and they win time.” Without a side he speaks of White and Black. The Overview tells the story of the whole game in a few sentences. Click a move in the text to see it on the board.
+
+Every statement is checked on the board or follows an engine line. Material is counted when the captures are over. The words are put together in `src/talk.ts`, what he sees on the board is in `src/sense.ts`. No text is sent anywhere, and there is no read-aloud.
 
 ## Puzzles
 
@@ -95,9 +97,9 @@ Choose **Play bots**, pick an opponent, select White, Random or Black, and choos
 - Lessons are not installed. Choosing a variation fetches it, keeps it in memory and drops it when you pick another one or leave. Nothing of the lesson is written to disk. Your schedule and the moves of lines you trained are kept, so reviews work.
 - The moves after a named variation come from the [Lichess masters database](https://lichess.org/api#tag/Opening-Explorer). Stockfish checks rare moves on your side. Texts come from the coach's own notes, then [Wikibooks](https://en.wikibooks.org/wiki/Chess_Opening_Theory), then the board itself. The buttons under the line show what masters play next. Click one to study that branch.
 - Only opening moves are sent, never a name, a game or a rating. Requests to Lichess go one at a time. Without internet, or if Lichess stops answering, Stockfish continues the line and the board supplies the texts.
-- **Learn** shows each move with the reason behind it. **Practice** asks for the moves from memory. A wrong move is checked by Stockfish and explained. A good move from another line is accepted as good and does not count as a mistake.
+- **Learn** shows each move with the reason behind it, and what people usually play next with a word on each. At the end stand the plans for your side, the ones that fit the board you have, and what the other side is hoping for. **Practice** asks for the moves from memory. A wrong move is checked by Stockfish and explained. A good move from another line is accepted as good and does not count as a mistake.
 - Finished lines come back for review after 1, 3, 7, 16, 35 and 80 days. Mistakes bring them back sooner.
-- **Play a bot** continues from the end of the line. **Train this opening** under Info opens the variation a reviewed game followed.
+- **Play a bot** continues from the end of the line. **Train this opening** under **Game details** opens the variation a reviewed game followed.
 
 ## Progress
 

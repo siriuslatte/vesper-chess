@@ -74,9 +74,9 @@ import {
   type Config,
 } from "./shared";
 import {
+  Said,
   Summary,
   Overview,
-  Phases,
   Coach,
   CoachActions,
   dateOf,
@@ -86,7 +86,9 @@ import {
   type Playback,
 } from "./panels";
 import { Timeline } from "./timeline";
-import { balance, numberAt, signed } from "./moments";
+import { balance, signed } from "./moments";
+import { numberAt, written } from "./notation";
+import { MoveLine, ScoreSheet } from "./score";
 import { moodOf, verdicts } from "./voice";
 import {
   Finish,
@@ -102,8 +104,11 @@ import "./workspace.css";
 import { BotRoom, BotIcon, running, sparring } from "./bots";
 import { HereSheet } from "./here-sheet";
 import { Openings, type Entry } from "./openings";
-import { explain } from "./explain";
-import { bookNote, catalog, named } from "./training";
+import { clocksOf, controlOf, facts } from "./games";
+import { recap } from "./recap";
+import { plain, talk } from "./talk";
+import { bookNote, handOver } from "./lessons";
+import { catalog, courseOf, familyOf, named } from "./training";
 import { Editor, Settings } from "./tools";
 const appearance = {
   club: false,
@@ -133,6 +138,15 @@ const err = (e: unknown) =>
     .replace(/^Error: /, "");
 
 type Start = { initial: Study[]; env: Env; restored: boolean };
+/** The opening of a game for the trainer, if it began where games begin. */
+function entryOf(s: Study): Entry | undefined {
+  const { root, nodes } = mainTrace(parseGames(s.pgn)[0]);
+  if (root.fen !== INITIAL_FEN || nodes.length < 3) return;
+  return {
+    sans: nodes.map((n) => n.data.san),
+    side: s.own === "Black" ? "black" : "white",
+  };
+}
 function App({ initial, env, restored }: Start) {
   const [items, setItems] = useState(initial);
   // Every day starts with the plan for it.
@@ -542,7 +556,11 @@ function App({ initial, env, restored }: Start) {
             {...{ theme, entry }}
             book={environment.book}
             analyze={(line) =>
-              add('[Event "Opening study"]\n\n' + numbered(line) + " *")
+              add(
+                '[Event "Opening study"]\n\n' +
+                  written({ turn: "white", fullmoves: 1 }, line) +
+                  " *",
+              )
             }
             spar={(moves, side) => {
               if (sparring(moves, side)) destination("bots");
@@ -625,10 +643,6 @@ function App({ initial, env, restored }: Start) {
             front={front}
             more={news.filter((x) => x.id !== s.id)}
             next={(game) => open(game)}
-            train={(next) => {
-              setEntry(next);
-              destination("openings");
-            }}
             opt={matchSide ? { ...opt, side: matchSide } : opt}
             env={environment}
             change={(o) => {
@@ -719,8 +733,7 @@ function App({ initial, env, restored }: Start) {
                     <BotIcon /> Play bots
                   </button>
                   <button className="item" onClick={() => launch(INITIAL_FEN)}>
-                    <Icon name="board" />
-                    Standard position · Play both sides
+                    <Icon name="board" /> Standard position · Play both sides
                   </button>
                   <button
                     className="item"
@@ -729,8 +742,7 @@ function App({ initial, env, restored }: Start) {
                       show("Position editor");
                     }}
                   >
-                    <Icon name="edit" />
-                    Position editor
+                    <Icon name="edit" /> Position editor
                   </button>
                 </>
               )}
@@ -759,13 +771,25 @@ function App({ initial, env, restored }: Start) {
               {modal === "Game details" && (
                 <>
                   <dl>
-                    {[...parseGames(s.pgn)[0].headers].map(([k, v]) => (
+                    {facts(parseGames(s.pgn)[0]).map(([k, v]) => (
                       <div key={k}>
                         <dt>{k}</dt>
                         <dd>{v}</dd>
                       </div>
                     ))}
                   </dl>
+                  {entryOf(s) && (
+                    <button
+                      className="item"
+                      onClick={() => {
+                        setEntry(entryOf(s));
+                        show("");
+                        destination("openings");
+                      }}
+                    >
+                      Train this opening
+                    </button>
+                  )}
                   <button className="item" onClick={() => download(s.original)}>
                     Export original PGN
                   </button>
@@ -829,10 +853,7 @@ type Room =
   | "endgames"
   | "insights"
   | "library";
-const numbered = (line: string[]) =>
-  line.map((san, i) => (i % 2 ? "" : i / 2 + 1 + ". ") + san).join(" ");
 type Props = {
-  train: (entry: Entry) => void;
   library: () => void;
   editor: (fen: string) => void;
   /** Takes a position to a bot, with the moves that led to it. */
@@ -859,7 +880,6 @@ type Props = {
   change: (o: Options) => void;
 };
 function StudyView({
-  train,
   library,
   editor,
   playFrom,
@@ -899,7 +919,6 @@ function StudyView({
       start !== undefined ? "Coach" : length ? "Overview" : "Analysis",
     ),
     [filter, setFilter] = useState("All moves");
-  const [sidebar, setSidebar] = useState<"Moves" | "Info">("Moves");
   const [stage, stageTo] = useState(""),
     [done, progress] = useState(0),
     [line, setLine] = useState<Playback>(),
@@ -948,20 +967,63 @@ function StudyView({
     you = mine ? (mine === "White" ? "white" : "black") : undefined,
     // The move shown is one from before the game was taken up.
     prior = !!r && !own.includes(r);
+  const game = useMemo(
+    () => ({
+      line: main.nodes.map((n) => n.data.san),
+      clocks: clocksOf(main.nodes),
+      control: controlOf(g),
+    }),
+    [main],
+  );
   const story = useMemo(() => {
     if (!r) return;
-    const line = main.nodes.map((n) => n.data.san);
+    const { line, clocks, control } = game;
     const title = (n: number) =>
       r.label === "Book" ? named(names, line.slice(0, n))?.name || "" : "";
-    return explain(
-      pre,
+    const before = clocks[ply - 3],
+      left = clocks[ply - 1],
+      student = prior ? undefined : you,
+      last = r.label === "Book" && !!rows[ply] && rows[ply].label !== "Book",
+      theirs = r.label === "Book" && student && named(names, line),
+      course = theirs && student ? courseOf(theirs, student) : undefined;
+    return talk({
+      p: pre,
       r,
-      line[ply - 2],
-      title(ply) !== title(ply - 1) ? title(ply) : undefined,
-      main.root.fen === INITIAL_FEN ? bookNote(line.slice(0, ply)) : undefined,
-      prior ? undefined : you,
+      prev: line[ply - 2],
+      you: student,
+      opening: title(ply) !== title(ply - 1) ? title(ply) : undefined,
+      note:
+        main.root.fen === INITIAL_FEN
+          ? bookNote(line.slice(0, ply), student, course)
+          : undefined,
+      plan: last ? handOver(p, student, course) : undefined,
+      rows,
+      history: main.history,
+      clock:
+        control && before !== undefined && left !== undefined
+          ? {
+              ...control,
+              before,
+              spent: Math.max(0, before + control.plus - left),
+            }
+          : undefined,
+    });
+  }, [r, names, you, prior, game, rows]);
+  // While a review runs, the story is told anew only now and then.
+  const seen = rows.filter(Boolean).length,
+    saga = useMemo(
+      () =>
+        recap({
+          rows,
+          history: main.history,
+          sans: game.line,
+          you,
+          from: s.match?.from,
+          result: g.headers.get("Result"),
+          opening: op.name && familyOf(op.name.replace(/^[A-E]\d\d · /, "")),
+        }),
+      [game, you, shown?.complete && shown, seen >> 4],
     );
-  }, [r, names, you, prior]);
   const reviewMode = tab !== "Analysis";
   // What the review found for this position, when it is on the main line.
   const stored = r?.actual || (!ply ? rows[0]?.best : undefined),
@@ -1180,7 +1242,7 @@ function StudyView({
     }, opt.delay);
     return () => clearTimeout(t);
   }, [line, auto, path, opt.delay]);
-  function browse(title: string, moves: string[], offset = 0) {
+  function browse(title: string, moves: string[], offset = 0, step = 1) {
     setAuto(false);
     // The evaluation of the line itself, when it is one the engine gave.
     const ideas =
@@ -1201,8 +1263,8 @@ function StudyView({
           : idea && [idea, view.p.turn === "white"],
       ideas,
       base: tab === "Analysis" ? path : path.slice(0, ply - 1 + offset),
-      step: 1,
-      auto: opt.auto,
+      step,
+      auto: opt.auto && step < moves.length,
     });
   }
   function begin() {
@@ -1253,17 +1315,22 @@ function StudyView({
           // Letting a short mate go is a Miss, however far ahead one stays.
           slow = had > 0 && had <= 2 && gets === 0,
           ok = q.loss <= 0.02 && !slow && !(had > 0 && gets < 0);
-        const told = explain(
-          view.p,
-          { ...r, ...q, label: quality(q.loss, cfg.cuts), threat: undefined },
-          main.nodes[ply - 2]?.data.san,
-          undefined,
-          undefined,
-          view.p.turn,
-        );
+        const told = talk({
+          p: view.p,
+          r: {
+            ...r,
+            ...q,
+            label: quality(q.loss, cfg.cuts),
+            threat: undefined,
+            acceptance: undefined,
+          },
+          prev: main.nodes[ply - 2]?.data.san,
+          you: view.p.turn,
+          mode: "short",
+        });
         say(
           (ok ? "Strong choice! " : "Try again. ") +
-            (slow ? "There’s a mate here." : told.why),
+            (slow ? "There’s a mate here." : plain(told.why)),
         );
         patch({ attempts: [...s.attempts, { i: r.i, move: m, ok }] });
       } catch (e) {
@@ -1370,37 +1437,28 @@ function StudyView({
       </div>
     );
   }
-  const paired =
-    filter === "All moves" &&
-    opt.side === "Both" &&
-    main.history[0].turn === "white";
-  const moves = main.nodes.map((n, i) => {
-    const played = i >= (s.match?.from ?? 0),
+  const moveAt = (i: number) => {
+    const n = main.nodes[i],
+      played = i >= (s.match?.from ?? 0),
       row = played ? rows[i] : undefined,
-      p = main.history[i];
-    if (
-      opt.side !== "Both" &&
-      (p.turn === "white" ? "White" : "Black") !== opt.side
-    )
-      return null;
-    if (filter !== "All moves" && row?.label !== filter) return null;
+      sought =
+        filter !== "All moves" && row?.label === filter && matchesSide(row);
     // Ordinary good moves stay plain, so the important ones stand out.
     const marked =
       row &&
       (notable.includes(row.label) ||
-        filter !== "All moves" ||
+        sought ||
         (row.label === "Book" && rows[i + 1] && rows[i + 1].label !== "Book"));
     return (
       <button
         className={"move " + (onMain && ply === i + 1 ? "on" : "")}
-        key={i}
         style={marked ? { color: colorOf(row!.label) } : undefined}
         data-given={!played || undefined}
+        data-dim={(filter !== "All moves" && !sought) || undefined}
         aria-current={onMain && ply === i + 1 ? "step" : undefined}
         ref={onMain && ply === i + 1 ? active : undefined}
         onClick={() => jump(i + 1)}
       >
-        <small>{paired && p.turn === "black" && i ? "" : num(p)}</small>
         {marked ? (
           <Badge name={row!.label} />
         ) : (
@@ -1413,7 +1471,7 @@ function StudyView({
         {notes(n.data.comments).length ? " ·" : ""}
       </button>
     );
-  });
+  };
   const info = analysis?.info || rows[0]?.info;
   const choices = (tree: typeof g.moves, base: number[]) =>
     tree.children.map((n, i) => (
@@ -1431,11 +1489,14 @@ function StudyView({
             title: better
               ? sans(pre, r.best.pv)[0] + " was stronger"
               : main.nodes[r.i].data.san + " " + verdicts[r.label],
-            children: better
-              ? better.endsWith(" was more accurate.")
-                ? undefined
-                : better
-              : story.why,
+            children: (
+              <Said
+                text={better || story.why}
+                r={r}
+                browse={browse}
+                playing={line}
+              />
+            ),
           }
         : undefined;
   const overview =
@@ -1445,8 +1506,11 @@ function StudyView({
   const resultTag = tag(g, "Result");
   const gameTitle =
     op.name ||
-    (main.root.fen === INITIAL_FEN ? "Game review" : "Custom position");
-  const visibleMoves = moves.filter(Boolean);
+    (main.root.fen !== INITIAL_FEN
+      ? "Custom position"
+      : length
+        ? "Game review"
+        : "Analysis board");
   const momentIndex = filtered.findIndex((row) => row.i === ply - 1);
   // Below everything runs the course of the game: the evaluation, or the
   // material as long as there is no review. Practice shows no more than what
@@ -1686,20 +1750,21 @@ function StudyView({
           {line ? (
             <>
               {told && <Talk {...told} />}
-              <div className="wrap review-moves">
-                {pv.map((m, i) => (
+              <MoveLine
+                className="wrap review-moves"
+                first={view.p}
+                count={pv.length}
+                cell={(i) => (
                   <button
-                    key={i}
                     className={i + 1 === line.step ? "on" : ""}
                     onClick={() =>
                       setLine({ ...line, step: i + 1, auto: false })
                     }
                   >
-                    <small>{numberAt(view.p, i)}</small>
-                    {m}
+                    {pv[i]}
                   </button>
-                ))}
-              </div>
+                )}
+              />
               {/* What there is to compare it with stays one click away. */}
               {line.ideas ? (
                 <Suggestions
@@ -1857,9 +1922,7 @@ function StudyView({
                     ))}
                 </div>
               )}
-              {!!own.length && (
-                <Summary g={g} rows={own} jump={jump} you={you} />
-              )}
+              {!!own.length && <Summary recap={saga} jump={jump} />}
               <Overview
                 g={g}
                 rows={own}
@@ -2080,96 +2143,37 @@ function StudyView({
       </section>
       <aside className="review-rail">
         <section className="move-card">
-          <div className="tabs">
-            {(["Moves", "Info"] as const).map((item) => (
-              <button
-                key={item}
-                className={sidebar === item ? "current" : ""}
-                aria-pressed={sidebar === item}
-                onClick={() => setSidebar(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-          {sidebar === "Moves" ? (
-            <>
-              <div className="filters">
-                <select
-                  aria-label="Move classification"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                >
-                  {["All moves", ...labels].map((l) => (
-                    <option key={l}>{l}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Side"
-                  value={opt.side}
-                  onChange={(e) => change({ ...opt, side: e.target.value })}
-                >
-                  <option>Both</option>
-                  <option>White</option>
-                  <option>Black</option>
-                </select>
-              </div>
-              <div className={"moves " + (paired ? "paired" : "")}>
-                {visibleMoves}
-                {!visibleMoves.length && !!length && (
-                  <small>No moves match these filters.</small>
-                )}
-                {/* A score sheet that waits for its first move. */}
-                {!length &&
-                  Array.from({ length: 10 }, (_, i) => (
-                    <span className="review-blank" key={i} aria-hidden>
-                      {i + 1}.
-                    </span>
-                  ))}
-              </div>
-            </>
-          ) : (
-            <div className="game-info">
-              <dl>
-                {[
-                  ["Event", tag(g, "Event")],
-                  ["Date", dateOf(g, s)],
-                ].map(
-                  ([field, value]) =>
-                    /[^?.*]/.test(value) && (
-                      <div key={field}>
-                        <dt>{field}</dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ),
-                )}
-                <Phases rows={own} />
-              </dl>
-              {main.root.fen === INITIAL_FEN && length > 2 && (
-                <button
-                  className="primary wide"
-                  onClick={() =>
-                    train({
-                      sans: main.nodes.map((n) => n.data.san),
-                      side: opt.side === "Black" ? "black" : "white",
-                    })
-                  }
-                >
-                  Train this opening
-                </button>
-              )}
-              <button
-                className="outline wide"
-                onClick={() => show("Game details")}
-              >
-                Details &amp; export
-              </button>
-            </div>
-          )}
+          <ScoreSheet
+            className="moves"
+            first={main.history[0]}
+            count={length}
+            cell={moveAt}
+            empty={10}
+          />
         </section>
-        {!!filtered.length && (
+        {(own.some(isKey) || filter !== "All moves") && (
           <section className="moments-card">
-            <h3>Critical moments</h3>
+            <div className="moments-pick">
+              <select
+                aria-label="Moves to look at"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="All moves">Key moments</option>
+                {labels.map((l) => (
+                  <option key={l}>{l}</option>
+                ))}
+              </select>
+              <select
+                aria-label="Side"
+                value={opt.side}
+                onChange={(e) => change({ ...opt, side: e.target.value })}
+              >
+                <option>Both</option>
+                <option>White</option>
+                <option>Black</option>
+              </select>
+            </div>
             <div className="moment-nav">
               <button title="Previous key moment" onClick={() => keyMoment(-1)}>
                 <Icon name="back" size={15} />

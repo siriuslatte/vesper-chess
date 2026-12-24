@@ -1,6 +1,6 @@
 // The student's own games, read once for every page that looks back at them:
 // the opening, the clock after each move, the result and what the review said.
-import { mainTrace } from "./game";
+import { mainTrace, type RecordGame } from "./game";
 import { costly, statedRating, takenUp } from "./mistakes";
 import type { Speed } from "./online";
 import { played, type Target } from "./progress";
@@ -63,6 +63,34 @@ export function seconds(clk: string) {
     ? undefined
     : parts.reduce((s, n) => s * 60 + n, 0);
 }
+/** The time control of a game in seconds, when it has a clock. */
+export function controlOf(g: RecordGame) {
+  const m = (g.headers.get("TimeControl") || "").match(/^(\d+)(?:\+(\d+))?$/);
+  return m ? { base: +m[1], plus: +(m[2] || 0) } : undefined;
+}
+/** What a game file says about its game, in words instead of tag names. */
+export function facts(g: RecordGame) {
+  const time = controlOf(g);
+  return [...g.headers]
+    .filter(([, v]) => !/^[?.\s-]*$/.test(v))
+    .map(([k, v]): [string, string] => [
+      k
+        .replace(/Elo$/, "Rating")
+        // "TimeControl" is "Time control", and "UTCDate" keeps its capitals.
+        .replace(/([a-z])([A-Z])|([A-Z])(?=[A-Z][a-z])/g, "$1$3 $2")
+        .replace(/ [A-Z](?=[a-z])/g, (c) => c.toLowerCase()),
+      k === "TimeControl" && time
+        ? (time.base % 60 ? time.base + " s" : time.base / 60 + " min") +
+          (time.plus ? " + " + time.plus + " s" : "")
+        : v,
+    ]);
+}
+/** What the clock showed after each move. */
+export const clocksOf = (nodes: { data: { comments?: string[] } }[]) =>
+  nodes.map((n) => {
+    const clk = n.data.comments?.join(" ").match(/\[%clk\s+([\d.:]+)\]/)?.[1];
+    return clk ? seconds(clk) : undefined;
+  });
 /**
  * The day a pasted game names as its own, at noon, unless that is after it was
  * pasted. Other games know the moment they were played.
@@ -89,8 +117,7 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
         if (!card.mine || !card.moves) continue;
         const { nodes, root } = mainTrace(card.g),
           white = card.mine === "white",
-          control = card.g.headers.get("TimeControl") || "",
-          clock = control.match(/^(\d+)(?:\+(\d+))?$/),
+          clock = controlOf(card.g),
           end =
             card.g.headers.get("Termination") ||
             card.g.headers.get("VesperFinish");
@@ -109,14 +136,9 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
           ucis: root.moves,
           standard: !card.g.headers.get("FEN") || !!card.opening,
           speed: card.speed,
-          base: clock ? +clock[1] : undefined,
-          plus: clock ? +(clock[2] || 0) : undefined,
-          clocks: nodes.map((n) => {
-            const clk = n.data.comments
-              ?.join(" ")
-              .match(/\[%clk\s+([\d.:]+)\]/)?.[1];
-            return clk ? seconds(clk) : undefined;
-          }),
+          base: clock?.base,
+          plus: clock?.plus,
+          clocks: clocksOf(nodes),
           score: card.outcome && { won: 1, lost: 0, drawn: 0.5 }[card.outcome],
           end: end || undefined,
           rows: rows || [],

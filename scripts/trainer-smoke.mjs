@@ -114,7 +114,7 @@ try {
     .waitFor();
   assert.equal(await page.locator(".strip button").count(), total);
   assert.match(await page.locator(".about").innerText(), /Zebras|space/);
-  assert.equal(await page.locator(".branches button").count(), 1);
+  assert.equal(await page.locator(".nexts button").count(), 1);
   const play = async (learn) => {
     for (let i = 1; i < total; i += 2) {
       await page
@@ -127,7 +127,14 @@ try {
         ),
         i,
       );
+      // The coach has his own words for the known moves, and further on adds
+      // what Wikibooks says to what stands on the board.
       if (learn && i === 7)
+        assert.match(
+          await page.locator(".say").innerText(),
+          /the bishop is outside and the chain is closed/,
+        );
+      if (learn && i === 11)
         assert.match(
           await page.locator(".say").innerText(),
           /Zebras.*this line explains the move\.\s*Wikibooks/s,
@@ -144,6 +151,12 @@ try {
       );
     }
     await page.locator(".finished").waitFor();
+    // The game goes on after the last known move, and so does the coach.
+    assert.ok((await page.locator(".finished .plans li").count()) >= 2);
+    assert.match(
+      await page.locator(".finished").innerText(),
+      /Your plan from here.*What they want/s,
+    );
   };
   await button("Learn").click();
   const before = asked.length;
@@ -158,7 +171,7 @@ try {
   await page.locator(".verdict").waitFor({ state: "detached" });
   await page.waitForTimeout(1200);
   await play(false);
-  assert.match(await page.locator(".finished h2").innerText(), /Perfect/);
+  assert.match(await page.locator(".finished .say h3").innerText(), /Perfect/);
   assert.match(await page.locator(".finished").innerText(), /tomorrow/i);
   assert.equal(asked.length, before, "A lesson asks for nothing twice");
   await page.screenshot({ path: ".tmp/trainer-done.png" });
@@ -188,10 +201,10 @@ try {
   console.log("Nothing of the lesson stays on disk");
   await button("Save & leave").click();
   await button("Review again").waitFor({ timeout: patience });
-  await button("Info").click();
   // Without internet the lesson still works, with Stockfish filling in.
   server.closeAllConnections();
   await new Promise((ok) => server.close(ok));
+  await button("Game details").click();
   await button("Train this opening").click();
   await page.locator(".lesson").first().waitFor({ timeout: patience });
   await page.getByText(/No connection/).waitFor({ timeout: patience });
