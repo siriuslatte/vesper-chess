@@ -93,7 +93,12 @@ export function squareNote(
             " later"
           : "";
     }
-    if (here === "e2" && !b.occupied.has(real("g3")))
+    if (
+      here === "e2" &&
+      b.pieces(side, "pawn").has(real("f2")) &&
+      !b.occupied.has(real("f3")) &&
+      !b.occupied.has(real("g3"))
+    )
       return (
         "on " +
         say("e2") +
@@ -141,13 +146,15 @@ export function squareNote(
       b.pieces(side, "pawn").has(real("e2"))
     )
       return "it gets outside before the e-pawn moves and shuts it in";
-    if (here === "d3" && looks("h7"))
+    if (here === "d3" && looks("h7") && has("g8", "king", foe))
+      return "it aims at " + say("h7") + ", right beside " + op + " king";
+    if (here === "d3" && looks("h7") && mayCastle(q, foe))
       return (
         "it aims at " +
         say("h7") +
-        ", which is where " +
+        ", the pawn beside " +
         op +
-        " king usually ends up living"
+        " king once it castles short"
       );
     if (here === "e2")
       return (
@@ -158,8 +165,14 @@ export function squareNote(
       );
     if (here === "e3" && b.pieces(side, "pawn").has(real("d4")) && !guarded)
       return "it gives " + my + " pawn on " + say("d4") + " another guard";
-    if (here === "d2")
-      return "it’s quiet there, but it can come out along either diagonal later";
+    if (here === "d2") {
+      const ways = ["c3", "e3"].filter((x) => !b.occupied.has(real(x)));
+      return ways.length
+        ? "it’s quiet there, but it can come out " +
+            (ways.length > 1 ? "along either diagonal " : "") +
+            "later"
+        : "";
+    }
     return "";
   }
   if (role === "pawn") {

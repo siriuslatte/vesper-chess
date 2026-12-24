@@ -123,6 +123,7 @@ test("every move of the season gets a proper sentence", () => {
       x.id,
     );
     assert.match(plain(x.why), /[.!?]$/, x.id);
+    assert.doesNotMatch(all, /(’ve| and| but)[.]/, x.id + ": " + all);
     assert.doesNotMatch(all, /[.!?] [a-z](?![1-8x])/, x.id + ": " + all);
     // The student is "you", the opponent is "they".
     assert.doesNotMatch(all, /\b(White|Black)\b/, x.id + ": " + all);

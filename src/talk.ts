@@ -313,7 +313,8 @@ export function talk(s: Scene): Talk {
     return s.history
       ? Math.max(
           0,
-          ...[1, 3].map((n) => {
+          // On turns of the same side, never in the middle of an exchange.
+          ...[2, 4].map((n) => {
             const then = s.history![r.i - n];
             return then ? material(then, side) - now : 0;
           }),
@@ -368,6 +369,10 @@ export function talk(s: Scene): Talk {
       end = late.n && late.net < soon.net ? late : soon,
       from = b.board.getRole(at(line[0], true)),
       simply = "take{s} " + (from === "pawn" ? "a pawn" : "{op} " + from),
+      even =
+        from === "pawn" && b.board.getRole(at(line[0])) === "pawn"
+          ? "trade{s} pawns"
+          : simply,
       // Where nothing comes to rest, the last position of the line counts.
       last = after(b, ...line),
       open =
@@ -397,9 +402,9 @@ export function talk(s: Scene): Talk {
           ? open < 1
           : exchange(after(b, line[0]), at(line[0], true)) >= 1)
       )
-        return simply;
+        return even;
       if (!/^(win|come)/.test(x) || !soon.n) return x;
-      if (end.net < 1) return simply;
+      if (end.net < 1) return even;
       // The same count, but by what is really left at the end.
       return (end.n > 1 && end.swap.gave.length && end.swap.got.length) ||
         /^come/.test(x) ||
@@ -501,14 +506,18 @@ export function talk(s: Scene): Talk {
             /(queen|rook|bishop|knight|king) on [a-h][1-8]|[a-h][1-8] pawn|both (your|their) \w+/g,
           ) || [],
         sum =
-          /\b(up|down|ahead)\b/.test(text) &&
-          !/\b(set|step|keep) up/.test(text);
+          (/\b(up|down|ahead)\b/.test(text) &&
+            !/\b(set|step|keep) up/.test(text)) ||
+          /\b(have|has) [^.]* for (a|one|two|three) /.test(text),
+        // "You win a bishop. … After Rxd1 bxc4 you’ve won a bishop."
+        won = /’(?:ve|s) won (an? \w+|two \w+)$/.exec(text)?.[1];
       const again =
         (i > 0 &&
           facts.length > 0 &&
           facts.every((f) => known.has(f)) &&
           /looks at|guards|pressure|^the next threat|attack|trade/.test(text) &&
           !MOVE.test(x)) ||
+        (i > 0 && !!won && plain(parts[0] || "").includes(" " + won)) ||
         (counted && sum && !/ but |turns/.test(text));
       facts.forEach((f) => known.add(f));
       counted ||= sum;
@@ -606,7 +615,14 @@ export function talk(s: Scene): Talk {
       my = x.pos + " " + r0,
       mid = [27, 28, 35, 36].includes(s),
       back = rankOf(s, c) < rankOf(from, c),
-      next = known && r0 !== "pawn" && r0 !== "king" ? heading(pv, s) : "",
+      next =
+        known &&
+        r0 !== "pawn" &&
+        r0 !== "king" &&
+        // Taking back there one day is no way to go.
+        (lone || !pv[2] || !b.board.get(at(pv[2], true)))
+          ? heading(pv, s)
+          : "",
       late = b.board.queen.isEmpty() || b.fullmoves > 30;
     const view = next || r0 === "pawn" ? "" : gaze(b, m, x);
     if (view && lone) return ": from " + m.slice(2, 4) + " it " + view;
@@ -772,6 +788,8 @@ export function talk(s: Scene): Talk {
           " here" +
           (down && !/ for /.test(down) ? ", even " + down + " down" : "") +
           ": " +
+          // What still has to be taken back is not on the board yet.
+          (b !== q && why.includes(sum) ? "once the captures are over " : "") +
           list(why)
       : "";
   }
@@ -800,6 +818,8 @@ export function talk(s: Scene): Talk {
         ? hoped.net - done.net
         : prizeOf(r.best.pv, hoped) - prizeOf(r.actual.pv, done);
   /** Whether the answer to the played move is there after the best one too. */
+  /** The same answer comes in the better line too, a move later. */
+  const later = (reply?: string) => !!reply && r.best.pv[3] === reply;
   const anyway = (reply?: string) => {
     if (!reply || r.best.pv[0] === move) return false;
     if (r.best.pv[1] === reply) return true;
@@ -811,6 +831,13 @@ export function talk(s: Scene): Talk {
       legal(b).includes(reply) &&
       exchange(b, sq) >= Math.max(1, exchange(q, sq))
     );
+  };
+  /** A capture that costs more than it takes. */
+  const sham = (k: number) => {
+    const b = after(p, ...r.actual.pv.slice(0, k)),
+      z = at(r.actual.pv[k], true),
+      prize = b.board.getRole(z);
+    return !!prize && exchange(after(b, r.actual.pv[k]), z) - worth[prize] >= 1;
   };
   /** "that leaves you a knight down", when it says more than the capture. */
   const bill = (told: string) => {
@@ -937,7 +964,9 @@ export function talk(s: Scene): Talk {
                   bag(done.swap.gave) +
                   " for " +
                   bag(got)
-                : ", and " + dealt(me, done.swap))
+                : deal(done.swap)
+                  ? ", and " + dealt(me, done.swap)
+                  : "")
             : mv("a", 1) +
               (exchange(next, target) > 0 &&
               next.board.getColor(target) === enemy
@@ -1009,6 +1038,12 @@ export function talk(s: Scene): Talk {
             k === 1 ? q : played[3] ? after(p, ...pv.slice(0, k)) : undefined,
           t = from && trick(from, pv.slice(k));
         if (!t || (k === 1 && anyway(reply))) continue;
+        // It was pinned before.
+        if (
+          t.kind === "pin" &&
+          pins(from, side).some((x) => t.marks.includes(x.s))
+        )
+          continue;
         const now = after(from, pv[k]),
           hit = t.marks.map((z) => now.board.getRole(z)!).filter(Boolean),
           by = now.board.getRole(at(pv[k], true))!,
@@ -1110,7 +1145,9 @@ export function talk(s: Scene): Talk {
               ? ", and this leaves it alone"
               : at(reply) === s1 && !(pv[2] && at(pv[2], true) === target)
                 ? ", and now it gets away with " + mv("a", 1)
-                : ", and this gives " + foe.obj + " time for " + mv("a", 1)),
+                : anyway(reply)
+                  ? ", and this leaves it alone"
+                  : ", and this gives " + foe.obj + " time for " + mv("a", 1)),
         ];
       }
       const checks = [0, 2, 4].filter((i) => /[+#]/.test(best[i] || ""));
@@ -1130,6 +1167,18 @@ export function talk(s: Scene): Talk {
     }
     if (lost >= 1 && done.net <= -1) {
       const n = until(pv, done);
+      // Nobody has to take there, so the threat is the reason.
+      if (n > 2 && [2, 4].some((k) => k < n && pv[k] && sham(k))) {
+        const hurt = tell(what(q, pv.slice(1), played[0]));
+        if (hurt.length)
+          return [
+            (mine ? "it runs into " : "it allows ") +
+              mv("a", 1) +
+              ", " +
+              reasons(hurt.map((x) => ing(foe, x))) +
+              ", and there’s no good answer to that",
+          ];
+      }
       return [
         (n > 1
           ? "after " + run("a", 1, n) + " "
@@ -1194,11 +1243,9 @@ export function talk(s: Scene): Talk {
             ? mv("a", 1) +
                 " hits " +
                 named(next, t.squares[0], me) +
-                ", and " +
-                foe.low +
-                " " +
-                verb(foe, "win{s}") +
-                " time"
+                (pv[3] && at(pv[3], true) === t.squares[0]
+                  ? ", and it can’t get away"
+                  : ", and " + foe.low + " " + verb(foe, "win{s}") + " time")
             : "after " +
                 mv("a", 1) +
                 " the threat is " +
@@ -1206,7 +1253,7 @@ export function talk(s: Scene): Talk {
         );
       else if (coming.length)
         more.push("after " + mv("a", 1) + " the threat is " + coming.join(" "));
-      else if (big.some((x) => sharp.test(x)))
+      else if (big.some((x) => sharp.test(x)) && !later(reply) && !sham(1))
         more.push(
           (mine ? "it runs into " : "it allows ") +
             mv("a", 1) +
@@ -1250,7 +1297,15 @@ export function talk(s: Scene): Talk {
         let n = 0;
         for (const i of own) {
           const m = pv[i];
-          if (b.board.getRole(at(m)) === x && !b.board.get(at(m, true))) n++;
+          // Chased means that it had to go.
+          if (
+            b.board.getRole(at(m)) === x &&
+            !b.board.get(at(m, true)) &&
+            (x === "king"
+              ? b.isCheck()
+              : loose(b, side).some((y) => y.s === at(m)))
+          )
+            n++;
           play(b, m);
           if (!pv[i + 1]) break;
           play(b, pv[i + 1]);
@@ -1272,7 +1327,8 @@ export function talk(s: Scene): Talk {
       if (
         more.length ||
         !pv[k] ||
-        (k === 1 ? anyway(reply) : r.best.pv.includes(pv[k]))
+        (k === 1 ? anyway(reply) || later(reply) : r.best.pv.includes(pv[k])) ||
+        sham(k)
       )
         continue;
       const b = k === 1 ? q : after(p, ...pv.slice(0, k));
@@ -1284,7 +1340,10 @@ export function talk(s: Scene): Talk {
             !(x.startsWith("block") && !x.includes("develop")),
         ),
         good = k === 1 ? all : all.filter((x) => sharp.test(x)),
-        view = good.length || k === 3 ? "" : gaze(b, pv[k], foe);
+        view =
+          good.length || k === 3 || b.board.get(at(pv[k], true))
+            ? ""
+            : gaze(b, pv[k], foe);
       if (!good.length && !view) continue;
       vague = true;
       const words =
@@ -1329,7 +1388,12 @@ export function talk(s: Scene): Talk {
       alone = isolated(now, side).length - isolated(then, side).length,
       home = asleep(now, side).length - asleep(then, side).length,
       behind = asleep(now, side).length - asleep(now, enemy).length;
-    if (exposed(now, side) && !exposed(then, side) && !exposed(p, side))
+    if (
+      tucked(now, side) &&
+      exposed(now, side) &&
+      !exposed(then, side) &&
+      !exposed(p, side)
+    )
       return me.pos + " king ends up with hardly a pawn around it";
     if (stuck(now, side) && !stuck(then, side) && !stuck(p, side))
       return me.pos + " king ends up stuck in the middle";
@@ -1381,11 +1445,16 @@ export function talk(s: Scene): Talk {
   }
   /** What the better line has at its end and the played one has not. */
   function brings({ q: then, n }: End, { q: now, n: m }: End) {
-    if (n < 2 || !m) return "";
+    if (n < 2 || !m || material(then, side) <= material(p, side) - 1) return "";
     const queens = !then.board.queen.isEmpty();
     if (queens && tucked(then, side) && !tucked(now, side) && !tucked(p, side))
       return me.pos + " king gets to safety";
-    if (exposed(then, enemy) && !exposed(now, enemy) && !exposed(p, enemy))
+    if (
+      tucked(then, enemy) &&
+      exposed(then, enemy) &&
+      !exposed(now, enemy) &&
+      !exposed(p, enemy)
+    )
       return foe.pos + " king loses its cover";
     const runner = passed(then, side).find(
       (z) =>
@@ -1867,6 +1936,7 @@ export function talk(s: Scene): Talk {
         );
       else if (
         at(move) % 8 !== to % 8 &&
+        rankOf(to, side) <= 4 &&
         !swap &&
         ![...q.board.pawn].some((z) => z % 8 === to % 8) &&
         [...sight].some((z) => z % 8 === to % 8 && rankOf(z, side) >= 6)
@@ -2069,7 +2139,15 @@ export function talk(s: Scene): Talk {
           z,
           list: [
             ...attacks(q.board.get(z)!, z, q.board.occupied).intersect(shut),
-          ].filter((x) => rankOf(x, side) >= 2 && rankOf(x, side) <= 5),
+          ].filter(
+            (x) =>
+              rankOf(x, side) >= 2 &&
+              rankOf(x, side) <= 5 &&
+              // Another pawn covered it before.
+              ![...p.board.pieces(side, "pawn")].some((y) =>
+                attacks(p.board.get(y)!, y, p.board.occupied).has(x),
+              ),
+          ),
         }))
         .filter((x) => x.list.length)
         .sort((x, y) => y.list.length - x.list.length)[0];
@@ -2409,7 +2487,8 @@ export function talk(s: Scene): Talk {
       r.actual.mate < 0 &&
       !(r.best.mate && r.best.mate < 0)
     )
-      parts.push("stops the mate");
+      // There was none before, only the played move lets it in.
+      parts.push("doesn’t allow the mate");
     if (t && t.kind !== "discovery") {
       const hit = t.marks.map((z) => first.board.getRole(z)!).filter(Boolean);
       parts.push(
@@ -2553,6 +2632,7 @@ export function talk(s: Scene): Talk {
       threatOf(p, enemy)?.uci !== reply &&
       legal(first).includes(reply) &&
       !first.board.get(sq) &&
+      !q.board.get(sq) &&
       exchange(after(first, reply), sq) >= 1 &&
       exchange(after(q, reply), sq) < 1
     )
@@ -2705,7 +2785,10 @@ export function talk(s: Scene): Talk {
       // A piece with a guard falls to counting, not to looking.
       text = bare
         ? pick(pool.slice(0, 2))
-        : "Count both sides on every piece you attack: how many of mine, how many of theirs. One more attacker is all it takes.";
+        : worth[p.board.getRole(at(r.best.pv[0]))!] <
+            worth[p.board.getRole(prize) || "pawn"]
+          ? "When something cheap can take something dear, look at that first. It doesn’t matter how well the piece is guarded."
+          : "Count both sides on every piece you attack: how many of mine, how many of theirs. One more attacker is all it takes.";
     } else if (found === "opening") {
       const threat = threatOf(p, enemy),
         before = s.history?.[r.i - 1];
@@ -2842,8 +2925,10 @@ export function talk(s: Scene): Talk {
       return "";
     const what = " {my} " + role + (taken ? " for " + a(taken) : ""),
       takes = r.actual.pv[1] && at(r.actual.pv[1], true) === to;
-    return takes && r.a < 0.45 && done.net <= -1
-      ? "give{s} up" + what
+    return r.a < 0.45 && (takes ? done.net <= -1 || !done.n : !taken)
+      ? takes
+        ? "give{s} up" + what
+        : "leave{s} {my} " + role + " where it can be taken"
       : "offer{s}" + what;
   }
   function brilliant() {
@@ -3045,7 +3130,13 @@ export function talk(s: Scene): Talk {
       )
         out.push("from " + makeSquare(to) + " the " + role + " " + view);
     }
-    if (offer && known && played[2] && at(r.actual.pv[1], true) === to)
+    if (
+      offer &&
+      known &&
+      played[2] &&
+      at(r.actual.pv[1], true) === to &&
+      (done.n || r.a >= 0.45)
+    )
       out.push(
         "if " +
           does(foe, "take{s}") +
@@ -3121,8 +3212,9 @@ export function talk(s: Scene): Talk {
         l === 2
           ? "the game is still level"
           : partyOf(l > 2 ? side : enemy).be +
-              " still " +
+              (level(r.b) === l ? " still " : " ") +
               (l === 4 || l === 0 ? "winning" : "better") +
+              (level(r.b) === l ? "" : " now") +
               // The count is the first reason.
               (calm(q) && ahead(q, l > 2 ? side : enemy)
                 ? ": " +
@@ -3209,7 +3301,14 @@ export function talk(s: Scene): Talk {
     const uci = next.actual.pv[0],
       reply = r.actual.pv[1],
       same = uci === reply,
-      near = !!reply && at(uci, true) === at(reply, true),
+      near =
+        !!reply &&
+        at(uci, true) === at(reply, true) &&
+        !!q.board.get(at(reply, true)),
+      // It still wins, but there was a mate.
+      slow =
+        ((next.best.mate || 0) > 0 || (r.actual.mate || 0) < 0) &&
+        !((next.actual.mate || 0) > 0),
       san = sans(q, [uci])[0],
       named = told.includes("[[a1|");
     if (!mine) {
@@ -3221,7 +3320,12 @@ export function talk(s: Scene): Talk {
               ? vary(["and you found it", "you saw that, and played it"])
               : "you found the answer: " + mv("a", 1)
             : named
-              ? "you chose " + san + " instead, and that’s just as good"
+              ? "you chose " +
+                san +
+                " instead, " +
+                (slow
+                  ? "which still wins, but the mate was there"
+                  : "and that’s just as good")
               : "";
       return next.loss > 0.08 && named
         ? near

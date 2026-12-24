@@ -389,6 +389,8 @@ function offers(p: Chess, q: Chess, from: Square, to: Square) {
   if (x.role !== "queen" && x.role !== "rook") return false;
   const twins = q.board.pieces(other(x.color), x.role);
   return (
+    // Without a guard it is no trade.
+    exchange(q, to) < 1 &&
     attacks(x, to, q.board.occupied).intersects(twins) &&
     !attacks(x, from, p.board.occupied).intersects(twins)
   );

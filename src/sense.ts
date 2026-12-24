@@ -251,9 +251,13 @@ export function exposed(p: Chess, side: Color) {
   const k = p.board.kingOf(side)!,
     foe = other(side);
   if (p.board.pieces(foe, "queen").isEmpty()) return false;
+  // A castled king lives behind all three pawns of its wing.
+  const wing = (s: Square) =>
+    Math.abs(file(s) - file(k)) <= 1 ||
+    (tucked(p, side) && (file(k) < 4 ? file(s) <= 2 : file(s) >= 5));
   const guards = pawns(p, side).filter(
     (s) =>
-      Math.abs(file(s) - file(k)) <= 1 &&
+      wing(s) &&
       rankOf(s, side) > rankOf(k, side) &&
       rankOf(s, side) <= rankOf(k, side) + 2,
   ).length;

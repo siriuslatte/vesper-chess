@@ -2151,7 +2151,7 @@ function StudyView({
             empty={10}
           />
         </section>
-        {(own.some(isKey) || filter !== "All moves") && (
+        {rows.length > 0 && (
           <section className="moments-card">
             <div className="moments-pick">
               <select
@@ -2174,35 +2174,43 @@ function StudyView({
                 <option>Black</option>
               </select>
             </div>
-            <div className="moment-nav">
-              <button title="Previous key moment" onClick={() => keyMoment(-1)}>
-                <Icon name="back" size={15} />
-              </button>
-              <strong>
-                {momentIndex < 0 ? "–" : momentIndex + 1} / {filtered.length}
-              </strong>
-              <button title="Next key moment" onClick={() => keyMoment(1)}>
-                <Icon name="next" size={15} />
-              </button>
-            </div>
-            <div className="moment-track">
-              {filtered.map((row) => (
-                <button
-                  key={row.i}
-                  className={row.i === ply - 1 ? "on" : ""}
-                  title={
-                    num(main.history[row.i]) +
-                    " " +
-                    main.nodes[row.i].data.san +
-                    " · " +
-                    row.label
-                  }
-                  onClick={() => jump(row.i + 1)}
-                >
-                  <Badge name={row.label} />
-                </button>
-              ))}
-            </div>
+            {(filtered.length > 0 || filter !== "All moves") && (
+              <>
+                <div className="moment-nav">
+                  <button
+                    title="Previous key moment"
+                    onClick={() => keyMoment(-1)}
+                  >
+                    <Icon name="back" size={15} />
+                  </button>
+                  <strong>
+                    {momentIndex < 0 ? "–" : momentIndex + 1} /{" "}
+                    {filtered.length}
+                  </strong>
+                  <button title="Next key moment" onClick={() => keyMoment(1)}>
+                    <Icon name="next" size={15} />
+                  </button>
+                </div>
+                <div className="moment-track">
+                  {filtered.map((row) => (
+                    <button
+                      key={row.i}
+                      className={row.i === ply - 1 ? "on" : ""}
+                      title={
+                        num(main.history[row.i]) +
+                        " " +
+                        main.nodes[row.i].data.san +
+                        " · " +
+                        row.label
+                      }
+                      onClick={() => jump(row.i + 1)}
+                    >
+                      <Badge name={row.label} />
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </section>
         )}
       </aside>

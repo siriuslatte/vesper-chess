@@ -296,6 +296,9 @@ body {
   gap: 6px;
   margin-bottom: 8px;
 }
+.moments-pick:last-child {
+  margin: 0;
+}
 .moments-pick select {
   min-width: 0;
   padding: 6px 4px;
