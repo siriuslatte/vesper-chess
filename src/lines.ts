@@ -7,12 +7,18 @@ export const kinds = [
   "again",
   "revenge",
   "rematch",
+  "youMated",
+  "iMated",
+  "youResigned",
+  "streakYou",
+  "streakMe",
   "resume",
   "here",
   // The opening.
   "opening",
   "favorite",
   "gambit",
+  "sameOpening",
   // Material.
   "take",
   "pawn",
@@ -56,7 +62,11 @@ export const kinds = [
   "playOn",
   "tooSoon",
   "agree",
+  // It offers one itself.
+  "offer",
+  "agreed",
   // The end.
+  "resigns",
   "won",
   "wonResign",
   "wonTime",
@@ -87,6 +97,31 @@ export const common: Record<Kind, string[]> = {
     "Back for revenge? Good. Show me what you learned.",
     "The last one went my way. Let’s see if you fixed it.",
   ],
+  youMated: [
+    "You mated me on move {n} last time. I’ve been over that game since.",
+    "Mate on move {n}, that was you. I’m watching my king today.",
+    "I still see that mate on move {n}. Not again, please.",
+  ],
+  iMated: [
+    "I mated you on move {n} last time. Mind your king today.",
+    "Last game ended in mate on move {n}. Let’s make this one longer.",
+    "Move {n}, mate. You remember. So do I.",
+  ],
+  youResigned: [
+    "You gave up on move {n} last time. Play it out today, will you?",
+    "Last time you resigned on move {n}. I wanted to see the rest.",
+    "No resigning on move {n} this time. Deal?",
+  ],
+  streakYou: [
+    "{n} in a row for you. I’m keeping count, you know.",
+    "{n} losses in a row for me. That has to end somewhere.",
+    "You’ve won the last {n}. I’d like one back.",
+  ],
+  streakMe: [
+    "{n} in a row for me. Today’s a good day to stop that.",
+    "I’ve won the last {n}. You’re due one.",
+    "{n} straight for me now. Show me something new.",
+  ],
   resume: [
     "Where were we? Ah, right.",
     "Oh good, you’re back. I kept the position warm.",
@@ -112,6 +147,11 @@ export const common: Record<Kind, string[]> = {
     "The {opening}. Somebody’s feeling brave.",
     "A gambit! The {opening}. This should be fun.",
     "The {opening}. Pawns are about to fly.",
+  ],
+  sameOpening: [
+    "The {opening} again, like last time.",
+    "Same opening as last time, the {opening}. I’ve done my homework.",
+    "Back to the {opening}. Let’s see who learned more.",
   ],
   take: [
     "I’ll take that.",
@@ -312,6 +352,21 @@ export const common: Record<Kind, string[]> = {
     "I’ll take it. Half a point each.",
     "Deal. Good game.",
   ],
+  offer: [
+    "This looks level to me. Draw?",
+    "I don’t think either of us is getting anywhere. A draw?",
+    "I’d be happy with half a point here. You?",
+  ],
+  agreed: [
+    "Good. That was a fair result.",
+    "Half each, then. Thanks for the game.",
+    "A draw it is. I was running out of ideas.",
+  ],
+  resigns: [
+    "That’s enough. I resign, well played.",
+    "There’s nothing left for me here. Your game.",
+    "I know when I’m beaten. I resign. Good game.",
+  ],
   won: [
     "Checkmate! Good game.",
     "Got you this time. Rematch?",
@@ -506,6 +561,8 @@ export const own: Record<string, Partial<Record<Kind, string[]>>> = {
   },
   // Saffron, the sprinter.
   cat: {
+    resigns: ["No fuel left. You take the flag, I resign."],
+    offer: ["We’re both on empty. Draw?"],
     hello: ["Engines warm. First one developed wins."],
     again: ["Back on the grid. Let’s go."],
     here: ["A rolling start. My favorite."],
@@ -544,6 +601,8 @@ export const own: Record<string, Partial<Record<Kind, string[]>>> = {
   },
   // Bram, the keeper.
   bear: {
+    resigns: ["The keep has fallen. I resign, and thank you."],
+    offer: ["Shall we call it a draw and have some tea?"],
     hello: ["Welcome. The kettle’s on and the gates are shut."],
     again: ["Ah, good, you’re back. I saved you a chair."],
     here: ["Ah, somebody’s lit the fire already. Let’s sit down."],
@@ -584,6 +643,8 @@ export const own: Record<string, Partial<Record<Kind, string[]>>> = {
   },
   // Ember, the daredevil.
   fox: {
+    resigns: ["No sparks left. I resign, that was a good fight."],
+    offer: ["I never do this, but… draw?"],
     hello: ["Goggles on. I hope you like sharp positions."],
     again: ["Back for another ride? Buckle up."],
     here: ["Straight into the action. I like your style."],
@@ -625,6 +686,8 @@ export const own: Record<string, Partial<Record<Kind, string[]>>> = {
   },
   // Miso, the minimalist.
   panda: {
+    resigns: ["Nothing left to trade. I resign."],
+    offer: ["There’s so little left. Shall we split it?"],
     hello: ["Let’s keep this simple. Simple is hard enough."],
     again: ["Again. Good. Same board, fewer mistakes."],
     here: ["Some moves are already made. Less clutter. Good."],
@@ -664,6 +727,8 @@ export const own: Record<string, Partial<Record<Kind, string[]>>> = {
   },
   // Vega, the attacker.
   lynx: {
+    resigns: ["The hunt is over, and I lost. I resign."],
+    offer: ["No king to catch today. Draw?"],
     hello: ["I’ve already picked a side of the board. Guess which."],
     again: ["Back again? Your king must have missed me."],
     here: ["We join the hunt midway. Where’s your king?"],
@@ -706,6 +771,8 @@ export const own: Record<string, Partial<Record<Kind, string[]>>> = {
   },
   // Indigo, the architect.
   koala: {
+    resigns: ["The structure is gone. I resign, well built."],
+    offer: ["The position is balanced. Shall we leave it so?"],
     hello: ["Good evening. I’ve sketched a few ideas already."],
     again: ["Welcome back. I’ve revised my plans since last time."],
     here: ["I’ll work with the plans as they are."],
@@ -741,6 +808,8 @@ export const own: Record<string, Partial<Record<Kind, string[]>>> = {
   },
   // Onyx, the tactician.
   wolf: {
+    resigns: ["I’ve looked for a defense and there is none. I resign."],
+    offer: ["I find no way forward for either side. A draw?"],
     hello: ["Sit. Calculate. Let’s see how far you look."],
     again: ["Again. Good. Repetition is how you get strong."],
     here: ["A given position. Good. Find your candidate moves first."],
@@ -785,5 +854,33 @@ export const own: Record<string, Partial<Record<Kind, string[]>>> = {
     wonResign: ["Resigned in time. Now find the move that lost it."],
     lost: ["Accurate from start to finish. That’s how it’s done."],
     draw: ["Neither of us slipped. Rare."],
+  },
+  // Echo, the reflection.
+  mirror: {
+    hello: ["Hello, you. I brought exactly your level with me."],
+    again: ["There you are. I look a bit like last time, don’t I?"],
+    here: ["From here? Then we’ll both have to find our way."],
+    opening: ["The {opening}. I had a feeling you’d go there."],
+    take: ["That’s one off the glass."],
+    free: ["Your {piece} had nobody watching it. It happens to me too."],
+    ouch: ["My {piece}. I’d have done the same to you."],
+    myQueen: ["My queen… You saw that one before I did."],
+    checked: ["Hey, that’s my trick."],
+    surprise: ["I didn’t see that one. We’re not that alike, then."],
+    regret: ["That was one of our mistakes, I’m afraid."],
+    ahead: ["I’m a little ahead of you now. Catch up."],
+    behind: ["You’re playing better than your reflection today."],
+    idle: [
+      "What would you play here if you were me?",
+      "I’m thinking about the same squares as you.",
+    ],
+    slow: ["Think it through. I would."],
+    refuse: ["No, not while I’m the better half."],
+    agree: ["Even. What else did we expect?"],
+    offer: ["Level, just like us. Draw?"],
+    resigns: ["You’ve outgrown me. I resign, for now."],
+    won: ["I got you this time. I’ll be a bit easier if it goes on."],
+    lost: ["You beat your own level. I’ll have to grow a little."],
+    draw: ["A draw with myself, more or less."],
   },
 };

@@ -94,6 +94,10 @@ export type Study = {
      * from a position of another one.
      */
     from?: number;
+    /** The coach sat beside the student and warned before blunders. */
+    coach?: true;
+    /** How often the student took a move back. */
+    backs?: number;
   };
   /** Where a game of a connected account came from. */
   source?: {

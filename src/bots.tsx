@@ -15,7 +15,7 @@ import { INITIAL_FEN, legal, type Root } from "./game";
 import { takenUp } from "./mistakes";
 import { rivals, rivalById, band, type Rival } from "./rivals";
 import { Portrait } from "./portraits";
-import { decline, greet, nudge, react, remember, type Past } from "./banter";
+import { onDraw, greet, nudge, react, remember, type Past } from "./banter";
 import { lowTime, soundOf } from "./hear";
 import { cost, planned, premoves } from "./premove";
 import { sound } from "./sound";
@@ -618,7 +618,7 @@ function BoardMatch({
     else
       apply(
         advance({ ...m, refused: m.moves.length }, move, elapsed()),
-        decline(b, word, m, chat.memory),
+        onDraw(b, word, m, chat.memory),
       );
   }
   // The first premove is played as soon as it can be. When it cannot, the
@@ -646,7 +646,7 @@ function BoardMatch({
       if (word === "agree") return apply(agree(m));
       const refused = { ...m, refused: m.moves.length };
       if (tc.seconds) refused.remaining = timeLeft(m, moving, elapsed());
-      apply(refused, decline(b, word, m, chat.memory));
+      apply(refused, onDraw(b, word, m, chat.memory));
     };
     const seen = chat.memory.moods.get(m.moves.length - 1);
     const timer = window.setTimeout(() => {
