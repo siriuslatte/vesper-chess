@@ -10,6 +10,7 @@ export const styles = [
   "hunter",
   "strategist",
   "calculator",
+  "echo",
 ] as const;
 export type Rival = {
   id: string;
@@ -25,6 +26,8 @@ export type Rival = {
   capture: string;
   endgame: string;
   lines: string[];
+  /** How it likes to begin with White, and how often it plays each move. */
+  first?: Record<string, number>;
   nodes: number;
   /** Plain Stockfish at a limited level. Only strength tests use this. */
   plain?: boolean;
@@ -44,6 +47,7 @@ export const rivals: Rival[] = [
     capture: "One more for my collection.",
     endgame: "Where did all the pieces go?",
     lines: ["e4 e5 Qh5 Nc6 Bc4", "e4 e5 Nf3 Nc6", "d4 d5 c4 dxc4"],
+    first: { e4: 5, d4: 2, a4: 1 },
     nodes: 120000,
   },
   {
@@ -60,6 +64,7 @@ export const rivals: Rival[] = [
     capture: "More room to grow!",
     endgame: "I want to grow a queen.",
     lines: ["d4 d5 e3 Nf6 Bd3", "e4 d5 exd5 Qxd5", "d4 d5 c4 e6"],
+    first: { d4: 4, e4: 3, c4: 1 },
     nodes: 120000,
   },
   {
@@ -76,6 +81,7 @@ export const rivals: Rival[] = [
     capture: "Did you see that coming?",
     endgame: "Still time for one more trick.",
     lines: ["Nf3 d5 Nc3", "e4 e5 Nf3 Nf6", "d4 Nf6 c4 Nc6"],
+    first: { Nf3: 4, Nc3: 3, e4: 1 },
     nodes: 120000,
   },
   {
@@ -92,6 +98,7 @@ export const rivals: Rival[] = [
     capture: "That clears the runway.",
     endgame: "Let’s race those pawns.",
     lines: ["e4 e5 Bc4 Nf6 d3", "e4 e5 Nf3 Nc6 Bc4 Bc5", "d4 d5 c4 Nc6"],
+    first: { e4: 6, d4: 2 },
     nodes: 200000,
   },
   {
@@ -108,6 +115,7 @@ export const rivals: Rival[] = [
     capture: "That was a little too close to home.",
     endgame: "Fewer pieces, fewer worries.",
     lines: ["d4 d5 Nf3 Nf6 Bf4", "e4 c6 d4 d5", "d4 d5 c4 e6"],
+    first: { d4: 5, Nf3: 2, e3: 1 },
     nodes: 250000,
   },
   {
@@ -129,6 +137,7 @@ export const rivals: Rival[] = [
       "e4 e5 Nf3 Nc6 Bc4 Bc5 b4",
       "d4 Nf6 c4 c5 d5 b5",
     ],
+    first: { e4: 6, f4: 2, b4: 1 },
     nodes: 300000,
   },
   {
@@ -145,6 +154,7 @@ export const rivals: Rival[] = [
     capture: "One less thing to calculate.",
     endgame: "Now we can see the important squares.",
     lines: ["c4 e5 Nc3 Nf6 g3", "e4 e6 d4 d5", "d4 d5 c4 c6"],
+    first: { c4: 4, d4: 2, Nf3: 2 },
     nodes: 400000,
   },
   {
@@ -165,6 +175,7 @@ export const rivals: Rival[] = [
       "e4 e5 Nf3 Nc6 d4",
       "d4 Nf6 c4 g6 Nc3 Bg7",
     ],
+    first: { e4: 6, d4: 2 },
     nodes: 600000,
   },
   {
@@ -181,6 +192,7 @@ export const rivals: Rival[] = [
     capture: "That changes the structure.",
     endgame: "Now the king belongs in the center.",
     lines: ["Nf3 d5 g3 Nf6 Bg2", "e4 g6 d4 Bg7", "d4 Nf6 c4 g6 Nc3 d5"],
+    first: { Nf3: 4, g3: 2, d4: 2, b3: 1 },
     nodes: 900000,
   },
   {
@@ -202,9 +214,48 @@ export const rivals: Rival[] = [
       "e4 e5 Nf3 Nc6 Bb5 a6",
       "e4 c5 Nf3 Nc6",
     ],
+    first: { d4: 4, e4: 3, c4: 2, Nf3: 1 },
     nodes: 1500000,
   },
 ];
+/**
+ * An opponent beside the ladder, always about as strong as the student. Its
+ * strength is part of its id, "mirror:1180", so a game that is saved, resumed
+ * or reviewed later still knows whom it was played against.
+ */
+const echo: Rival = {
+  id: "mirror",
+  name: "Echo",
+  elo: 1200,
+  style: "echo",
+  role: "Your own level",
+  tone: "#b7d0d6",
+  coat: "#8ba3aa",
+  intro: "I play about as well as you do. Annoying, isn’t it?",
+  plan: "Grows with you. Win a few and it gets harder.",
+  check: "Check. You’d have played it too.",
+  capture: "You’d have taken that as well.",
+  endgame: "Let’s see which of us knows our endgames.",
+  lines: ["e4 e5 Nf3 Nc6 Bc4", "d4 d5 c4 e6", "e4 c5 Nf3 d6"],
+  first: { e4: 4, d4: 4, Nf3: 1, c4: 1 },
+  nodes: 200000,
+};
+/** An opponent without the strength some ids carry: "mirror:1180" is "mirror". */
+export const kin = (id: string) => id.split(":")[0];
+export const isMirror = (id: string | null | undefined) =>
+  !!id && kin(id) === echo.id;
+/** The opponent at the student's level, within the range of the others. */
+export function mirrorAt(level: number): Rival {
+  const [low, high] = [rivals[0].elo, rivals.at(-1)!.elo],
+    elo = Math.round(Math.max(low, Math.min(high, level)) / 10) * 10;
+  return {
+    ...echo,
+    id: echo.id + ":" + elo,
+    elo,
+    // It searches as long as the opponent of that strength.
+    nodes: rivals.find((b) => b.elo >= elo)!.nodes,
+  };
+}
 /**
  * Strength dial per label. The player model was fitted to Lichess ratings,
  * which run higher than most for the same strength. A plain conversion
@@ -230,7 +281,8 @@ export function poolRating(elo: number) {
   return x + ((elo - a) * (y - x)) / (b - a);
 }
 export const rivalById = (id: string) => {
-  const bot = rivals.find((b) => b.id === id);
+  const level = /^mirror:(\d{3,4})$/.exec(id)?.[1],
+    bot = level ? mirrorAt(+level) : rivals.find((b) => b.id === id);
   if (!bot) throw Error("Unknown opponent");
   return bot;
 };

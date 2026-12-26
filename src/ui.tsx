@@ -700,7 +700,7 @@ function App({ initial, env, restored, first }: Start) {
           <main aria-busy="true" />
         ) : bots ? (
           <BotRoom
-            {...{ theme, items, tell }}
+            {...{ theme, items, me, tell }}
             book={environment.book}
             train={(next) => {
               setEntry(next);
