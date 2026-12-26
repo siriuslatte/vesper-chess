@@ -247,7 +247,8 @@ export default async function check(t) {
   );
   assert.match(
     await page.locator(".review-focus .bubble").innerText(),
-    /Try again\. You /,
+    // In the words of the day, but about this move.
+    /Try again\. .*\b(you|your)\b.*\./i,
   );
   await still();
   await shot("tried");
