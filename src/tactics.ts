@@ -1,6 +1,6 @@
 // What the puzzle trainer remembers: a rating, each day's work, how every
 // theme is going, and the puzzles that went wrong, to try them again later.
-// The puzzles themselves come from the internet and are not kept.
+// The puzzles themselves come from the internet, by way of stash.ts.
 import type { Chess } from "chessops/chess";
 import type { Puzzle } from "./online";
 import { play, position } from "./game";

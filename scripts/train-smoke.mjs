@@ -153,13 +153,23 @@ try {
   await page.locator(".verdict.wrong").waitFor();
   assert.match(await page.locator(".verdict").innerText(), /^Not /);
   assert.equal(await page.locator(".dots .lost").count(), 1);
+  // A hint asks first, then marks what it asked about.
   await button("Hint").click();
+  assert.match(await page.locator(".say p").innerText(), /\?$/);
+  await button("Show me").click();
   await button("Solution").click();
   await page.locator(".outcome").waitFor();
   const down = await rating();
   assert.ok(down < up, "A failed puzzle lowers it");
   assert.match(await page.locator(".say h3").innerText(), /how it goes/);
   await page.screenshot({ path: ".tmp/train-puzzle.png" });
+  // The coach goes through it, one move at a time.
+  await button("Explain").click();
+  for (let i = 0; i < lines[second].length; i++) {
+    assert.ok((await page.locator(".say p").innerText()).length > 5);
+    await button("Next step").click();
+  }
+  await button("Next puzzle").waitFor();
   await button("Back to the puzzles").click();
   assert.equal(Number(await page.locator(".level b").innerText()), down);
   const cards = await page.locator(".modes").first().innerText();
@@ -292,11 +302,16 @@ try {
     "where",
   ]);
   console.log("Home counted the work, and nothing personal was sent");
-  // Without the internet: no puzzles, but endgames go on with Stockfish.
+  // Without the internet: the puzzle kept on this PC, and no solved one again.
+  // Endgames go on with Stockfish.
   server.closeAllConnections();
   await new Promise((ok) => server.close(ok));
   await button("Puzzles").click();
   await page.locator(".mode.lead").click();
+  await page.locator(".lesson[data-task]").waitFor();
+  const last = await solve();
+  assert.ok(![first, second].includes(last), last + " came twice");
+  await page.keyboard.press("Enter");
   await page.getByText("No puzzles came through").waitFor();
   await button("Back").click();
   await button("Endgames").click();
