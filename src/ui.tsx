@@ -536,7 +536,7 @@ function App({ initial, env, restored }: Start) {
         </header>
         {bots ? (
           <BotRoom
-            {...{ theme, items, tell }}
+            {...{ theme, items, me, tell }}
             book={environment.book}
             train={(next) => {
               setEntry(next);

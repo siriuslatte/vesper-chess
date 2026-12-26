@@ -8,6 +8,14 @@ const lines = (kind) =>
   [
     ...words.matchAll(RegExp("\\n\\s+" + kind + ": \\[([^\\]]*)\\]", "g")),
   ].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));
+/** The text begins with this line. A name or a number may be filled in, and a
+ * finished game is talked over after it. */
+const begins = (text) => (line) =>
+  RegExp(
+    "^" +
+      line.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".+") +
+      "( |$)",
+  ).test(text);
 // The smallest window is 1060 x 720 with its frame, which leaves less inside.
 const sizes = [
   [1044, 681],
@@ -30,7 +38,10 @@ export default async function check(t) {
       .then((all) => all.filter(Boolean));
   const says = async (...kinds) => {
     const line = await page.locator(".bot-speech blockquote").innerText();
-    assert.ok(kinds.flatMap(lines).includes(line), line + " is not " + kinds);
+    assert.ok(
+      kinds.flatMap(lines).some(begins(line)),
+      line + " is not " + kinds,
+    );
   };
   const fits = async (what) =>
     assert.deepEqual(
@@ -160,6 +171,7 @@ export default async function check(t) {
     side: "Black",
     result: "1-0",
     from: 10,
+    backs: 1,
   });
   // The same position again.
   await button("Rematch").click();

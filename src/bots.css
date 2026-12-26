@@ -88,6 +88,72 @@
 .roster-progress progress::-webkit-progress-value {
   background: var(--green);
 }
+/* The opponent at the student's level, and where the student stands. */
+.level-row {
+  display: grid;
+  gap: clamp(7px, 0.9vw, 15px);
+  flex: none;
+  margin-bottom: clamp(8px, 1.4vh, 14px);
+}
+.level-row[data-ranked] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.level-row > * {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  min-width: 0;
+  height: 56px;
+  padding: 6px 14px 6px 10px;
+  text-align: left;
+  background: #202523;
+  border: 1px solid #3c4540;
+  border-radius: 12px;
+}
+.echo-pick:hover {
+  border-color: color-mix(in srgb, var(--tone) 58%, #3c4540);
+  background: #2a302c;
+}
+.echo-pick[aria-pressed="true"] {
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
+  background: color-mix(in srgb, var(--green) 10%, #202523);
+}
+.level-row .rival-portrait {
+  width: 42px;
+}
+.my-rank {
+  padding-left: 14px;
+}
+.level-row span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.level-row b {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.level-row small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.level-row :is(b, small) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.level-row strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.echo-pick strong {
+  color: var(--tone);
+}
 .rival-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -683,6 +749,28 @@
   border-bottom-color: var(--play-raised);
   border-top: 0;
 }
+/* The coach, when a move would be a blunder. */
+.coach-word {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 12px;
+  background: var(--play-raised);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #eea08c 45%, transparent);
+  animation: speak 0.22s ease-out;
+}
+.coach-word .guide {
+  width: 52px;
+  height: 52px;
+  flex: none;
+}
+.coach-word p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #edf1ea;
+}
 .bot-status {
   flex-wrap: wrap;
 }
@@ -736,6 +824,43 @@
 }
 .bot-log b[data-last] {
   color: var(--green);
+}
+.bot-log b button {
+  display: inline;
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-weight: inherit;
+}
+.bot-log b[data-shown] button {
+  background: color-mix(in srgb, var(--green) 24%, var(--play-panel));
+}
+.bot-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 32px;
+}
+.bot-steps button {
+  padding: 6px 9px;
+  background: var(--play-raised);
+}
+.bot-steps button:disabled {
+  opacity: 0.45;
+}
+.bot-steps span {
+  flex: 1;
+  padding-left: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 650;
+}
+.bot-steps .now {
+  color: var(--green);
+  font-size: 13px;
 }
 /* Moves that were on the board before the game began. */
 .bot-log b[data-given] {
@@ -832,6 +957,12 @@
   .bot-sides button {
     padding-block: 5px;
   }
+  .level-row > * {
+    height: 50px;
+  }
+  .level-row .rival-portrait {
+    width: 38px;
+  }
   .bot-log > div {
     padding-block: 6px;
   }
@@ -851,9 +982,44 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .coach-word,
   .bot-speech blockquote {
     animation: none;
   }
+}
+.coach-seat {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 8px 11px;
+  background: var(--play-deep);
+  border: 1px solid var(--line);
+  color: #edf1ea;
+  font-size: 13px;
+}
+.coach-seat:hover {
+  background: var(--play-raised);
+}
+.coach-seat i {
+  position: relative;
+  width: 30px;
+  height: 17px;
+  margin-left: auto;
+  border-radius: 9px;
+  background: #4a534c;
+}
+.coach-seat i:before {
+  content: "";
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: 13px;
+  border-radius: 50%;
+  background: #edf1ea;
+}
+.coach-seat[aria-checked="true"] i {
+  background: var(--green);
+}
+.coach-seat[aria-checked="true"] i:before {
+  inset: 2px 2px 2px auto;
 }
 /* The time selector: one button, and a sheet with every clock by speed. */
 .clock-pick {
@@ -968,5 +1134,11 @@
   }
   .profile-details {
     flex: 0 1 auto;
+  }
+}
+@media (max-height: 800px) {
+  .coach-seat,
+  .clock-now {
+    padding-block: 6px;
   }
 }
