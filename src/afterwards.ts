@@ -139,7 +139,8 @@ export function recount(m: Match, moods: Map<number, Mood>): string {
       if (from >= 0) {
         const swap = swapped(history[from], p, side);
         if (swap.net >= 2 && swap.net > (best?.swap.net ?? 0))
-          best = { i: from, swap };
+          // The trade is over with the move that leads here.
+          best = { i: j - 1, swap };
       }
       from = j;
     }

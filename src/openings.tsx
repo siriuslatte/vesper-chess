@@ -40,6 +40,7 @@ import type { Node } from "./online";
 import { mine } from "./games";
 import { lines, played } from "./my-openings";
 import { note } from "./progress";
+import { inLine } from "./repertoire";
 import { MoveLine, ScoreSheet } from "./score";
 import { sound } from "./sound";
 import type { Study } from "./store";
@@ -331,7 +332,7 @@ export function Openings({
               }}
             >
               <b>{o.name}</b>
-              <span>{o.sans.join(" ")}</span>
+              <span>{inLine(o.sans)}</span>
             </button>
           ))}
           {!results.length && <p>No opening with that name.</p>}
@@ -351,7 +352,7 @@ export function Openings({
               <Piece k={drill.side === "white" ? "K" : "k"} />
               <span>
                 <b>{drill.name}</b>
-                <small>{(drill.full || drill.sans).join(" ")}</small>
+                <small>{inLine(drill.full || drill.sans)}</small>
               </span>
               <span className="track">
                 <i style={{ width: share * 100 + "%" }} />
@@ -532,7 +533,9 @@ function Detail({
       >
         <span>
           <b>{label}</b>
-          {twin && <i>{o.sans.slice(-4).join(" ")}</i>}
+          {twin && (
+            <i>{inLine(o.sans.slice(-4), Math.max(0, o.sans.length - 4))}</i>
+          )}
         </span>
         {p && <small className={isDue(p) ? "now" : ""}>{when(p)}</small>}
       </button>

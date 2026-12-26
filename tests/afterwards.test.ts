@@ -48,7 +48,7 @@ test("its own mistake is owned", () => {
 });
 test("without searches the pieces still tell it", () => {
   const text = recount(resign(game(queen)), new Map());
-  assert.match(text, /^I won a queen around move \d+\.$/);
+  assert.match(text, /^I won a queen around move 3\.$/);
 });
 test("a resignation in a level game, and a clock that decides alone", () => {
   const level = game("e2e4 e7e5 g1f3 b8c6");
