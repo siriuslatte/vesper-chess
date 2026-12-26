@@ -128,44 +128,43 @@ export type Report = {
   model: string;
   config: Config;
 };
-type Entry = { eco: string; title: string; arr: string[] };
-let entries: { book: string; list: Entry[] } | undefined;
+type Named = { name?: string; next: Map<string, Named> };
+let lines: { book: string; root: Named } | undefined;
 /** The lines of the book, read once. A library asks for thousands of games. */
-function entriesOf(book: string) {
-  if (entries?.book === book) return entries.list;
-  const list = book
-    .trim()
-    .split("\n")
-    .slice(1)
-    .map((row) => row.split("\t"))
-    .filter(([, , line]) => line)
-    .map(([eco, title, line]) => ({
-      eco,
-      title,
-      arr: line
-        .replace(/\d+\. /g, "")
-        .trim()
-        .split(" "),
-    }));
-  entries = { book, list };
-  return list;
+function linesOf(book: string) {
+  if (lines?.book === book) return lines.root;
+  const root: Named = { next: new Map() };
+  for (const row of book.trim().split("\n").slice(1)) {
+    const [eco, title, line] = row.split("\t");
+    if (!line) continue;
+    let at = root;
+    for (const san of line
+      .replace(/\d+\. /g, "")
+      .trim()
+      .split(" ")) {
+      if (!at.next.has(san)) at.next.set(san, { next: new Map() });
+      at = at.next.get(san)!;
+    }
+    at.name = eco + " · " + title;
+  }
+  lines = { book, root };
+  return root;
 }
 export function opening(g: RecordGame, book: string) {
   let name = "",
     count = 0;
   if ((g.headers.get("FEN") || INITIAL_FEN) === INITIAL_FEN) {
-    const moves = [...g.moves.mainline()].map((x) => x.san);
-    for (const { eco, title, arr } of entriesOf(book)) {
-      let i = 0;
-      while (i < arr.length && arr[i] === moves[i]) i++;
-      count = Math.max(count, i);
-      if (i === arr.length && i >= Number(name.split("|")[0] || 0))
-        name = i + "|" + eco + " · " + title;
+    let at: Named | undefined = linesOf(book);
+    for (const { san } of g.moves.mainline()) {
+      at = at.next.get(san);
+      if (!at) break;
+      count++;
+      name = at.name ?? name;
     }
   }
   return {
     name:
-      name.split("|")[1] ||
+      name ||
       [g.headers.get("ECO"), g.headers.get("Opening")]
         .filter(Boolean)
         .join(" · "),

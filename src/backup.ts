@@ -4,6 +4,7 @@
 // line says what the file is, then come the saved values, one line for each
 // game and the number of games at the end. Whatever a reader does not know it
 // leaves out, so files of older and newer versions can be read as well.
+import { breather } from "./breathe";
 import { parseGames } from "./game";
 import { activeDays, readLog } from "./progress";
 import type { Report, Row } from "./review";
@@ -199,15 +200,6 @@ export function gameOf(x: unknown): Study | undefined {
       ? x.others.map(reviewOf).filter((r) => r !== undefined)
       : [];
   return game;
-}
-/** Lets the window draw and answer, when the last time is a moment ago. */
-function breather(every = 12) {
-  let last = performance.now();
-  return async () => {
-    if (performance.now() - last < every) return;
-    await new Promise((ok) => setTimeout(ok));
-    last = performance.now();
-  };
 }
 /** Reads a backup, or fails with a reason a person understands. */
 export async function unpack(
