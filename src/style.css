@@ -360,6 +360,21 @@ svg.piece,
   height: 100%;
   pointer-events: none;
 }
+/* An arrow slides out of its square, a little way and quickly. */
+.arrow {
+  animation: arrow-in 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes arrow-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrow {
+    animation: none;
+  }
+}
 .drag {
   width: 13.5cqw;
   height: 13.5cqw;

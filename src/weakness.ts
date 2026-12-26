@@ -468,7 +468,7 @@ export function training(w: Weakness): {
     go: { room: "puzzles", theme: w.theme },
   };
 }
-const said: Record<Kind, string> = {
+export const said: Record<Kind, string> = {
   hung: "left a piece hanging",
   trade: "gave up more than you got back",
   mated: "walked into a mate",

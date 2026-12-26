@@ -35,7 +35,7 @@ import {
 } from "./keeping";
 import type { View } from "./shelf";
 import { demo } from "./game";
-import { note, termsFor } from "./progress";
+import { note, played, termsFor } from "./progress";
 import {
   makePgn,
   parseGames,
@@ -106,7 +106,9 @@ import { HereSheet } from "./here-sheet";
 import { Openings, type Entry } from "./openings";
 import { clocksOf, controlOf, facts } from "./games";
 import { recap } from "./recap";
-import { plain, talk } from "./talk";
+import { joined, plain, talk } from "./talk";
+import { moments, pointer, steps } from "./steps";
+import { growth, remember } from "./memory";
 import { bookNote, handOver } from "./lessons";
 import { catalog, courseOf, familyOf, named } from "./training";
 import { Editor, Settings } from "./tools";
@@ -640,6 +642,11 @@ function App({ initial, env, restored }: Start) {
             key={s.id + "-" + start}
             {...{ s, items, patch, c, theme, tell, show, start, modal }}
             watch={watching}
+            me={me}
+            visit={(id, ply) => {
+              const item = items.find((x) => x.id === id);
+              if (item) open(item, ply, true);
+            }}
             front={front}
             more={news.filter((x) => x.id !== s.id)}
             next={(game) => open(game)}
@@ -871,6 +878,10 @@ type Props = {
   start?: number;
   /** Shows the move at `start` instead of asking for a better one. */
   watch?: boolean;
+  /** The name the student plays under. */
+  me: string;
+  /** Opens another game after one of its half-moves. */
+  visit: (id: string, ply: number) => void;
   /** Set while a review runs here, so the ones in the background wait. */
   front: { current: boolean };
   /** Other reviews that are ready and have not been looked at. */
@@ -895,6 +906,8 @@ function StudyView({
   show,
   start,
   watch,
+  me,
+  visit,
   front,
   more,
   next,
@@ -922,6 +935,9 @@ function StudyView({
   const [stage, stageTo] = useState(""),
     [done, progress] = useState(0),
     [line, setLine] = useState<Playback>(),
+    // The step of the coach at one move, and the moves of a guided review.
+    [leaf, turnTo] = useState({ of: -1, n: 0 }),
+    [tour, setTour] = useState<number[]>([]),
     [retry, setRetry] = useState(start !== undefined && !watch),
     [feedback, say] = useState(""),
     [hint, setHint] = useState("");
@@ -1025,6 +1041,71 @@ function StudyView({
       [game, you, shown?.complete && shown, seen >> 4],
     );
   const reviewMode = tab !== "Analysis";
+  // Earlier games of the student. The latest are enough to remember.
+  const past = useMemo(
+      () =>
+        you && s.report?.complete
+          ? played(
+              items
+                .filter((x) => x.id !== s.id && x.date <= s.date)
+                .sort((a, b) => b.date - a.date)
+                .slice(0, 40),
+              me,
+            )
+          : [],
+      [items.length, s.id, you, me, !!s.report?.complete],
+    ),
+    today = useMemo(
+      () => ({
+        id: s.id,
+        date: s.date,
+        white: you === "white",
+        rows,
+        fen: main.root.fen === INITIAL_FEN ? undefined : main.root.fen,
+      }),
+      [s.id, you, rows, main],
+    ),
+    grown = useMemo(
+      () => (past.length ? growth(past, today) : ""),
+      [past, today],
+    ),
+    saying = useMemo(
+      () =>
+        grown
+          ? { ...saga, parts: [...saga.parts, { weight: 2.5, text: grown }] }
+          : saga,
+      [saga, grown],
+    ),
+    memory = useMemo(
+      () =>
+        r && past.length && !prior
+          ? remember(
+              past,
+              today,
+              r,
+              pre,
+              /in this game\./.test(story?.tip || ""),
+            )
+          : undefined,
+      [r, past, today, prior, story],
+    ),
+    plan = useMemo(
+      () =>
+        r && story
+          ? steps(
+              pre,
+              r,
+              story,
+              rows,
+              !you || r.white === (you === "white"),
+              !!memory,
+            )
+          : [],
+      [r, story, rows, memory, you],
+    ),
+    at = leaf.of === r?.i ? Math.min(leaf.n, plan.length - 1) : 0,
+    // A line that is not a step of the coach takes his place.
+    aside = line && !line.guided;
   // What the review found for this position, when it is on the main line.
   const stored = r?.actual || (!ply ? rows[0]?.best : undefined),
     storedWhite = r?.white ?? main.history[0].turn === "white";
@@ -1182,6 +1263,7 @@ function StudyView({
     setHint("");
     say("");
     setLine(undefined);
+    turnTo({ of: -1, n: 0 });
     setAuto(false);
   }
   useImperativeHandle(showOverview, () => () => {
@@ -1199,7 +1281,7 @@ function StudyView({
     if (reviewMode) setTab("Coach");
   }
   function nav(d: number) {
-    if (line) {
+    if (line && aside) {
       const step = Math.max(0, Math.min(line.moves.length, line.step + d));
       setLine({ ...line, step, auto: false });
       return;
@@ -1218,6 +1300,10 @@ function StudyView({
         return;
       if (e.key === "ArrowLeft") nav(-1);
       else if (e.key === "ArrowRight") nav(1);
+      else if (featured && plan.length && e.key === "ArrowDown")
+        shows(Math.min(plan.length - 1, at + 1));
+      else if (featured && plan.length && e.key === "ArrowUp")
+        shows(Math.max(0, at - 1));
       else if (e.key === "Home") jump(0);
       else if (e.key === "End") jump(length);
       else if (e.key === "Escape") reset();
@@ -1232,25 +1318,77 @@ function StudyView({
     if (!(line?.auto || auto)) return;
     const t = setTimeout(() => {
       if (line) {
+        const end = line.stop ?? line.moves.length;
         setLine({
           ...line,
-          step: Math.min(line.moves.length, line.step + 1),
-          auto: line.step + 1 < line.moves.length,
+          step: Math.min(end, line.step + 1),
+          auto: line.step + 1 < end,
         });
       } else if (selected.tree.children[0]) go([...path, 0], true);
       else setAuto(false);
     }, opt.delay);
     return () => clearTimeout(t);
   }, [line, auto, path, opt.delay]);
+  /** Goes to a step of the coach. The board plays up to its position. */
+  function shows(n: number) {
+    const x = plan[n];
+    if (!r || !x) return;
+    setAuto(false);
+    turnTo({ of: r.i, n });
+    if (!x.show) {
+      setLine(undefined);
+      return;
+    }
+    const { moves, from, to } = x.show,
+      runs = opt.auto && from < to;
+    setLine({
+      title: x.name,
+      base: path.slice(0, ply - 1),
+      moves,
+      step: runs ? from : to,
+      stop: to,
+      auto: runs,
+      guided: true,
+      score: scoreOf(moves),
+    });
+  }
+  /** The evaluation of the line the board shows. */
+  const scoreOf = (moves: string[]) =>
+    r && ([moves[0] === r.actual.pv[0] ? r.actual : r.best, r.white] as const);
+  /** A move the coach names, shown on the board while he goes on. */
+  const point: typeof browse = (_title, moves, _offset, step = 1) =>
+    setLine({
+      title: plan[at].name,
+      base: path.slice(0, ply - 1),
+      moves,
+      step,
+      stop: step,
+      auto: false,
+      guided: true,
+      score: scoreOf(moves),
+    });
+  /** On to the next step, then to the next move or moment. */
+  function onward() {
+    if (at + 1 < plan.length) return shows(at + 1);
+    if (!r || !tour.includes(r.i)) return jump(ply + 1);
+    const i = tour[tour.indexOf(r.i) + 1];
+    if (i !== undefined) return jump(i + 1);
+    setTour([]);
+    reset();
+    setTab("Overview");
+  }
   function browse(title: string, moves: string[], offset = 0, step = 1) {
     setAuto(false);
     // The evaluation of the line itself, when it is one the engine gave.
     const ideas =
         tab === "Analysis" ? (analysis?.lines ?? line?.ideas) : undefined,
       // The reply is the rest of the line that was played.
-      scored = [r?.best, r?.actual, r?.second].find((l) =>
-        l?.pv.join().endsWith(moves.join()),
-      ),
+      scored = [
+        r?.best,
+        r && joined({ r, rows }).actual,
+        r?.actual,
+        r?.second,
+      ].find((l) => l?.pv.join().endsWith(moves.join())),
       threat = r?.threat?.pv === moves && r.threat,
       idea = ideas?.find((l) => l.pv === moves);
     setLine({
@@ -1481,9 +1619,9 @@ function StudyView({
     ));
   const pv = line ? sans(view.p, line.moves) : [];
   // What the coach said stays in sight while a line of the review plays.
-  const better = line?.title === "Best line" && story?.better,
+  const better = aside && line.title === "Best line" && story?.better,
     told =
-      line && r && story && reviewMode
+      line && aside && r && story && reviewMode
         ? {
             mood: better ? ("happy" as const) : moodOf(r.label),
             title: better
@@ -1492,7 +1630,7 @@ function StudyView({
             children: (
               <Said
                 text={better || story.why}
-                r={r}
+                r={joined({ r, rows })}
                 browse={browse}
                 playing={line}
               />
@@ -1502,7 +1640,9 @@ function StudyView({
   const overview =
     !line && !retry && tab === "Overview" && !!own.length && onMain;
   const featured =
-    reviewMode && !retry && !line && tab === "Coach" ? r : undefined;
+      reviewMode && !retry && !aside && tab === "Coach" ? r : undefined,
+    here = featured && plan[at],
+    pointed = here && pointer(here, featured, line);
   const resultTag = tag(g, "Result");
   const gameTitle =
     op.name ||
@@ -1588,9 +1728,11 @@ function StudyView({
             marks={
               retry && hint.length === 2
                 ? [hint]
-                : featured && opt.coach
-                  ? [...featured.marks, given(featured) || ""]
-                  : []
+                : here && opt.coach && (line || here.id !== "idea")
+                  ? here.marks
+                  : featured && opt.coach && !line
+                    ? [...featured.marks, given(featured) || ""]
+                    : []
             }
             badge={opt.badges && !line && !retry ? r?.label : undefined}
             arrows={
@@ -1598,20 +1740,28 @@ function StudyView({
                 ? hint.length > 2
                   ? [hint]
                   : []
-                : featured
-                  ? [
-                      // The best move itself is on the board already.
-                      opt.best && featured.best.pv[0] !== featured.actual.pv[0]
-                        ? featured.best.pv[0]
-                        : "",
-                      ...(opt.coach && last
-                        ? featured.marks.map((t) => last.slice(2, 4) + t)
-                        : []),
-                    ]
-                  : analysis && opt.best && !line
-                    ? [analysis.lines[0].pv[0]]
+                : pointed
+                  ? (pointed.tone === "best" ? opt.best : opt.coach)
+                    ? [pointed.move]
                     : []
+                  : here && line
+                    ? []
+                    : featured
+                      ? [
+                          // The best move itself is on the board already.
+                          opt.best &&
+                          featured.best.pv[0] !== featured.actual.pv[0]
+                            ? featured.best.pv[0]
+                            : "",
+                          ...(opt.coach && last
+                            ? featured.marks.map((t) => last.slice(2, 4) + t)
+                            : []),
+                        ]
+                      : analysis && opt.best && !line
+                        ? [analysis.lines[0].pv[0]]
+                        : []
             }
+            tones={pointed && [pointed.tone]}
           />
         </div>
         {player(!flip)}
@@ -1632,7 +1782,9 @@ function StudyView({
             title="Start"
             disabled={retry}
             onClick={() =>
-              line ? setLine({ ...line, step: 0, auto: false }) : jump(0)
+              line && aside
+                ? setLine({ ...line, step: 0, auto: false })
+                : jump(0)
             }
           >
             <Icon name="first" />
@@ -1650,16 +1802,16 @@ function StudyView({
             title="Autoplay"
             disabled={retry}
             onClick={() =>
-              line
+              line && aside
                 ? setLine({
                     ...line,
                     auto: !line.auto,
                     step: line.step === line.moves.length ? 0 : line.step,
                   })
-                : setAuto(!auto)
+                : go(path, !auto)
             }
           >
-            <Icon name={line?.auto || auto ? "pause" : "play"} />
+            <Icon name={(aside && line.auto) || auto ? "pause" : "play"} />
           </button>
           <button
             className="ply-step"
@@ -1673,7 +1825,7 @@ function StudyView({
             title="End"
             disabled={retry}
             onClick={() =>
-              line
+              line && aside
                 ? setLine({ ...line, step: line.moves.length, auto: false })
                 : jump(length)
             }
@@ -1714,14 +1866,14 @@ function StudyView({
         </div>
       </div>
       <section
-        className={"report " + (retry || line ? "study" : tab.toLowerCase())}
+        className={"report " + (retry || aside ? "study" : tab.toLowerCase())}
       >
-        {(retry || line) && (
+        {(retry || aside) && (
           <div className="title">
             <h2>{retry ? "Practice position" : line?.title}</h2>
           </div>
         )}
-        {!retry && !line && (
+        {!retry && !aside && (
           <div className="tabs">
             {(["Overview", "Coach", "Analysis"] as const).map((t, i) => (
               <button
@@ -1729,6 +1881,7 @@ function StudyView({
                 aria-pressed={tab === t}
                 key={t}
                 onClick={() => {
+                  if (line) reset();
                   setTab(t);
                   if (i === 1 && !ply && length) go([0]);
                 }}
@@ -1747,7 +1900,7 @@ function StudyView({
           </div>
         )}
         <div className="content">
-          {line ? (
+          {line && aside ? (
             <>
               {told && <Talk {...told} />}
               <MoveLine
@@ -1922,7 +2075,7 @@ function StudyView({
                     ))}
                 </div>
               )}
-              {!!own.length && <Summary recap={saga} jump={jump} />}
+              {!!own.length && <Summary recap={saying} jump={jump} />}
               <Overview
                 g={g}
                 rows={own}
@@ -1941,7 +2094,21 @@ function StudyView({
             </>
           ) : r ? (
             <Coach
-              {...{ r, p: pre, browse, theme, flip }}
+              r={joined({ r, rows })}
+              {...{ p: pre, theme, flip, steps: plan, at, memory, visit }}
+              browse={browse}
+              point={point}
+              go={shows}
+              playing={line}
+              whom={(id) => {
+                const x = items.find((x) => x.id === id),
+                  white = past.find((x) => x.id === id)?.white;
+                return (
+                  x?.pgn.match(
+                    white ? /\[Black "([^"]+)"/ : /\[White "([^"]+)"/,
+                  )?.[1] || ""
+                );
+              }}
               story={story!}
               lastBook={
                 r.label === "Book" && !!rows[ply] && rows[ply].label !== "Book"
@@ -1984,7 +2151,7 @@ function StudyView({
               )}
             </>
           )}
-          {!line && !retry && (
+          {!aside && !retry && (
             <>
               {!onMain && (
                 <div className="wrap">
@@ -2028,7 +2195,7 @@ function StudyView({
             </>
           )}
         </div>
-        {line && (
+        {aside && (
           <div className="guideStart">
             <button className="primary wide" onClick={reset}>
               Return to position
@@ -2059,7 +2226,12 @@ function StudyView({
             p={pre}
             browse={browse}
             retry={begin}
-            next={ply < rows.length ? () => jump(ply + 1) : undefined}
+            next={
+              at + 1 < plan.length ||
+              (tour.includes(featured.i) ? true : ply < rows.length)
+                ? onward
+                : undefined
+            }
           />
         )}
         {overview && !(again && !busy) && (
@@ -2068,11 +2240,14 @@ function StudyView({
               className="primary wide"
               onClick={() => {
                 setFilter("All moves");
-                const first =
-                  rows.find((x) => matchesSide(x) && isKey(x)) ||
-                  rows.find(matchesSide) ||
-                  rows[0];
-                jump(first.i + 1);
+                // The moves of the student, when it is known who that is.
+                const mine = rows.filter(
+                    (x) =>
+                      matchesSide(x) && (!you || x.white === (you === "white")),
+                  ),
+                  list = moments(mine).map((x) => x.i);
+                setTour(list);
+                jump((list[0] ?? (mine[0] || rows[0]).i) + 1);
               }}
             >
               Start guided review <Icon name="arrow" size={23} />
@@ -2126,7 +2301,7 @@ function StudyView({
           {!busy &&
             !!length &&
             !retry &&
-            !line &&
+            !aside &&
             (tab === "Analysis" || !!rows.length) && (
               <button
                 aria-expanded={again}
@@ -2184,8 +2359,12 @@ function StudyView({
                     <Icon name="back" size={15} />
                   </button>
                   <strong>
-                    {momentIndex < 0 ? "–" : momentIndex + 1} /{" "}
-                    {filtered.length}
+                    {/* A guided review counts its own moments. */}
+                    {r && tour.includes(r.i)
+                      ? tour.indexOf(r.i) + 1 + " / " + tour.length
+                      : (momentIndex < 0 ? "–" : momentIndex + 1) +
+                        " / " +
+                        filtered.length}
                   </strong>
                   <button title="Next key moment" onClick={() => keyMoment(1)}>
                     <Icon name="next" size={15} />

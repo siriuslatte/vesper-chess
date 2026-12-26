@@ -433,6 +433,81 @@ body {
   background: #33302a;
   border-color: #574e3b;
 }
+/* The steps of a key moment. The line under them fills as they are seen. */
+.coach-steps {
+  display: flex;
+  gap: 5px;
+  margin: 0 0 12px;
+}
+.coach-steps button {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 2px 8px;
+  border-radius: 0;
+  border-bottom: 3px solid var(--line);
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+.coach-steps button:hover {
+  color: white;
+}
+.coach-steps [data-seen] {
+  border-color: #5f7a43;
+}
+.coach-steps [aria-selected="true"] {
+  border-color: #96c161;
+  color: white;
+}
+.in-steps .bubble {
+  animation: step-in 0.22s ease-out;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+.in-steps .bubble-head > svg {
+  color: #a5802a;
+}
+/* Boards from earlier games. */
+.coach-memory {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.coach-memory button {
+  display: grid;
+  gap: 7px;
+  padding: 8px 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--deep);
+  font-size: 13px;
+}
+.coach-memory button:hover {
+  border-color: var(--line-bright);
+  background: var(--surface);
+}
+.coach-memory .diagram {
+  overflow: hidden;
+  border-radius: 6px;
+}
+.coach-memory span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .in-steps .bubble {
+    animation: none;
+  }
+}
 /* A move in the words of the coach shows its position on the board. */
 .said-move {
   display: inline;

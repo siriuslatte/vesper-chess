@@ -14,6 +14,9 @@ import { display, type Line } from "./shared";
 import type { Study } from "./store";
 import { dayOf } from "./tactics";
 import { Ways } from "./ways";
+import { Diagram } from "./board";
+import type { Memory } from "./memory";
+import type { Step } from "./steps";
 import type { Chess } from "chessops/chess";
 export const tag = (g: RecordGame, s: string) =>
   g.headers.get(s) === "?" ? "" : g.headers.get(s) || "";
@@ -210,6 +213,10 @@ export type Playback = {
   moves: string[];
   step: number;
   auto: boolean;
+  /** Where it stops by itself, when that is before the end. */
+  stop?: number;
+  /** A step of the coach, who stays beside the board while it plays. */
+  guided?: boolean;
   /** How the engine rates the line, and whether White is to move in it. */
   score?: readonly [Line, boolean];
   /** The suggestions the line was picked from, to go on to another one. */
@@ -267,41 +274,125 @@ export function Coach({
   lastBook,
   theme,
   flip,
+  steps,
+  at,
+  go,
+  point,
+  playing,
+  memory,
+  whom,
+  visit,
 }: CoachPosition & {
   story: Talk;
   lastBook: boolean;
   theme: Theme;
   flip: boolean;
+  /** What there is to go through, or nothing for a move that needs no more. */
+  steps: Step[];
+  at: number;
+  go: (n: number) => void;
+  /** Shows a move of a step on the board. */
+  point: Browse;
+  playing?: { moves: string[]; step: number };
+  /** What the coach remembers of earlier games, shown in the last step. */
+  memory?: Memory;
+  /** The opponent of an earlier game. */
+  whom: (game: string) => string;
+  visit: (game: string, i: number) => void;
 }) {
   const actual = sans(p, r.actual.pv),
     best = sans(p, r.best.pv),
     v = r.verification,
-    score = display(r.actual, r.white);
+    step = steps[at],
+    after = step?.id === "better",
+    lesson = step?.id === "habit",
+    boards = lesson ? memory?.cases : undefined,
+    score = display(after ? r.best : r.actual, r.white);
   return (
     <>
-      <div className="talk brief told">
-        <Guide mood={moodOf(r.label)} />
-        <div className="bubble">
+      {!!steps.length && (
+        <div className="coach-steps" role="tablist" aria-label="Steps">
+          {steps.map((x, i) => (
+            <button
+              key={x.id}
+              role="tab"
+              aria-selected={i === at}
+              data-seen={i < at || undefined}
+              onClick={() => go(i)}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={"talk brief told" + (step ? " in-steps" : "")}>
+        <Guide
+          mood={
+            after || (lesson && memory?.good)
+              ? "happy"
+              : lesson
+                ? "calm"
+                : moodOf(r.label)
+          }
+        />
+        <div className="bubble" key={step?.id}>
           <div className="bubble-head">
-            <Badge name={r.label} />
+            {lesson ? (
+              <Icon name="bulb" size={22} />
+            ) : (
+              <Badge name={after ? "Best" : r.label} />
+            )}
             <h2>
-              {actual[0]}{" "}
-              {r.forced && r.label === "Best"
-                ? "is forced"
-                : lastBook
-                  ? "is the last book move"
-                  : verdicts[r.label]}
+              {lesson ? step.name : after ? best[0] : actual[0]}{" "}
+              {lesson
+                ? ""
+                : after
+                  ? "was stronger"
+                  : r.forced && r.label === "Best"
+                    ? "is forced"
+                    : lastBook
+                      ? "is the last book move"
+                      : verdicts[r.label]}
             </h2>
-            <span className={"eval" + (score.startsWith("−") ? " dark" : "")}>
-              {score}
-            </span>
+            {!lesson && (
+              <span className={"eval" + (score.startsWith("−") ? " dark" : "")}>
+                {score}
+              </span>
+            )}
           </div>
           <p>
-            <Said text={story.why} {...{ r, browse }} />
+            {step ? (
+              <>
+                {lesson && memory && memory.text + " "}
+                <Said text={step.text} browse={point} {...{ r, playing }} />
+              </>
+            ) : (
+              <Said text={story.why} {...{ r, browse }} />
+            )}
           </p>
         </div>
       </div>
-      {story.better && (
+      {!!boards?.length && (
+        <div className="coach-memory">
+          {boards.map((x) => (
+            <button
+              key={x.id}
+              title="Open this game"
+              onClick={() => visit(x.game, x.i)}
+            >
+              <Diagram
+                p={x.p}
+                theme={theme}
+                flip={!x.white}
+                last={x.last}
+                marks={x.marks}
+              />
+              <span>{whom(x.game)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!step && story.better && (
         <div className="better">
           <Badge name="Best" />
           <p>
@@ -309,13 +400,13 @@ export function Coach({
           </p>
         </div>
       )}
-      {story.tip && (
+      {!step && story.tip && (
         <div className="better habit">
           <Icon name="bulb" size={21} />
           <p>{story.tip}</p>
         </div>
       )}
-      <Ways {...{ r, p, browse, theme, flip }} />
+      {!boards?.length && <Ways {...{ r, p, browse, theme, flip }} />}
       <details className="evidence">
         <summary>Engine details</summary>
         <div className="compare">

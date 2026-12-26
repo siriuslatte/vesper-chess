@@ -78,7 +78,11 @@ export type Talk = {
   tip?: string;
   /** The heart of a slip as a clause: "Nxd5 simply takes your knight". */
   point?: string;
+  /** The same story in the order a coach shows it on a board. */
+  told: Told[];
 };
+/** One thing a coach shows: what a move was for, or what came of it. */
+export type Told = { part: "idea" | "catch"; text: string };
 export type Scene = {
   /** The position before the move. */
   p: Chess;
@@ -212,7 +216,7 @@ const turned = (b: Chess, c: Color) => {
 };
 
 /** The played line goes on with the best answer of the next search. */
-function joined(s: Scene) {
+export function joined(s: Pick<Scene, "r" | "rows">): Row {
   const { r, rows } = s,
     next = rows?.[r.i + 1],
     [move, reply] = r.actual.pv,
@@ -2815,11 +2819,24 @@ export function talk(s: Scene): Talk {
 
   // ---- Putting it together. ----
   const out: string[] = [];
-  let point: string | undefined;
+  let point: string | undefined, shown: [string[], string[]] | undefined;
+  /** Repeats go, whichever of the two parts they stand in. */
+  const parts = ([first, then]: [string[], string[]]): Told[] => {
+    const kept = once([...first, ...then]),
+      // What stands in both is said where it comes first.
+      idea = kept.filter((x) => first.includes(x)),
+      rest = kept.filter((x) => !idea.includes(x)),
+      text = (list: string[]) => list.map(sentence).join(" ");
+    return [
+      ...(idea.length ? [{ part: "idea" as const, text: text(idea) }] : []),
+      ...(rest.length ? [{ part: "catch" as const, text: text(rest) }] : []),
+    ];
+  };
   const mate = r.actual.mate;
   if (mate === 1 || q.isCheckmate()) {
     out.push(mine ? "Checkmate, well done" : "Checkmate", net());
-    return { why: out.filter(Boolean).map(sentence).join(" ") };
+    const why = out.filter(Boolean).map(sentence).join(" ");
+    return { why, told: [{ part: "idea", text: why }] };
   }
   const last = rows[r.i - 1],
     slipped = last && /Mistake|Blunder/.test(last.label);
@@ -3422,6 +3439,14 @@ export function talk(s: Scene): Talk {
               ", but there was a stronger move",
             ]),
       );
+    const intro = out.slice(0, -1),
+      aim = idea || (intro.length ? "" : tellIt(main));
+    shown = [
+      [...intro, aim],
+      problem.length
+        ? [problem[0].replace(/^it (?=gives|allows|runs)/, played[0] + " ")]
+        : ["there was something better"],
+    ];
     // After a sentence about the move before, "it" would be that one.
     const k = out.length - 1;
     if (k > 0 && /^it (gives|allows|runs)/.test(out[k]))
@@ -3430,6 +3455,7 @@ export function talk(s: Scene): Talk {
     if (s.mode) {
       return;
     }
+    const from = out.length - problem.slice(1).length;
     // First where the game stands after the move, then what came of it.
     if (!mine && !mate && !had) {
       const danger = merits().find((x) => /^watch out/.test(x.text));
@@ -3439,6 +3465,7 @@ export function talk(s: Scene): Talk {
     if (!/\bmate\b|game is over/.test(text)) out.push(swing());
     out.push(answered(text));
     out.push(haste());
+    shown[1].push(...out.slice(from));
   }
 
   // Something is always said, even about a small move.
@@ -3452,6 +3479,8 @@ export function talk(s: Scene): Talk {
       !!(r.best.mate && r.best.mate > 0 && !(mate && mate > 0)));
   return {
     why: once(out).map(sentence).join(" "),
+    // The first sentence of praise is about the move, the rest says why.
+    told: parts(shown ?? [out.slice(0, 1), out.slice(1)]),
     better: show ? sentence(stronger()) : undefined,
     tip: lesson(),
     point,

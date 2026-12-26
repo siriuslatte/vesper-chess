@@ -3,10 +3,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import replyData from "../assets/replies.json";
 import often from "../assets/theory.json";
-import { arrow } from "./arrow";
 import { Icon, Piece, type Theme } from "./art";
 import { Badge } from "./badge";
-import { Board, Diagram } from "./board";
+import { Arrow, Board, Diagram } from "./board";
 import { Guide } from "./coach";
 import { courses } from "./courses";
 import { exercisesIn, type Mine, type PageProps } from "./games";
@@ -626,15 +625,11 @@ function Weak({
           />
           <svg viewBox="0 0 8 8" aria-hidden>
             {[x.row.best.pv[0], x.g.ucis[x.ply]].map((m, i) => (
-              <path
+              <Arrow
                 key={i}
-                fill={i ? "#ba5a39" : "#2c8fc2"}
-                stroke="#ffffff73"
-                strokeWidth=".04"
-                d={arrow(
-                  middle(m.slice(0, 2), side),
-                  middle(m.slice(2, 4), side),
-                )}
+                tone={i ? "threat" : "best"}
+                from={middle(m.slice(0, 2), side)}
+                to={middle(m.slice(2, 4), side)}
               />
             ))}
           </svg>

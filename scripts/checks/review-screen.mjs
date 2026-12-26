@@ -116,6 +116,19 @@ export default async function check(t) {
       await still();
       await sound(name + " at " + w);
       if (name !== "Analysis") await whole(name + " at " + w);
+      if (name === "Coach") {
+        // Every step of a key moment is seen whole as well.
+        const steps = page.locator(".coach-steps button");
+        assert.ok((await steps.count()) > 1, "A key moment has steps");
+        for (let i = 1; i < (await steps.count()); i++) {
+          await steps.nth(i).click();
+          await still();
+          await sound("Step " + i + " at " + w);
+          await whole("Step " + i + " at " + w);
+          await shot(w + "-step-" + i);
+        }
+        await steps.first().click();
+      }
       await shot(w + "-" + name.toLowerCase());
     }
   }
@@ -150,6 +163,17 @@ export default async function check(t) {
   await page.locator(".review-line-tip").waitFor();
   await shot("tip");
   await page.mouse.move(5, 5);
+  // "Next" goes through the steps and then to the next move.
+  const step = page.locator(".coach-steps [aria-selected=true]"),
+    names = await page.locator(".coach-steps button").allInnerTexts(),
+    from = Number(await line.getAttribute("aria-valuenow"));
+  for (const name of names.slice(1)) {
+    await page.locator(".coach-actions .primary").click();
+    assert.equal(await step.innerText(), name);
+    await page.locator(".board .arrows path").first().waitFor();
+  }
+  await page.locator(".coach-actions .primary").click();
+  assert.equal(Number(await line.getAttribute("aria-valuenow")), from + 1);
   // The two boards: the move as played and the better one.
   await pin.click();
   // The label is gone as soon as its move is on the board.

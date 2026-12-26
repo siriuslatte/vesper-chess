@@ -55,6 +55,10 @@ On Home, under **Your games**, pick Chess.com or Lichess, type the user name and
 
 The coach comments every move the way a person beside you would: what the move does, what the other side threatens or answers, what the better move was for and how it goes on from there, and how it all fits the game so far. After a slip there is sometimes a habit to take along, and when the same slip comes back in one game, he says so. When he knows which side was yours (a connected account, a bot game, or the side chosen in the move list), he talks to you: “Rd2 hits your queen on e2, and they win time.” Without a side he speaks of White and Black. The Overview tells the story of the whole game in a few sentences. Click a move in the text to see it on the board.
 
+Key moments go in steps: what the move was after, what it overlooked, what the better move is about, and something for the next time. Each step plays on the board with one arrow: blue for the better move, red for a threat, gold for an idea. **Start guided review** goes through the three to six moments that decided the game.
+
+The coach also remembers. “That’s the third knight left hanging this week” comes with the boards of the earlier games, and a click opens them. He counts only reviewed games before the one on the board, and he notices when you take a chance you used to miss.
+
 Every statement is checked on the board or follows an engine line. Material is counted when the captures are over. The words are put together in `src/talk.ts`, what he sees on the board is in `src/sense.ts`. No text is sent anywhere, and there is no read-aloud.
 
 ## Puzzles
