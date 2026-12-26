@@ -28,18 +28,24 @@ const cudaOptions = {
 };
 const digest = (x: unknown) =>
   createHash("sha256").update(JSON.stringify(x)).digest("hex");
-const hashes = new Map<string, string>();
+const hashes = new Map<string, Promise<string>>();
+async function hash(file: string) {
+  const h = createHash("sha256");
+  for await (const b of createReadStream(file)) h.update(b);
+  return h.digest("hex");
+}
 async function fingerprint(file: string) {
   if (!file) return "";
   const st = statSync(file),
     key = [file, st.mtimeMs, st.size].join("/");
   if (st.isDirectory()) return key;
-  if (!hashes.has(key)) {
-    const h = createHash("sha256");
-    for await (const b of createReadStream(file)) h.update(b);
-    hashes.set(key, h.digest("hex"));
+  let known = hashes.get(key);
+  if (!known) {
+    // The promise is kept, so searches that start together read it once.
+    hashes.set(key, (known = hash(file)));
+    known.catch(() => hashes.delete(key));
   }
-  return hashes.get(key);
+  return known;
 }
 export const pathsAt = (base: string): Paths => ({
   sf: join(base, "sf", "stockfish", "stockfish-windows-x86-64-universal.exe"),
@@ -390,7 +396,9 @@ export class Pool {
   ) {
     return new Promise<T>((resolve, reject) => {
       const lane = engine === "sf" && interactive ? "front" : engine,
-        width = engine === "sf" ? parallel(c.threads) : 1;
+        // Quiet work leaves most of the processor alone.
+        most = gentle ? Math.max(1, Math.floor(cpus().length / 3)) : Infinity,
+        width = engine === "sf" ? Math.min(parallel(c.threads), most) : 1;
       this.lanes[lane].add(interactive, width, async (slot) => {
         const stop = () => {
           if (this.stopped || signal?.aborted) throw Error("Canceled");

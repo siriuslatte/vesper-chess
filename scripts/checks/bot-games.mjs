@@ -83,7 +83,6 @@ export default async function check(t) {
   await room("Library");
   await page.locator(".game").filter({ hasText: "Arden" }).first().click();
   await page.locator(".review-workspace").waitFor();
-  await page.getByLabel("Side", { exact: true }).selectOption("Both");
   await page.locator(".moves .move").nth(8).click();
   await views("review");
   await button("Play from here").click();
@@ -450,7 +449,6 @@ export default async function check(t) {
     .then((all) => all.reduce((n, x) => n + +x, 0));
   assert.equal(counted, later);
   // The moves from before it are in the list, without a verdict.
-  await page.getByLabel("Side", { exact: true }).selectOption("Both");
   const given = page.locator(".moves .move[data-given]");
   assert.equal(await given.count(), 24);
   assert.equal(await given.locator(".badge").count(), 0);

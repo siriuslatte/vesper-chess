@@ -55,8 +55,13 @@ function waiting() {
 }
 /** The newest game of the library, ready to show. */
 function latest(items: Study[]) {
-  const s = [...items].sort((a, b) => b.date - a.date).find((x) => !x.example);
-  if (!s) return;
+  for (const s of [...items].sort((a, b) => b.date - a.date)) {
+    const found = !s.example && shown(s);
+    if (found) return found;
+  }
+}
+/** A game for the card. A board nobody has moved on yet is not one. */
+function shown(s: Study) {
   try {
     const g = parseGames(s.pgn)[0],
       { history, root } = mainTrace(g),
@@ -66,6 +71,7 @@ function latest(items: Study[]) {
       };
     const side = s.match?.side || s.own,
       white = side ? side === "White" : undefined;
+    if (!root.moves.length) return;
     return {
       s,
       p: history.at(-1)!,

@@ -1,10 +1,9 @@
 // What the student did each day, how the games are going, and what to train
 // next. All of it is worked out from what is already saved on this computer.
 import { accuracy, rated, sideAccuracy } from "./accuracy";
-import { parseGames } from "./game";
 import { termsOf } from "./level";
 import { lessons } from "./endings";
-import { sideOf, takenUp } from "./mistakes";
+import { gameOf, sideOf, takenUp } from "./mistakes";
 import { dayOf, themeOf, type Kept } from "./tactics";
 import type { Book } from "./training";
 import type { Row } from "./review";
@@ -133,7 +132,7 @@ export type Played = {
 };
 /** How a saved game was played. A bot's clock says nothing about its moves. */
 export function termsFor(s: Study) {
-  const terms = termsOf(parseGames(s.pgn)[0]);
+  const terms = termsOf(gameOf(s));
   return s.match ? { fen: terms.fen, ratings: terms.ratings } : terms;
 }
 /** The student's own reviewed games, oldest first. */

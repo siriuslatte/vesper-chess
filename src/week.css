@@ -250,20 +250,6 @@
   position: absolute;
   inset: 0;
 }
-.week-board .week-played,
-.week-board .week-better {
-  stroke: #ffffff80;
-  stroke-width: 0.025;
-  stroke-linejoin: round;
-  opacity: 0.92;
-}
-.week-board .week-played {
-  fill: #dd7a5f;
-}
-/* Blue, as everywhere on a board: green would drown in the squares. */
-.week-board .week-better {
-  fill: #5b9bd5;
-}
 .week-facts {
   display: grid;
   grid-template-columns: minmax(0, auto);

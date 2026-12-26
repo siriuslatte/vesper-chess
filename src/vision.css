@@ -505,7 +505,7 @@
   width: 27px;
   height: 27px;
   flex: none;
-  filter: saturate(0.7) drop-shadow(0 0 0.6px #20241c);
+  filter: var(--mute) drop-shadow(0 0 0.6px #20241c);
 }
 .vision-dial {
   position: relative;
@@ -651,7 +651,7 @@
 .vision-places .piece {
   width: 28px;
   height: 28px;
-  filter: saturate(0.7) drop-shadow(0 0 0.9px #f4f3ea)
+  filter: var(--mute) drop-shadow(0 0 0.9px #f4f3ea)
     drop-shadow(0 0 0.9px #f4f3ea);
 }
 .vision-rounds {

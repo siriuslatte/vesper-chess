@@ -32,6 +32,7 @@ import { sound } from "./sound";
 import { Rush } from "./rush-room";
 import { Vision } from "./vision-room";
 import { Guess } from "./guess-room";
+import { MoveLine } from "./score";
 import "./train.css";
 type Run =
   | {
@@ -449,17 +450,6 @@ function Session({
   );
 }
 const cheers = ["Solved!", "Exactly!", "Well spotted!", "That’s it!"];
-/** Moves as they are written in a game, with their numbers. */
-function numbered(first: Chess, sans: string[]) {
-  let n = first.fullmoves,
-    white = first.turn === "white";
-  return sans.map((san, i) => {
-    const text = (white ? n + ". " : i ? "" : n + "... ") + san;
-    if (!white) n++;
-    white = !white;
-    return text;
-  });
-}
 function Solve({
   task,
   skin,
@@ -797,14 +787,11 @@ function Solve({
           )}
           {puzzle && (
             // It is there from the start, so nothing jumps with the first move.
-            <div className="strip">
-              {numbered(
-                line!.history[0],
-                line!.sans.slice(0, Math.min(step, total)),
-              ).map((x, i) => (
-                <span key={i}>{x}</span>
-              ))}
-            </div>
+            <MoveLine
+              first={line!.history[0]}
+              count={Math.min(step, total, line!.sans.length)}
+              cell={(i) => <span>{line!.sans[i]}</span>}
+            />
           )}
           {!(done && shown) && (
             <Standing

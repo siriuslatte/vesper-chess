@@ -1,0 +1,107 @@
+/* A score sheet: number, White, Black. */
+.score-sheet {
+  display: block;
+  min-height: 0;
+  overflow: auto;
+}
+.score-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  min-height: 31px;
+  padding: 1px 4px 1px 0;
+  border-radius: 5px;
+}
+.score-row:nth-child(even) {
+  background-color: #282b2a;
+}
+.score-row small {
+  padding-right: 9px;
+  text-align: right;
+  color: #8b9287;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.score-row > span,
+.score-row > b {
+  padding: 4px 7px;
+  color: #dfe4da;
+  font-size: 14px;
+  font-weight: 600;
+}
+.score-row > span {
+  color: #8b9287;
+}
+.score-sheet .on,
+.score-sheet [data-last] {
+  border-radius: 5px;
+  background-color: #495e39;
+  color: #f2f6ec;
+}
+.score-sheet .move {
+  justify-content: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.score-sheet .move:hover {
+  background-color: #373c37;
+}
+.score-sheet .move.on {
+  background-color: #495e39;
+  color: #f2f6ec !important;
+}
+/* Only moves worth a look carry an icon. The others keep its place free, so
+   all moves start in one line. A long move may use some of it. */
+.score-sheet .move .badge {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.score-sheet .move .slot {
+  flex: 0 1 18px;
+}
+/* While one kind of move is looked for, the others step back. */
+.score-sheet .move[data-dim]:not(.on) {
+  opacity: 0.38;
+}
+/* Moves of a review that were on the board before its game began. */
+.score-sheet .move[data-given] {
+  color: var(--muted);
+  font-weight: 500;
+}
+/* A line in running text. */
+.pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+.pair small {
+  color: #8b9287;
+  font-size: 0.9em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.strip .pair button {
+  padding: 3px 4px;
+}
+@media (max-width: 1180px) {
+  .score-row {
+    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .score-row small {
+    padding-right: 6px;
+  }
+  .score-sheet .move {
+    gap: 3px;
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}

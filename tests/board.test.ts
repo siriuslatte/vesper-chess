@@ -42,15 +42,22 @@ test("long jumps do not animate", () => {
   );
 });
 
-test("knight arrows turn a corner and other arrows stay straight", () => {
+test("arrows grow towards their head and a knight's flows around its corner", () => {
   const points = (d: string) =>
-    d
-      .slice(1, -1)
-      .split("L")
-      .map((p) => p.split(" ").map(Number));
-  // Straight arrows have seven points. The bend adds one on each side.
-  assert.equal(points(arrow([0.5, 0.5], [4.5, 4.5])).length, 7);
-  assert.equal(points(arrow([1.5, 7.5], [1.5, 5.5])).length, 7);
+    [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)(?=[A-Z ]|$)/g)].map((m) => [
+      +m[1],
+      +m[2],
+    ]);
+  // Straight up the board: thin at the tail, wider before the head.
+  const up = points(arrow([1.5, 7.5], [1.5, 3.5]));
+  const wide = (from: number, to: number) =>
+    Math.max(
+      ...up
+        .filter(([, y]) => y > from && y < to)
+        .map(([x]) => Math.abs(x - 1.5)),
+    );
+  assert.ok(wide(7, 7.4) < 0.07);
+  assert.ok(wide(3.5, 4) > 0.2);
   for (const [dx, dy] of [
     [1, 2],
     [2, 1],
@@ -61,14 +68,12 @@ test("knight arrows turn a corner and other arrows stay straight", () => {
     [-1, -2],
     [-2, 1],
   ]) {
-    const all = points(arrow([4, 4], [4 + dx, 4 + dy]));
-    assert.equal(all.length, 9);
-    const tip = all[4];
-    assert.ok(Math.hypot(tip[0] - 4 - dx, tip[1] - 4 - dy) < 0.05);
-    // The outline reaches the square two steps along the long leg.
-    const corner = Math.abs(dx) > Math.abs(dy) ? [4 + dx, 4] : [4, 4 + dy];
-    assert.ok(
-      all.some((p) => Math.hypot(p[0] - corner[0], p[1] - corner[1]) < 0.15),
-    );
+    const all = points(arrow([4, 4], [4 + dx, 4 + dy])),
+      near = (x: number, y: number) =>
+        Math.min(...all.map((p) => Math.hypot(p[0] - x, p[1] - y)));
+    assert.ok(near(4 + dx, 4 + dy) < 0.05, "ends on its square");
+    // The long leg first: it comes by the corner without a sharp turn.
+    const [x, y] = Math.abs(dx) > Math.abs(dy) ? [4 + dx, 4] : [4, 4 + dy];
+    assert.ok(near(x, y) < 0.4 && near(x, y) > 0.05);
   }
 });

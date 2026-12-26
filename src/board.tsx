@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useRef } from "react";
+import { useId, useLayoutEffect, useState, useRef } from "react";
 import type { Chess } from "chessops/chess";
 import type { Board as Grid } from "chessops/board";
 import { makeBoardFen, makePiece } from "chessops/fen";
@@ -10,6 +10,56 @@ import { listener, pieces } from "./hear";
 import { sound } from "./sound";
 import { arrow } from "./arrow";
 import { Badge } from "./badge";
+/** What an arrow is about: the better move, a threat, an idea or your own. */
+export type Tone = "best" | "threat" | "idea" | "own";
+const tones: Record<Tone, string> = {
+  best: "#3fa7d6",
+  threat: "#e0633f",
+  idea: "#dda23c",
+  own: "#e58e3b",
+};
+/** An arrow that grows out of its square. It moves in when it is new. */
+export function Arrow({
+  from: [x, y],
+  to: [u, v],
+  tone,
+}: {
+  from: [number, number];
+  to: [number, number];
+  tone: Tone;
+}) {
+  const id = useId(),
+    far = Math.hypot(u - x, v - y) || 1,
+    color = tones[tone];
+  return (
+    <>
+      <linearGradient
+        id={id}
+        gradientUnits="userSpaceOnUse"
+        x1={x}
+        y1={y}
+        x2={u}
+        y2={v}
+      >
+        <stop offset=".08" stopColor={color} stopOpacity=".25" />
+        <stop offset=".55" stopColor={color} stopOpacity=".85" />
+        <stop offset="1" stopColor={color} stopOpacity=".94" />
+      </linearGradient>
+      <path
+        className="arrow"
+        data-tone={tone}
+        fill={`url(#${id})`}
+        d={arrow([x, y], [u, v])}
+        style={
+          {
+            "--dx": ((x - u) / far) * 0.4 + "px",
+            "--dy": ((y - v) / far) * 0.4 + "px",
+          } as React.CSSProperties
+        }
+      />
+    </>
+  );
+}
 type Props = {
   grid: Grid;
   pos?: Chess;
@@ -20,6 +70,8 @@ type Props = {
   marks?: string[];
   /** The better move first, or "" for none, then those of a threat. */
   arrows?: string[];
+  /** What the arrows are about, when it is something else. */
+  tones?: Tone[];
   move?: (m: string) => void;
   edit?: (s: number) => void;
   /**
@@ -42,6 +94,7 @@ export function Board({
   badge,
   marks = [],
   arrows = [],
+  tones: about,
   move,
   edit,
   ahead,
@@ -251,7 +304,7 @@ export function Board({
           >
             {i % 8 === 0 && <small>{s[1]}</small>}
             {i >= 56 && <small className="file">{s[0]}</small>}
-            {piece && <Piece k={makePiece(piece)} theme={theme} />}
+            {piece && <Piece k={makePiece(piece)} theme={theme} board />}
             {hint && <span className={piece ? "capture" : "dot"} />}
             {badge && isLast && <Badge name={badge} />}
           </div>
@@ -261,14 +314,15 @@ export function Board({
         {[...arrows, ...draw.filter((m) => m.length === 4)].map((m, i) => {
           if (!m) return null;
           return (
-            <path
-              key={i}
-              fill={i >= arrows.length ? "#e58e3b" : i ? "#ba5a39" : "#2c8fc2"}
-              stroke="#ffffff73"
-              strokeWidth=".022"
-              strokeLinejoin="round"
-              opacity=".88"
-              d={arrow(xy(m.slice(0, 2)), xy(m.slice(2, 4)))}
+            <Arrow
+              key={i + m + flip}
+              from={xy(m.slice(0, 2))}
+              to={xy(m.slice(2, 4))}
+              tone={
+                i >= arrows.length
+                  ? "own"
+                  : about?.[i] || (i ? "threat" : "best")
+              }
             />
           );
         })}

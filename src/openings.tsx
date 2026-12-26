@@ -5,7 +5,9 @@ import { Guide } from "./coach";
 import replyData from "../assets/replies.json";
 import { courses, type Course } from "./courses";
 import { compare, quality, type Row } from "./review";
-import { explain } from "./explain";
+import { brief, nexts, outlook, reason, type Next } from "./lessons";
+import { after } from "./sense";
+import { plain, talk } from "./talk";
 import { defaults, type Query } from "./shared";
 import { INITIAL_FEN, sans as write } from "./game";
 import {
@@ -22,7 +24,6 @@ import {
   popularity,
   prepare,
   reach,
-  reason,
   upgradeSaved,
   walk,
   when,
@@ -36,6 +37,7 @@ import {
 } from "./training";
 import type { Node } from "./online";
 import { note } from "./progress";
+import { MoveLine, ScoreSheet } from "./score";
 import { sound } from "./sound";
 import "./openings.css";
 const replies = replyData as unknown as Replies;
@@ -426,7 +428,18 @@ function Detail({
     );
   };
   const foe = side === "white" ? "Black" : "White",
-    total = node?.total || 0;
+    usual = useMemo(
+      () =>
+        nexts(
+          line.history[base],
+          node,
+          line.sans[base - 1],
+          side,
+          courseFor(current),
+          5,
+        ).map((m) => ({ ...m, text: brief(m.text) })),
+      [node, current.id],
+    );
   /** Follows one of the moves masters chose from here. */
   function follow(san: string) {
     const sans = [...current.sans, san],
@@ -506,20 +519,20 @@ function Detail({
         </div>
         <div className="about">
           <h3>{current.name}</h3>
-          <div className="strip">
-            {line.sans.map((san, i) => (
+          <MoveLine
+            first={line.history[0]}
+            count={line.sans.length}
+            cell={(i) => (
               <button
-                key={i}
                 className={
                   (i + 1 === at ? "on" : "") + (i >= base ? " later" : "")
                 }
                 onClick={() => go(i + 1)}
               >
-                {i % 2 ? "" : i / 2 + 1 + ". "}
-                {san}
+                {line.sans[i]}
               </button>
-            ))}
-          </div>
+            )}
+          />
           {said && (
             <p>
               {said.text} <Credit page={said.page} />
@@ -542,21 +555,11 @@ function Detail({
               </button>
             </div>
           )}
-          {!!node?.moves.length && (
-            <div className="branches" aria-label="What masters play next">
-              {node.moves
-                .filter((m, i) => i < 6 && (!i || m.games >= total / 100))
-                .map((m) => (
-                  <button
-                    key={m.san}
-                    title={m.games.toLocaleString() + " master games"}
-                    onClick={() => follow(m.san)}
-                  >
-                    {m.san}
-                    <small>{Math.round((100 * m.games) / total)}%</small>
-                  </button>
-                ))}
-            </div>
+          {!!usual.length && (
+            <>
+              <h3>What comes next</h3>
+              <Nexts list={usual} pick={(m) => follow(m.san)} />
+            </>
           )}
           {(failed || lesson?.offline) && (
             <div className="warn">
@@ -609,6 +612,32 @@ function Credit({ page }: { page?: string }) {
       Wikibooks
     </button>
   ) : null;
+}
+/** The usual moves from a position, each with a word from the coach. */
+function Nexts({
+  list,
+  on,
+  pick,
+}: {
+  list: Next[];
+  on?: string;
+  pick: (m: Next) => void;
+}) {
+  return (
+    <div className="nexts" aria-label="What masters play next">
+      {list.map((m) => (
+        <button
+          key={m.uci}
+          aria-pressed={on === undefined ? undefined : on === m.uci}
+          onClick={() => pick(m)}
+        >
+          <b>{m.san}</b>
+          <small>{Math.round(100 * m.share)}%</small>
+          <span>{m.text}</span>
+        </button>
+      ))}
+    </div>
+  );
 }
 type LessonProps = Omit<Parameters<typeof Session>[0], "lesson">;
 /** A lesson that still has to be fetched, such as a review that is due. */
@@ -735,7 +764,15 @@ function Session({
         : "Not " +
           played +
           ". " +
-          explain(p, row, line.sans[ply - 1], undefined, undefined, p.turn).why;
+          plain(
+            talk({
+              p,
+              r: row,
+              prev: line.sans[ply - 1],
+              you: p.turn,
+              mode: "short",
+            }).why,
+          );
     } catch {
       text = played + " isn’t the move of this line.";
     }
@@ -748,18 +785,39 @@ function Session({
       setTries(tries + 1);
     }
   }
+  // Where the line ends the game begins: the plan, what they are after, and
+  // the moves that usually come now.
+  const goal = line.history[total],
+    ahead = useMemo(
+      () =>
+        goal.isEnd()
+          ? undefined
+          : {
+              ...outlook(goal, drill.side, course),
+              moves: nexts(
+                goal,
+                line.nodes[total],
+                line.sans[total - 1],
+                drill.side,
+                course,
+              ),
+            },
+      [lesson],
+    ),
+    [peek, look] = useState<Next>(),
+    shown = end && peek ? after(goal, peek.uci) : p;
   const before = ply > 0 && !end;
-  const foeText = before && mine ? reason(line, ply - 1) : undefined;
+  const foeText = before && mine ? reason(line, ply - 1, !learn) : undefined;
   const told = mine && (learn || tries >= 2) ? reason(line, ply) : undefined;
   return (
     <section className="lesson">
       <div className="lesson-board">
         <Board
-          grid={p.board}
-          pos={p}
+          grid={shown.board}
+          pos={shown}
           theme={theme}
           flip={drill.side === "black"}
-          last={line.ucis[ply - 1]}
+          last={end && peek ? peek.uci : line.ucis[ply - 1]}
           move={mine && !checking ? play : undefined}
           arrows={told ? [expected] : []}
           marks={mine && tries === 1 ? [expected.slice(0, 2)] : []}
@@ -784,28 +842,47 @@ function Session({
         <div className="lesson-body" aria-live="polite">
           {end ? (
             <div className="finished">
-              <Guide />
-              <h2>
-                {learn
-                  ? "That’s the whole line"
-                  : misses
-                    ? misses + (misses === 1 ? " mistake" : " mistakes")
-                    : "Perfect"}
-              </h2>
-              <p>
-                {learn
-                  ? "Now play it from memory."
-                  : "Next review: " +
-                    (result ? when(result).toLowerCase() : "")}
-              </p>
-              {course && (
+              <div className="say">
+                <Guide mood={learn || !misses ? "wow" : "happy"} />
+                <div>
+                  <h3>
+                    {learn
+                      ? "That’s the whole line"
+                      : misses
+                        ? misses + (misses === 1 ? " mistake" : " mistakes")
+                        : "Perfect"}
+                  </h3>
+                  <p>
+                    {learn
+                      ? "Now play it from memory."
+                      : "Next review: " +
+                        (result ? when(result).toLowerCase() : "")}
+                  </p>
+                </div>
+              </div>
+              {ahead && (
                 <>
-                  <h3>What now?</h3>
-                  <ul>
-                    {course.plans.map((x) => (
-                      <li key={x}>{x}</li>
+                  <h3>Your plan from here</h3>
+                  <ol className="plans">
+                    {ahead.plans.map((x) => (
+                      <li key={x.do}>
+                        <b>{x.do}</b>
+                        <p>{x.why}</p>
+                      </li>
                     ))}
-                  </ul>
+                  </ol>
+                  <h3>What they want</h3>
+                  <p>{ahead.watch}</p>
+                  {!!ahead.moves.length && (
+                    <>
+                      <h3>What comes next</h3>
+                      <Nexts
+                        list={ahead.moves}
+                        on={peek?.uci}
+                        pick={(m) => look(m.uci === peek?.uci ? undefined : m)}
+                      />
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -845,14 +922,14 @@ function Session({
                   </div>
                 </div>
               )}
-              <div className="strip">
-                {line.sans.slice(0, ply).map((x, i) => (
-                  <span key={i}>
-                    {i % 2 ? "" : i / 2 + 1 + ". "}
-                    {x}
-                  </span>
-                ))}
-              </div>
+              <ScoreSheet
+                className="lesson-moves"
+                first={line.history[0]}
+                count={ply}
+                cell={(i) => (
+                  <b data-last={i === ply - 1 || undefined}>{line.sans[i]}</b>
+                )}
+              />
             </>
           )}
         </div>

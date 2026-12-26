@@ -10,7 +10,7 @@ import {
   trace,
   type RecordGame,
 } from "./game";
-import { model, type Report } from "./review";
+import type { Report } from "./review";
 import type { Config } from "./shared";
 import type { Study } from "./store";
 export const engines = {
@@ -49,25 +49,13 @@ export function reviewed(s: Study, report: Report): Partial<Study> | undefined {
   return { report, others: all.slice(1, 6) };
 }
 /** The settings for the review that starts by itself when a game is opened. */
-export function onOpening(
-  s: Study,
-  c: Config,
-  leela: boolean,
-): Config | undefined {
-  const old = s.report;
+export function onOpening(s: Study, c: Config): Config | undefined {
   // A game from an account or a bot, and one that was pasted and has not been
   // changed since. A line the student is recording on the board is left alone.
-  if (!old)
-    return s.example || s.match || s.source || s.pgn === s.original
-      ? c
-      : undefined;
-  // Labels have improved since. Without Leela on this PC its review stays.
-  if (
-    old.complete &&
-    old.model !== model &&
-    (leela || old.config.mode === "sf")
-  )
-    return { ...c, mode: old.config.mode, preset: old.config.preset };
+  // A finished review stays as it is, also one by an older version of the app:
+  // a new one costs minutes of the processor, so the student asks for it.
+  if (!s.report && (s.example || s.match || s.source || s.pgn === s.original))
+    return c;
 }
 /** Whether the student is still recording this game on the board. */
 const recorded = (s: Study, g: RecordGame) =>

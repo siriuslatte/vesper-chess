@@ -37,9 +37,9 @@
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 13px;
-  transition:
-    transform 0.16s,
-    border-color 0.16s;
+  /* The border does not fade in: many cards pass under a still pointer while
+     the list scrolls, and each would be drawn again in every frame. */
+  transition: transform 0.16s;
 }
 .game:hover {
   transform: translateY(-2px);
