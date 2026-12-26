@@ -28,6 +28,9 @@ import {
   type Kept,
 } from "./tactics";
 import { ask } from "./hints";
+import { Hangs } from "./hang-room";
+import { reviewed } from "./scan";
+import { Tactics } from "./tactic-room";
 import { walk } from "./walk";
 import { clock, loadBook, note, ticking, type Target } from "./progress";
 import { Beside, Ideas, InARow, Marks, Standing } from "./puzzle-side";
@@ -40,7 +43,15 @@ import { MoveLine } from "./score";
 import "./train.css";
 type Run =
   | {
-      mode: "rated" | "again" | "mistakes" | "rush" | "vision" | "guess";
+      mode:
+        | "rated"
+        | "again"
+        | "mistakes"
+        | "rush"
+        | "vision"
+        | "guess"
+        | "hangs"
+        | "tactic";
       only?: string[];
     }
   | { mode: "theme"; theme: string }
@@ -48,6 +59,8 @@ type Run =
   | { mode: "missed"; list: Puzzle[] };
 const extras = [
   { mode: "rush", name: "Puzzle rush", icon: "clock" },
+  { mode: "hangs", name: "What hangs here?", icon: "search" },
+  { mode: "tactic", name: "Tactic or not?", icon: "bulb" },
   { mode: "vision", name: "Board vision", icon: "board" },
   { mode: "guess", name: "Guess the move", icon: "books" },
 ] as const;
@@ -97,6 +110,8 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
   useEffect(() => ticking(tell), []);
   const due = useMemo(() => dueSlips(all, book), [all, book, now]);
   const again = useMemo(() => waiting(kept), [kept, now]);
+  // Quiet positions can only come from the student's reviewed games.
+  const reviews = useMemo(() => reviewed(items, me).length, [items, me]);
   const runs = useRef(0);
   const [run, setRun] = useState<(Run & { n: number }) | undefined>(() =>
     start?.room !== "puzzles"
@@ -155,6 +170,10 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
       />
     );
   if (run?.mode === "vision") return <Vision {...{ skin, leave }} />;
+  if (run?.mode === "hangs")
+    return <Hangs {...{ skin, items, me, leave, watch }} />;
+  if (run?.mode === "tactic")
+    return <Tactics {...{ skin, items, me, leave, watch, kept }} keep={save} />;
   if (run?.mode === "guess") return <Guess {...{ skin, leave }} />;
   if (run)
     return (
@@ -252,6 +271,7 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
             <button
               key={x.mode}
               className="mode"
+              disabled={x.mode === "tactic" && !reviews}
               onClick={() => begin({ mode: x.mode })}
             >
               <span className={"mode-art " + x.mode}>
@@ -259,6 +279,9 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
               </span>
               <span>
                 <b>{x.name}</b>
+                {x.mode === "tactic" && !reviews && (
+                  <small>Review a game first</small>
+                )}
               </span>
             </button>
           ))}
