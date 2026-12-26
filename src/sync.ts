@@ -1,7 +1,7 @@
 // Chess accounts the student has connected, and what came in from them.
 // An account is only a user name on a site. No password is ever asked for:
 // the sites hand out finished games of any player to anyone.
-import { parseGames } from "./game";
+import { INITIAL_FEN, parseGames } from "./game";
 import {
   sites,
   speeds,
@@ -26,6 +26,18 @@ export type Account = {
   gaps?: Stretch[];
   /** When the site last answered. */
   checked?: number;
+  /** The way back through every older game, once it was asked for. */
+  past?: Past;
+};
+export type Past = {
+  /** Where it began, how far it has come and where the first game lies. */
+  from: number;
+  at: number;
+  to?: number;
+  /** Games that came in. */
+  came: number;
+  paused?: boolean;
+  done?: boolean;
 };
 export const siteName: Record<Site, string> = {
   "chess.com": "Chess.com",
@@ -46,6 +58,19 @@ export const sameAccount = (
 ) => a.site === b.site && same(a.name, b.name);
 const moment = (x: unknown) =>
   typeof x === "number" && Number.isFinite(x) && x > 0 ? x : undefined;
+function pastOf(x?: Partial<Past>): Past | undefined {
+  const from = moment(x?.from),
+    at = moment(x?.at);
+  if (!x || !from || !at) return;
+  return {
+    from,
+    at,
+    to: moment(x.to),
+    came: moment(x.came) ?? 0,
+    paused: x.paused === true || undefined,
+    done: x.done === true || undefined,
+  };
+}
 /** All that lies between the marks, to be looked through once more. */
 const between = (newest?: number, oldest?: number): Stretch[] =>
   newest && oldest ? [{ since: oldest - 1, until: newest + 1 }] : [];
@@ -62,7 +87,8 @@ export function readAccounts(text: string | null): Account[] {
         !out.some((x) => sameAccount(x, a as Account))
       ) {
         const newest = moment(a.newest),
-          oldest = moment(a.oldest);
+          oldest = moment(a.oldest),
+          past = pastOf(a.past);
         out.push({
           site: a.site as Site,
           name: a.name,
@@ -76,6 +102,7 @@ export function readAccounts(text: string | null): Account[] {
             ? a.gaps.filter((g) => moment(g?.since) && moment(g?.until))
             : between(newest, oldest),
           checked: moment(a.checked),
+          ...(past && { past }),
         });
       }
   } catch {}
@@ -95,7 +122,23 @@ export function fingerprint(pgn: string) {
     .trim()
     .split(/\s+/)
     .join(" ");
-  return name("White") + "|" + name("Black") + "|" + moves;
+  const fen = pgn.match(/\[FEN "([^"]*)"/)?.[1];
+  return (
+    name("White") +
+    "|" +
+    name("Black") +
+    "|" +
+    moves +
+    (fen && fen !== INITIAL_FEN ? "|" + fen : "")
+  );
+}
+const prints = new WeakMap<Study, { of: string; is: string }>();
+/** The same for a saved game, worked out once. */
+export function fingerprintOf(s: Study) {
+  let known = prints.get(s);
+  if (known?.of !== s.original)
+    prints.set(s, (known = { of: s.original, is: fingerprint(s.original) }));
+  return known!.is;
 }
 /** Turns a kind of game on or off. What was skipped of it so far comes in. */
 export const switched = (a: Account, k: Speed): Account =>
@@ -120,6 +163,8 @@ export function take(
   dropped?: Set<string>,
   /** Games to add. The ones after them count as not seen. */
   most = Infinity,
+  /** Old games. They wait with their review until they are opened. */
+  quiet = false,
 ): { added: Study[]; account: Account } {
   const known = new Set(
       items.filter((s) => s.source?.site === a.site).map((s) => s.source!.id),
@@ -127,7 +172,7 @@ export function take(
     pasted = new Set(
       items
         .filter((s) => !s.source && !s.example && !s.match)
-        .map((s) => fingerprint(s.original)),
+        .map(fingerprintOf),
     ),
     added: Study[] = [],
     times: number[] = [];
@@ -161,6 +206,7 @@ export function take(
         : same(g.black, a.name)
           ? "Black"
           : undefined,
+      ...(quiet && { quiet }),
     });
   }
   const low = Math.min(a.oldest || Infinity, ...times);
@@ -232,6 +278,9 @@ export async function look(
       Date.now(),
       desk.dropped(),
       older ? 20 : undefined,
+      // Once all games are here, a gap means a kind that was switched on: it
+      // can hold years of them.
+      !!a.past && range.until !== undefined,
     );
     account.gaps = unseen(a, range, games);
     desk.keep(account, added);

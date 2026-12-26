@@ -12,6 +12,7 @@ export const waiting = (items: Study[], skip?: Set<string>) =>
         (s.source || s.match) &&
         !s.example &&
         !s.archived &&
+        !s.quiet &&
         !s.report?.complete &&
         !skip?.has(s.id),
     )
@@ -31,7 +32,7 @@ export function useReviews(x: {
   items: Study[];
   config: Config;
   on: boolean;
-  /** True while a review on screen is running. */
+  /** True while a review on screen runs, or the student plays or solves. */
   busy: () => boolean;
   /** The game that is open in the review room, which reviews itself. */
   open: () => string | undefined;
@@ -80,6 +81,15 @@ export function useReviews(x: {
       setNow(undefined);
     }
   }
+  // One that has begun makes way as soon as the student sits down to play. What
+  // it has found so far is kept on the disk.
+  useEffect(() => {
+    if (!now) return;
+    const timer = setInterval(() => {
+      if (live.current.busy()) void window.desk.cancelQuiet();
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [now]);
   useEffect(() => {
     if (x.on) void work();
     else void window.desk.cancelQuiet();
