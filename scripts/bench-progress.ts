@@ -3,10 +3,13 @@
 //
 //   npx tsx scripts/bench-progress.ts [games]
 import { readFileSync } from "node:fs";
+import { duel, turns } from "../src/duel";
 import { mine } from "../src/games";
+import { ledger } from "../src/ledger";
 import { owner, slips } from "../src/mistakes";
 import { byPace, course, longest, lows, rushed, timed } from "../src/pace";
 import { byPhase, form, played } from "../src/progress";
+import { rhythm } from "../src/rhythm";
 import { weaknesses } from "../src/weakness";
 import {
   compared,
@@ -55,6 +58,8 @@ for (const range of ["30", "all"] as const) {
   time(range + ": parts, a moment later", () => parts(list));
   time(range + ": labels, ratings", () => [labelled(list), pools(list)]);
 }
+time("Mistakes page", () => ledger(games));
+time("Opponents page", () => [duel(games), turns(games), rhythm(games)]);
 time("Time page", () => {
   const list = timed(games);
   return [byPace(list), course(list), rushed(list, STUDENT), lows(list)];

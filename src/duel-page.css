@@ -1,0 +1,255 @@
+/* The Opponents page of the Progress room. Green is the student and blue the
+   opponents, as on the Time page. */
+.duel {
+  --me: #9bc375;
+  --foe: #6f9bd1;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-height: 100%;
+}
+.duel-key {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.duel-key span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.duel-key span::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+  background: var(--foe);
+}
+.duel-key .me::before {
+  background: var(--me);
+}
+.duel-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 13px;
+  flex: 1 0 auto;
+}
+.duel-pair.even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.duel-pair > :only-child {
+  grid-column: 1 / -1;
+}
+.duel-rows {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 5px;
+}
+.duel-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 88px minmax(0, 1fr) 46px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.duel-row > span {
+  text-align: center;
+  color: var(--muted);
+}
+.duel-row b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.duel-row b:first-child {
+  text-align: right;
+}
+.duel-row:first-child b {
+  font-size: 18px;
+}
+.duel-row > div {
+  display: flex;
+  height: 11px;
+  border-radius: 6px;
+  background: #ffffff08;
+}
+.duel-row .me {
+  justify-content: flex-end;
+}
+.duel-row i {
+  border-radius: 6px;
+  background: var(--foe);
+}
+.duel-row .me i {
+  background: var(--me);
+}
+.duel-moves {
+  display: flex;
+  flex-direction: column;
+}
+.duel-labels {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 4px;
+  min-height: 146px;
+}
+.duel-labels > div {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) 22px;
+  justify-items: center;
+  gap: 3px;
+}
+.duel-labels small {
+  color: var(--foe);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.duel-labels small.me {
+  color: var(--me);
+}
+.duel-labels > div > div {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+}
+.duel-labels i {
+  width: 36%;
+  max-width: 12px;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: var(--foe);
+}
+.duel-labels i.me {
+  background: var(--me);
+}
+.duel-labels .badge {
+  width: 22px;
+  height: 22px;
+}
+.duel-turns,
+.duel-habit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.duel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.train .duel-head h2 {
+  flex: 1;
+  margin: 0;
+}
+.duel-head span {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.duel-head b {
+  color: #edf1ea;
+  font-size: 19px;
+}
+.duel-boards {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 190px));
+  align-content: center;
+  gap: 12px;
+}
+.duel-boards button {
+  display: grid;
+  justify-content: stretch;
+  gap: 6px;
+  padding: 0;
+  text-align: left;
+}
+.duel-boards button:hover {
+  background: none;
+}
+.duel-boards .diagram {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.duel-boards span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.duel-boards i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.duel .good {
+  background: #8cb866;
+}
+.duel .bad {
+  background: #c9705f;
+}
+.duel-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.duel-strip button {
+  flex: 0 1 26px;
+  min-width: 12px;
+  height: 14px;
+  padding: 0;
+  border-radius: 4px;
+}
+.duel-strip button:hover,
+.duel-strip button:focus-visible {
+  outline: 2px solid #edf1ea;
+  outline-offset: 1px;
+}
+.train .duel-turns p,
+.train .duel-say p {
+  margin: 0;
+  font-size: 14.5px;
+}
+.duel-mark {
+  display: grid;
+  grid-template-columns: minmax(0, 210px) minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.duel-mark small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.duel-mark .track {
+  grid-column: auto;
+}
+.duel-mark b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.duel-say {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.duel-say .guide {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
