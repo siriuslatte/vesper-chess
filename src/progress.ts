@@ -186,14 +186,16 @@ export function form(games: Played[], last = 10) {
   };
 }
 export const phases = ["Opening", "Middlegame", "Endgame"] as const;
+/** Whether a side had enough moves of its own in a phase to judge them. */
+export const lasted = (g: Pick<Played, "rows" | "white">, phase: string) =>
+  g.rows.filter((r) => r.white === g.white && r.phase === phase && !r.forced)
+    .length >= 4;
 /** Accuracy in each part of the game, where enough games reached it. */
 export function byPhase(games: Played[], last = 20) {
   return phases.map((phase) => {
     const list = games.slice(-last).flatMap((g) => {
       const mine = (r: Row) => r.white === g.white && r.phase === phase;
-      return g.rows.filter((r) => mine(r) && !r.forced).length >= 4
-        ? [accuracy(g.rows, mine)]
-        : [];
+      return lasted(g, phase) ? [accuracy(g.rows, mine)] : [];
     });
     return { phase, games: list.length, accuracy: mean(list) };
   });

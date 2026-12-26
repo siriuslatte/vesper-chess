@@ -1,6 +1,6 @@
 // The overview of the Progress room: accuracy and rating from game to game,
 // and where the points of a stretch of games went.
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Icon, Piece } from "./art";
 import { Badge, colorOf } from "./badge";
 import { Spark } from "./bits";
@@ -36,6 +36,8 @@ import "./trends.css";
 type View = { range?: Range; metric: Metric; choice: Choice; pool?: string };
 // Kept while the app runs, so a look at a game leads back to the same view.
 let last: View = { metric: "accuracy", choice: whole };
+/** No games yet, for the first picture of the page. */
+const none: Mine[] = [];
 const date = (at: number, year = false) =>
   new Date(at).toLocaleDateString("en", {
     day: "numeric",
@@ -93,12 +95,14 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
             ) / done.length
           : 0;
       }),
-      parts: parts(list),
       labels: labelled(list),
       kinds: pools(list),
       rating: ratingName(pools(games)),
     };
   }, [games, picked, range]);
+  // The page stands before the accuracy of every phase is worked out.
+  const seen = useDeferredValue(x.list, none),
+    split = useMemo(() => parts(x.list, seen === x.list), [x.list, seen]);
   const pool = x.kinds.find((p) => p.id === view.pool) || x.kinds[0];
   const { dots, line } = useMemo(() => {
     const list = metric ? spots(x.list, metric, pool?.id) : [];
@@ -360,7 +364,7 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
           <div className="card">
             <h2>Accuracy</h2>
             <div className="trends-parts">
-              {x.parts.map((list) => (
+              {split.map((list) => (
                 <div key={list[0].id}>
                   {list.map((p) => (
                     <PartBar key={p.id} p={p} />
