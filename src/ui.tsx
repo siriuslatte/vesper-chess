@@ -16,6 +16,7 @@ import { Today } from "./today";
 import { Insights } from "./insights";
 import { Accounts, useAccounts } from "./accounts";
 import { Puzzles } from "./puzzles";
+import { restock } from "./stash";
 import { Endgames } from "./endgames";
 import { owner, ownRows, usualRating } from "./mistakes";
 import type { Target } from "./progress";
@@ -268,6 +269,8 @@ function App({ initial, env, restored, first }: Start) {
     });
     return off;
   }, []);
+  // Puzzles for a time without a connection.
+  useEffect(restock, []);
   const s = items.find((x) => x.id === id) || items[0];
   // Games of the student review themselves while nobody is looking.
   const [auto, setAuto] = useState(
@@ -719,7 +722,7 @@ function App({ initial, env, restored, first }: Start) {
         ) : room === "openings" ? (
           <Openings
             key={visit + (entry?.sans.join() || "")}
-            {...{ theme, entry }}
+            {...{ theme, entry, items, me }}
             book={environment.book}
             analyze={(line) =>
               add(
@@ -761,6 +764,7 @@ function App({ initial, env, restored, first }: Start) {
           <Endgames
             key={visit}
             skin={theme}
+            {...{ items, me }}
             start={aim?.room === "endgames" ? aim.lesson : undefined}
           />
         ) : room === "insights" ? (

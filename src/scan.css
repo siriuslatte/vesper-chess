@@ -1,0 +1,107 @@
+/* "What hangs here?" and "Tactic or not?". The board and the ring of a round
+   are in vision.css, the lesson layout is in openings.css. */
+[data-drill="hangs"] .vision-layer .good {
+  background: #79b04a52;
+  box-shadow: inset 0 0 0 0.9cqw #9bd15f;
+}
+[data-drill="hangs"] .vision-layer .bad {
+  background: #cc574666;
+  box-shadow: inset 0 0 0 0.9cqw #dd6d5b;
+}
+[data-drill="hangs"] .vision-layer .here {
+  background: #4ba8a34d;
+  box-shadow: inset 0 0 0 0.9cqw #63c2bc;
+}
+.vision-round .say p {
+  margin: 0;
+}
+.scan-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+.scan-cards button {
+  display: grid;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  border-radius: 7px;
+}
+.scan-cards button:hover {
+  border-color: var(--line-bright);
+}
+.scan-cards button[aria-pressed="true"] {
+  border-color: var(--green);
+}
+.scan-cards .diagram {
+  width: 100%;
+}
+/* The first question, before anything can be played. */
+.scan-ask {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.scan-ask button {
+  padding: 18px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--deep);
+  font-size: 17px;
+}
+.scan-ask button:hover {
+  border-color: var(--green);
+  background: #2e3829;
+}
+.scan-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.scan-total b {
+  font-size: clamp(52px, 10vh, 92px);
+  line-height: 1.1;
+}
+.scan-total small {
+  font-size: 20px;
+}
+/* Five exercises stand in one row, each a little smaller than before. */
+.modes.extra {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.modes.extra .mode {
+  gap: 12px;
+  min-height: 78px;
+  padding: 11px 13px;
+}
+.modes.extra .mode-art {
+  width: 46px;
+  height: 46px;
+}
+.modes.extra .mode b {
+  font-size: 15.5px;
+}
+.mode-art.hangs {
+  background: #46332e;
+  color: #eda592;
+}
+.mode-art.tactic {
+  background: #2d3c46;
+  color: #9dc7e0;
+}
+@media (max-width: 1180px) {
+  .modes.extra .mode {
+    gap: 9px;
+    padding: 9px;
+  }
+  .modes.extra .mode-art {
+    width: 38px;
+    height: 38px;
+  }
+  .modes.extra .mode b {
+    font-size: 14px;
+  }
+}

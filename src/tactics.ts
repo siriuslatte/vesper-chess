@@ -1,6 +1,6 @@
 // What the puzzle trainer remembers: a rating, each day's work, how every
 // theme is going, and the puzzles that went wrong, to try them again later.
-// The puzzles themselves come from the internet and are not kept.
+// The puzzles themselves come from the internet, by way of stash.ts.
 import type { Chess } from "chessops/chess";
 import type { Puzzle } from "./online";
 import { play, position } from "./game";
@@ -225,6 +225,8 @@ export type Kept = {
   days: Record<string, [number, number, number]>;
   /** Theme → solved, failed. */
   themes: Record<string, [number, number]>;
+  /** Theme → its latest puzzles: how hard each was, and 1 when solved. */
+  tries?: Record<string, [number, number][]>;
   seen: string[];
   again: Record<string, Again>;
   /** Puzzles solved in a row, now and at the most. */
@@ -251,6 +253,10 @@ const pairs = (saved: unknown) =>
         Array.isArray(x[1]) && x[1].length === 2 && x[1].every(Number.isFinite),
     ),
   );
+/** Puzzles of a theme its rating rests on at the most. */
+const LATEST = 40;
+/** Puzzles of a theme before it has a rating. */
+export const ENOUGH = 12;
 /** Whatever was saved, as far as it can still be trusted. */
 export function read(text: string | null): Kept {
   const k = fresh();
@@ -270,6 +276,16 @@ export function read(text: string | null): Kept {
       )
         k.days[day] = v as [number, number, number];
     k.themes = pairs(s.themes);
+    for (const [id, list] of Object.entries(s.tries || {}))
+      if (Array.isArray(list))
+        (k.tries ??= {})[id] = list
+          .filter(
+            (x) =>
+              Array.isArray(x) &&
+              Number.isFinite(x[0]) &&
+              [0, 1].includes(x[1]),
+          )
+          .slice(-LATEST);
     if (Array.isArray(s.seen))
       k.seen = s.seen.filter((x: unknown) => typeof x === "string");
     if (/^\d{4}-\d\d-\d\d$/.test(s.lately?.day))
@@ -388,6 +404,13 @@ export function record(
     400,
     Math.min(3400, k.rating + change(k, p.rating, solved, p.rd)),
   );
+  const tries = { ...k.tries };
+  for (const t of p.themes)
+    if (themeOf(t))
+      tries[t] = [
+        ...(tries[t] || []),
+        [p.rating, +solved] as [number, number],
+      ].slice(-LATEST);
   const run = solved ? k.run + 1 : 0;
   return {
     rating,
@@ -395,6 +418,7 @@ export function record(
     days: counted(k, solved, rating, now),
     themes: marked(k.themes, p, solved),
     lately: themed(k, p, solved, now),
+    tries,
     seen: shown(k.seen, p.id),
     again: solved ? k.again : toRepeat(k.again, p, now),
     run,
@@ -455,6 +479,30 @@ export function right(before: Chess, expected: string, move: string) {
 export function score(k: Kept, theme: string) {
   const [won = 0, lost = 0] = k.themes[theme] || [];
   return won + lost >= 4 ? won / (won + lost) : undefined;
+}
+/**
+ * The student's rating in one theme: the level at which the latest results are
+ * the most likely, given that nobody is far from their own rating in it. That
+ * holds a short lucky run back. Nothing before there are enough puzzles, and
+ * in tens, because it is no more exact than that.
+ */
+export function themeRating(k: Kept, theme: string) {
+  const list = k.tries?.[theme] || [];
+  if (list.length < ENOUGH) return;
+  const slope = Math.LN10 / 400,
+    spread = 200;
+  /** Falls all the way, and is zero at the likeliest rating. */
+  const pull = (r: number) =>
+    slope * list.reduce((s, [puzzle, ok]) => s + ok - chance(r, puzzle), 0) -
+    (r - k.rating) / spread ** 2;
+  let lo = k.rating - 1000,
+    hi = k.rating + 1000;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) / 2;
+    if (pull(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  return Math.max(400, Math.min(3400, Math.round(lo / 10) * 10));
 }
 /** Today's puzzles, and how far they moved the rating. Nothing before the first. */
 export function today(k: Kept, now = Date.now()) {

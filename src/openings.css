@@ -329,6 +329,94 @@
   font-size: 18px;
   margin: 10px 2px 12px;
 }
+.shelves > h2:first-child {
+  margin-top: 0;
+}
+/* The student's own openings, one row above the courses. */
+.my-openings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 11px;
+  padding: 0 2px 8px;
+}
+.my-openings > button {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 9px;
+  white-space: normal;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.my-openings > button:hover {
+  border-color: var(--green);
+}
+.my-openings .diagram {
+  width: 72px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.my-openings span {
+  min-width: 0;
+}
+.my-openings > button > span {
+  display: grid;
+  gap: 4px;
+}
+.sides .lines-button {
+  padding-left: 13px;
+}
+.lines-button small {
+  font-variant-numeric: tabular-nums;
+}
+.my-lines {
+  display: grid;
+  gap: 6px;
+  overflow: auto;
+  align-content: start;
+  padding-right: 4px;
+}
+.my-lines button {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 110px 92px;
+  justify-content: stretch;
+  gap: 14px;
+  padding: 10px 14px;
+  text-align: left;
+  background: var(--panel);
+}
+.my-lines button:hover {
+  background: var(--surface);
+}
+.my-lines .piece {
+  width: 28px;
+  height: 28px;
+}
+.my-lines button > span:not(.track) {
+  display: grid;
+  gap: 2px;
+}
+.my-lines .track {
+  grid-column: auto;
+  align-self: center;
+}
+.my-lines b,
+.my-lines small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.my-lines small {
+  font-weight: 400;
+}
+.my-lines em {
+  color: var(--muted);
+  font-style: normal;
+  text-align: right;
+}
+.my-lines .now {
+  color: #edc06b;
+}
 .families {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -396,6 +484,20 @@
   font-size: 15px;
   margin-bottom: 7px;
 }
+.about-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+.about-head h3 {
+  margin: 0;
+}
+.about-head button {
+  flex: none;
+  padding: 6px 11px;
+}
 .about p {
   margin: 9px 0;
   font-size: 15px;
@@ -450,7 +552,7 @@
   line-height: 1.45;
   color: #cdd3c7;
 }
-.about h3:not(:first-child),
+.about > h3,
 .finished h3 {
   margin: 16px 0 8px;
 }

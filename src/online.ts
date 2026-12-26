@@ -1,6 +1,6 @@
-// Lessons and puzzles come from the internet, one at a time. Nothing is
-// written to disk here: the answer goes straight to the lesson and is gone
-// with it. Only chess moves, a puzzle level or a lesson position are sent,
+// Lessons and puzzles come from the internet. Nothing is written to disk here:
+// an opening goes straight to its lesson and is gone with it, and stash.ts
+// keeps a stock of puzzles. Only chess moves, a puzzle level or a lesson position are sent,
 // never games, names or ratings of the student. The one exception is a
 // chess account the student connects: its public games are asked for by the
 // user name they typed in, from the site it belongs to.

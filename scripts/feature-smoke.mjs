@@ -68,6 +68,8 @@ async function run(name) {
     await page.locator(".home").waitFor();
     if (start.season || start.storage) {
       const storage = {
+        // No puzzles are fetched ahead, so a check can count its requests.
+        "pc.stock": "off",
         ...(start.season && {
           me: STUDENT,
           autoReview: "off",
