@@ -600,6 +600,7 @@ function App({ initial, env, restored }: Start) {
           <Endgames
             key={visit}
             skin={theme}
+            {...{ items, me }}
             start={aim?.room === "endgames" ? aim.lesson : undefined}
           />
         ) : room === "insights" ? (
