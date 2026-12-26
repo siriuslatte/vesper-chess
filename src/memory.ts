@@ -28,7 +28,7 @@ const nth =
     " ",
   );
 const which = (n: number) => nth[n] || n + "th";
-const things: Partial<Record<Kind, string>> = {
+export const things: Partial<Record<Kind, string>> = {
   hung: "piece left hanging",
   trade: "trade that cost too much",
   mated: "mate you walked into",

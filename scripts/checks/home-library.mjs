@@ -82,6 +82,10 @@ export default async function check(t) {
   }
   await size(1394, 900);
 
+  // The robot has something to say, and the plan is about the same problem.
+  assert.match(await text(".hello h1.told"), /^[^.?]+[.?] \S.+[.?]$/);
+  assert.match(await text(".step"), /0\/5\s+Solve 5 hanging piece puzzles/);
+
   // The problem that costs the most, how often it came up, and three boards
   // with the square it is about.
   assert.equal(await text(".focus h3"), "Hanging pieces");
@@ -286,7 +290,15 @@ export default async function check(t) {
         () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))),
       ),
     slow = [];
-  for (const name of ["Progress", "Openings", "Time", "Week", "Home"]) {
+  for (const name of [
+    "Progress",
+    "Mistakes",
+    "Opponents",
+    "Openings",
+    "Time",
+    "Week",
+    "Home",
+  ]) {
     const click = performance.now();
     if (["Progress", "Home"].includes(name)) await room(name);
     else

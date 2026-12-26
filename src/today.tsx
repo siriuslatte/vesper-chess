@@ -10,12 +10,14 @@ import { siteName } from "./sync";
 import { Ring, Spark } from "./bits";
 import { learned, lessons, upNext } from "./endings";
 import { Focus } from "./focus";
+import { greeting, truths } from "./greeting";
 import { INITIAL_FEN, mainTrace, parseGames, position } from "./game";
 import { begun, readMatch, sheet } from "./match";
 import { dueSlips, names, slips, usualRating } from "./mistakes";
 import {
   activeDays,
   advice,
+  aimOf,
   byPhase,
   clock,
   empty,
@@ -24,6 +26,7 @@ import {
   master,
   plan,
   played,
+  readAim,
   readLog,
   streak,
   ticking,
@@ -33,9 +36,10 @@ import {
 import { average } from "./review";
 import { Portrait } from "./portraits";
 import { rivalById } from "./rivals";
+import { legOf, steps } from "./road";
 import { RoomIcon } from "./rooms";
 import type { Study } from "./store";
-import { dayOf, read } from "./tactics";
+import { dayOf, read, solvedToday } from "./tactics";
 import { toReview, type Book } from "./training";
 import { weaknesses } from "./weakness";
 import "./train.css";
@@ -111,8 +115,6 @@ function Head({
     </div>
   );
 }
-const share = (value: number, from: number, to: number) =>
-  Math.max(0, Math.min(1, (value - from) / (to - from)));
 export function Today({
   skin,
   items,
@@ -151,7 +153,15 @@ export function Today({
       games = played(items, me),
       mine = new Set(games.map((g) => g.id)),
       news = unseen(items),
-      next = upNext(endgames);
+      next = upNext(endgames),
+      problems = weaknesses(games),
+      today = log[day] || empty(),
+      aim = aimOf(
+        readAim(localStorage.getItem("plan")),
+        day,
+        problems,
+        today.puzzles > 0,
+      );
     const week = Array.from({ length: 7 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - (6 - i));
@@ -170,10 +180,13 @@ export function Today({
       all,
       // What is said about the student is not shown with games of others.
       mine: all.filter((s) => mine.has(s.study)),
-      problems: weaknesses(games),
+      problems,
+      aim,
+      facts: truths({ games, items, log, kept, problems }),
       week,
       steps: plan({
-        today: log[day] || empty(),
+        today,
+        aim: { theme: aim.theme, solved: solvedToday(kept, aim.theme) },
         slips: todo.length,
         lines: Object.keys(openings).length,
         dueLines: toReview(openings),
@@ -196,50 +209,61 @@ export function Today({
       news: news.length,
     };
   }, [items, me, linked.accounts, now]);
+  // The goal of a day does not change once it was shown.
+  useEffect(() => {
+    try {
+      localStorage.setItem("plan", JSON.stringify(x.aim));
+    } catch {}
+  }, [x.aim.day, x.aim.theme]);
   const left = x.steps.filter((s) => s.done < s.goal).length,
-    hour = new Date().getHours(),
-    hello =
-      hour < 5
-        ? "Still up?"
-        : hour < 12
-          ? "Good morning"
-          : hour < 18
-            ? "Good afternoon"
-            : "Good evening";
+    { hello, fact } = greeting(x.facts);
   // The road is measured by the rating the student really has. A game rating
   // says how one game went.
   const level = x.real ?? x.recent.rating;
+  const mark = (
+    name: string,
+    value: number | undefined,
+    goal: number,
+    step: number,
+    hint: string,
+  ) => ({
+    name,
+    hint: hint + " · Candidate master: " + goal,
+    value: value === undefined ? "—" : String(value),
+    // The next stop, or the goal as long as there is no number.
+    ...(value === undefined ? { to: goal, part: 0 } : legOf(value, goal, step)),
+  });
   const rows = [
-    {
-      name: "Puzzle rating",
-      value: x.kept.played ? String(x.kept.rating) : "—",
-      goal: master.tactics,
-      part: x.kept.played ? share(x.kept.rating, 600, master.tactics) : 0,
-      hint: "Your puzzle rating",
-    },
-    {
-      name: x.real ? "Rating" : "Game rating",
-      value: level ? String(Math.round(level / 10) * 10) : "—",
-      goal: master.games,
-      part: level ? share(level, 200, master.games) : 0,
-      hint: x.real
+    mark(
+      "Puzzle rating",
+      x.kept.played ? x.kept.rating : undefined,
+      master.tactics,
+      steps.rating,
+      "Your puzzle rating",
+    ),
+    mark(
+      x.real ? "Rating" : "Game rating",
+      level ? Math.round(level / 10) * 10 : undefined,
+      master.games,
+      steps.rating,
+      x.real
         ? "Your rating where you play"
         : "The level your last reviewed games showed, on average",
-    },
-    {
-      name: "Endgames",
-      value: String(x.known),
-      goal: master.endgames,
-      part: x.known / master.endgames,
-      hint: "Endgames played without a slip",
-    },
-    {
-      name: "Openings",
-      value: String(x.lines),
-      goal: master.openings,
-      part: Math.min(1, x.lines / master.openings),
-      hint: "Opening lines you have learned",
-    },
+    ),
+    mark(
+      "Endgames",
+      x.known,
+      master.endgames,
+      steps.endgames,
+      "Endgames played without a slip",
+    ),
+    mark(
+      "Openings",
+      x.lines,
+      master.openings,
+      steps.openings,
+      "Opening lines you have learned",
+    ),
   ];
   // All that makes a day count for the streak. One game fills the column.
   const work = (d: (typeof x.week)[number]) =>
@@ -272,7 +296,13 @@ export function Today({
       <div className="hello">
         <Guide mood={left ? "calm" : "happy"} />
         <div>
-          <h1>{hello}</h1>
+          {fact ? (
+            <h1 className="told">
+              {hello.replace(/\w$/, "$&.")} {fact}
+            </h1>
+          ) : (
+            <h1>{hello}</h1>
+          )}
         </div>
         <div className="spacer" />
         <div className={"streak" + (x.run ? " on" : "")}>
@@ -318,7 +348,7 @@ export function Today({
             <div key={r.name} className="mark" title={r.hint}>
               <span>{r.name}</span>
               <b>{r.value}</b>
-              <small>/ {r.goal}</small>
+              <small>/ {r.to}</small>
               <div className="track">
                 <i style={{ width: r.part * 100 + "%" }} />
               </div>
