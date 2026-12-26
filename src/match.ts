@@ -60,6 +60,12 @@ export type Match = {
   book?: number;
   /** How many half-moves had been played when a draw was last refused. */
   refused?: number;
+  /** How many half-moves had been played when the opponent offered a draw. */
+  asked?: number;
+  /** The coach sits beside the student and warns before a blunder. */
+  coach?: true;
+  /** How often the student took a move back. */
+  backs?: number;
   end?: { reason: string; result: "1-0" | "0-1" | "1/2-1/2" };
 };
 const blackFirst = (m: Match) => +(m.fen?.split(" ")[1] === "b");
@@ -158,6 +164,11 @@ export function stopwatch(now = () => performance.now()) {
     restart() {
       start = seen = now();
     },
+    /** Goes on from so many milliseconds, after a pause. */
+    resume(ms: number) {
+      seen = now();
+      start = seen - ms;
+    },
     elapsed() {
       const t = now();
       if (t - seen > 90000) start += t - seen;
@@ -167,11 +178,12 @@ export function stopwatch(now = () => performance.now()) {
   };
 }
 const win = (white: boolean) => (white ? ("1-0" as const) : ("0-1" as const));
-export function resign(m: Match): Match {
+/** The student gives up, or the side that is named. */
+export function resign(m: Match, side = m.side): Match {
   if (m.end) return m;
   return {
     ...m,
-    end: { reason: "Resignation", result: win(m.side === "Black") },
+    end: { reason: "Resignation", result: win(side === "Black") },
   };
 }
 /** Both sides have agreed to a draw. */
@@ -222,8 +234,10 @@ export function takeBack(m: Match): Match {
   const count = turn(m) === m.side ? 2 : 1;
   // The moves that were there before the game stay on the board.
   if (m.end || m.moves.length - count < given(m)) return m;
+  // An offer goes with the move it came with.
+  const { asked: _, ...rest } = m;
   return {
-    ...m,
+    ...rest,
     moves: m.moves.slice(0, -count),
     times: m.times.slice(0, -count),
     remaining: undefined,
@@ -265,6 +279,7 @@ export function matchPgn(m: Match) {
     VesperBot: bot.id,
     VesperStrength: "Estimated Elo",
     VesperFinish: m.end?.reason || "In progress",
+    ...(m.coach && { VesperCoach: "Beside the student" }),
   };
   if (m.fen || !m.moves.length) {
     headers.SetUp = "1";

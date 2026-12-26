@@ -374,6 +374,56 @@ const portraits: Record<Rival["style"], ReactNode> = {
       <path d="m80 123 7 8-7 8-7-8Z" fill="#c2b5f3" stroke="none" />
     </>
   ),
+
+  // A standing mirror with a face in the glass, one half the reflection of the other.
+  echo: (
+    <>
+      <ellipse
+        cx="80"
+        cy="146"
+        rx="38"
+        ry="4"
+        fill="#1c242d"
+        opacity=".65"
+        stroke="none"
+      />
+      <path d="M57 142q2-13 16-15h14q14 2 16 15Z" fill="#6c848b" />
+      <path d="M73 112h14v17H73Z" fill="#93abb1" />
+      <path
+        d="M26 74q-12 3-11 16l9 4 8-9M134 74q12 3 11 16l-9 4-8-9"
+        fill="#93abb1"
+      />
+      <ellipse cx="80" cy="65" rx="52" ry="53" fill="#8ba3aa" />
+      <path d="M80 12a52 53 0 0 1 0 106Z" fill="#6c848b" />
+      <ellipse cx="80" cy="65" rx="42" ry="43" fill="#263b40" />
+      <path d="M80 22a42 43 0 0 1 0 86Z" fill="#35525a" stroke="none" />
+      <path
+        d="M48 52q7-17 21-22M54 60q4-10 11-15"
+        stroke="#dcebee"
+        strokeWidth="3.5"
+        opacity=".55"
+        fill="none"
+      />
+      <g fill="#b7e0e8" stroke="none">
+        <rect x="56" y="60" width="11" height="15" rx="4" />
+        <rect x="93" y="60" width="11" height="15" rx="4" fill="#eed9a8" />
+      </g>
+      <path
+        d="M68 85q6 6 12 6"
+        fill="none"
+        stroke="#b7e0e8"
+        strokeWidth="2.8"
+      />
+      <path
+        d="M92 85q-6 6-12 6"
+        fill="none"
+        stroke="#eed9a8"
+        strokeWidth="2.8"
+      />
+      <path d="M80 27v24M80 99v5" stroke="#8ba3aa" fill="none" />
+      <circle cx="80" cy="13" r="5.5" fill="#eed9a8" />
+    </>
+  ),
 };
 
 export function Portrait({ b }: { b: Rival }) {

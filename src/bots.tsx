@@ -98,6 +98,7 @@ const traits: Record<Rival["style"], number[]> = {
   hunter: [5, 3, 5, 3],
   strategist: [3, 5, 4, 5],
   calculator: [5, 5, 5, 5],
+  echo: [3, 3, 3, 3],
 };
 const skills = ["Attack", "Defense", "Tactics", "Endgame"];
 /** How a game ended, in the words that follow "You won" or "Draw". */
