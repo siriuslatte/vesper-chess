@@ -17,12 +17,27 @@ import { Insights } from "./insights";
 import { Accounts, useAccounts } from "./accounts";
 import { Puzzles } from "./puzzles";
 import { Endgames } from "./endgames";
-import { owner, ownRows } from "./mistakes";
+import { owner, ownRows, usualRating } from "./mistakes";
 import type { Target } from "./progress";
 import type { Found } from "./releases";
 import { Icon, Logo, Piece, Skin, upgradeTheme, type Theme } from "./art";
-import { create, library, remove, save, type Study, type Env } from "./store";
-import { settle } from "./backup-store";
+import {
+  create,
+  library,
+  remove,
+  save,
+  saveAll,
+  type Study,
+  type Env,
+} from "./store";
+import { about } from "./backup";
+import { backup, settle, stored } from "./backup-store";
+import { breather } from "./breathe";
+import { collect, LARGEST, scan, twin, type Bunch } from "./collection";
+import { occupied } from "./attention";
+import { telling } from "./general-rows";
+import { firstPuzzles, KEY, unknown, type Student } from "./student";
+import { Welcome } from "./welcome";
 import { unseen, useReviews } from "./inbox";
 import {
   engines,
@@ -41,6 +56,7 @@ import {
   parseGames,
   mainTrace,
   pathAt,
+  tagIn,
   trace,
   sans,
   terminal,
@@ -137,12 +153,28 @@ function load<T>(k: string, def: T): T {
 /** Written notes. Clock times and arrows are commands for a viewer. */
 const notes = (comments: string[] = []) =>
   comments.map((v) => v.replace(/\[%[^\]]*\]/g, "").trim()).filter(Boolean);
+/** Whether something is being written in this place. */
+const typing = (at: EventTarget) =>
+  at instanceof Element &&
+  !!at.closest("input, textarea, select, [contenteditable]");
 const err = (e: unknown) =>
   String(e)
     .replace(/^.*?Error: /, "")
     .replace(/^Error: /, "");
 
-type Start = { initial: Study[]; env: Env; restored: boolean };
+type Start = {
+  initial: Study[];
+  env: Env;
+  restored: boolean;
+  /** Nobody has used this copy yet. */
+  first: boolean;
+};
+/** The opening book, one volume after the other. */
+async function wholeBook() {
+  const out: string[] = [];
+  for (const part of "abcde") out.push(await window.desk.book(part));
+  return out.join("\n");
+}
 /** The opening of a game for the trainer, if it began where games begin. */
 function entryOf(s: Study): Entry | undefined {
   const { root, nodes } = mainTrace(parseGames(s.pgn)[0]);
@@ -152,7 +184,7 @@ function entryOf(s: Study): Entry | undefined {
     side: s.own === "Black" ? "black" : "white",
   };
 }
-function App({ initial, env, restored }: Start) {
+function App({ initial, env, restored, first }: Start) {
   const [items, setItems] = useState(initial);
   // Every day starts with the plan for it.
   const [room, enter] = useState<Room>("home");
@@ -180,7 +212,13 @@ function App({ initial, env, restored }: Start) {
   const [spot, setSpot] = useState<Root>();
   const [start, setStart] = useState<number>(),
     [raw, paste] = useState(""),
-    [picker, pick] = useState<RecordGame[]>([]);
+    [bunch, pick] = useState<Bunch>(),
+    // A file with many games on its way into the library.
+    [taking, take] = useState<{ share: number; came: number }>();
+  const stop = useRef(false),
+    looking = useRef(modal);
+  looking.current = modal;
+  const [asking, ask] = useState(first);
   const [theme, setTheme] = useState<Theme>(() =>
       upgradeTheme(load<Partial<Theme>>("theme", {})),
     ),
@@ -192,13 +230,15 @@ function App({ initial, env, restored }: Start) {
   const [update, offer] = useState<Found>();
   const [visit, setVisit] = useState(0);
   // Games of a connected account arrive on their own.
+  const filling = useRef(false);
   const linked = useAccounts(
     items,
     (list) => {
       setItems((prev) => [...list, ...prev]);
-      for (const s of list) save(s).catch((e) => tell(err(e)));
+      saveAll(list).catch((e) => tell(err(e)));
     },
     (text) => tell(text),
+    () => filling.current,
   );
   const me = useMemo(
     () => owner(items, chosen || linked.accounts[0]?.name),
@@ -234,19 +274,83 @@ function App({ initial, env, restored }: Start) {
     localStorage.getItem("autoReview") !== "off",
   );
   const front = useRef(false);
+  // Where the student is and when they last did something there.
+  const there = useRef({ room, playing: false, last: Date.now() });
+  useEffect(() => {
+    const look = () => {
+      there.current.last = Date.now();
+      there.current.playing = there.current.room === "bots" && !!running();
+    };
+    there.current.room = room;
+    look();
+    // The room itself has to do its part with the click first.
+    const soon = () => setTimeout(look);
+    window.addEventListener("pointerup", soon);
+    window.addEventListener("keyup", soon);
+    return () => {
+      window.removeEventListener("pointerup", soon);
+      window.removeEventListener("keyup", soon);
+    };
+  }, [room]);
   const [shelfTab, setShelfTab] = useState<View["tab"]>("all");
   const queue = useReviews({
     items,
     config: c,
     on: auto,
-    busy: () => front.current,
+    busy: () => front.current || occupied(there.current),
     open: () => (room === "review" ? s.id : undefined),
     done: (game, report) => {
       Object.assign(game, reviewed(game, report), { fresh: true });
       setItems((a) => a.slice());
       save(game).catch((e) => tell(err(e)));
+      if (telling())
+        void window.desk.reviewReady(
+          game.id,
+          (tagIn(game.pgn, "White") || "White").slice(0, 90) +
+            " – " +
+            (tagIn(game.pgn, "Black") || "Black").slice(0, 90),
+        );
     },
   });
+  // The message of Windows opens the review it is about.
+  const summon = useRef((_: string) => {});
+  summon.current = (id) => {
+    const item = items.find((x) => x.id === id);
+    if (item) open(item);
+  };
+  useEffect(() => window.desk.openReview((id) => summon.current(id)), []);
+  // The book comes in after the first picture, long before a room needs it.
+  useEffect(() => {
+    wholeBook().then(
+      (book) => setEnv((e) => ({ ...e, book })),
+      (e) => tell(err(e)),
+    );
+  }, []);
+  // Once a week everything is saved to a file, while nothing else goes on.
+  const weekly = useRef(async () => {});
+  weekly.current = async () => {
+    try {
+      if (localStorage.getItem("pc.weekly") === "off") return;
+      if (front.current || taking || occupied(there.current)) return;
+      const now = about(stored(), items);
+      if (!now.games && !now.puzzles && !now.days) return;
+      if (!(await window.desk.weeklyDue())) return;
+      const { ok, news } = await window.desk.weeklySave(
+        await backup(env.version, () => {}),
+      );
+      if (!ok && news) tell("The weekly backup could not be saved.");
+    } catch {}
+  };
+  useEffect(() => {
+    if (!env.weekly) return;
+    const look = () => void weekly.current(),
+      soon = setTimeout(look, 90000),
+      timer = setInterval(look, 20 * 60000);
+    return () => {
+      clearTimeout(soon);
+      clearInterval(timer);
+    };
+  }, []);
   const news = unseen(items);
   /** Changes something about a few games and keeps it. */
   function change(ids: string[], value: Partial<Study>) {
@@ -267,7 +371,7 @@ function App({ initial, env, restored }: Start) {
       );
       for (const x of gone)
         if (x.source) dropped.push(x.source.site + ":" + x.source.id);
-      localStorage.setItem("dropped", JSON.stringify(dropped.slice(-5000)));
+      localStorage.setItem("dropped", JSON.stringify(dropped.slice(-20000)));
     } catch {}
     // The review room always has a game to show.
     if (!left.length) {
@@ -300,28 +404,78 @@ function App({ initial, env, restored }: Start) {
     save(item).catch((e) => tell(err(e)));
   }
   function add(pgn: string) {
-    const existing = items.find((x) => x.original === pgn && x.pgn === pgn);
-    open(existing || create(pgn));
+    // Also one that was put away. It does not come in a second time.
+    open(twin(items, pgn) || create(pgn));
     paste("");
-    pick([]);
+    pick(undefined);
   }
-  function read(text: string) {
+  async function read(text: string) {
+    if (!text.trim()) return;
+    if (taking) return show("Choose a game");
     try {
-      const list = parseGames(text);
-      if (list.length === 1) add(text.trim());
-      else {
-        pick(list);
-        show("Choose a game");
+      // Taken apart, the games of a collection may be as many as they like.
+      const found = await scan(text, [], breather());
+      if (found.fresh + found.known < 2) {
+        const list = parseGames(text);
+        if (list.length === 1) return add(text.trim());
+        // Games without tags stand in one piece.
+        text = list
+          .map((g) => {
+            if (!g.headers.size) g.headers.set("Event", "?");
+            return makePgn(g);
+          })
+          .join("\n\n");
       }
+      const many = await scan(text, items, breather());
+      paste("");
+      if (!many.fresh) return tell("These games are in your library already.");
+      pick(many);
+      show("Choose a game");
     } catch (e) {
       tell(err(e));
     }
   }
+  /** Brings every new game of a collection into the library. */
+  async function takeAll({ text }: Bunch) {
+    if (filling.current) return;
+    filling.current = true;
+    stop.current = false;
+    take({ share: 0, came: 0 });
+    // What is on the disk is in the library, even if the rest fails.
+    const kept: Study[] = [];
+    try {
+      const { came, bad } = await collect(text, items, {
+        breathe: breather(),
+        async save(list) {
+          await saveAll(list);
+          kept.push(...list);
+        },
+        step: (share, came) => take({ share, came }),
+        stopped: () => stop.current,
+      });
+      // Whoever has gone on to something else is left alone.
+      if (looking.current === "Choose a game") {
+        show("");
+        if (came.length) go({ room: "library", tab: "all" });
+      }
+      tell(
+        came.length.toLocaleString("en") +
+          (came.length === 1 ? " game imported" : " games imported") +
+          (bad ? " · " + bad.toLocaleString("en") + " could not be read" : ""),
+      );
+    } catch (e) {
+      tell(err(e));
+    }
+    setItems((prev) => [...kept, ...prev]);
+    pick(undefined);
+    take(undefined);
+    filling.current = false;
+  }
   async function file(f?: File) {
     if (f) {
-      if (f.size > 4000000) return tell("Choose a PGN smaller than 4 MB.");
+      if (f.size > LARGEST) return tell("Choose a PGN smaller than 200 MB.");
       try {
-        read(await f.text());
+        await read(await f.text());
       } catch (e) {
         tell(err(e));
       }
@@ -374,15 +528,17 @@ function App({ initial, env, restored }: Start) {
   return (
     <Skin value={theme}>
       <div
+        inert={asking}
         className={opt.club ? "shell wide-board" : "shell"}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
           if (e.dataTransfer.files[0]) file(e.dataTransfer.files[0]);
-          else read(e.dataTransfer.getData("text"));
+          else if (!typing(e.target)) read(e.dataTransfer.getData("text"));
         }}
         onPaste={(e) => {
-          if (!modal) {
+          // Text for a field, such as the name of an account, belongs there.
+          if (!modal && !asking && !typing(e.target)) {
             e.preventDefault();
             read(e.clipboardData.getData("text"));
           }
@@ -532,12 +688,17 @@ function App({ initial, env, restored }: Start) {
           >
             <Icon name="add" />
           </button>
-          <button className="primary" onClick={() => show("Import PGN")}>
+          <button
+            className="primary"
+            onClick={() => show(taking ? "Choose a game" : "Import PGN")}
+          >
             <Icon name="upload" />
             Import PGN
           </button>
         </header>
-        {bots ? (
+        {!environment.book && room !== "home" ? (
+          <main aria-busy="true" />
+        ) : bots ? (
           <BotRoom
             {...{ theme, items, tell }}
             book={environment.book}
@@ -683,7 +844,10 @@ function App({ initial, env, restored }: Start) {
                 <h2>
                   {modal === "Play from here" && running()
                     ? "Finish your game first"
-                    : modal}
+                    : modal === "Choose a game" && bunch
+                      ? bunch.fresh.toLocaleString("en") +
+                        (bunch.fresh === 1 ? " new game" : " new games")
+                      : modal}
                 </h2>
                 <button title="Close" onClick={() => show("")}>
                   <Icon name="close" />
@@ -726,17 +890,56 @@ function App({ initial, env, restored }: Start) {
                   </button>
                 </>
               )}
-              {modal === "Choose a game" &&
-                picker.map((g, i) => (
-                  <button
-                    key={i}
-                    className="item"
-                    onClick={() => add(makePgn(g))}
-                  >
-                    {i + 1}. {nameOf(g, true)} — {nameOf(g, false)} ·{" "}
-                    {tag(g, "Event")} {tag(g, "Result")}
-                  </button>
-                ))}
+              {modal === "Choose a game" && bunch && (
+                <div className="bunch">
+                  {taking ? (
+                    <>
+                      <b role="status">
+                        {taking.came.toLocaleString("en")} imported
+                      </b>
+                      <progress
+                        aria-label="Import"
+                        value={taking.share}
+                        max={1}
+                      />
+                      <button
+                        className="outline"
+                        onClick={() => (stop.current = true)}
+                      >
+                        Stop
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="primary wide"
+                        onClick={() => void takeAll(bunch)}
+                      >
+                        Import all
+                      </button>
+                      <div className="bunch-list">
+                        {bunch.first.map((pgn, i) => (
+                          <button
+                            key={i}
+                            className="item"
+                            onClick={() => {
+                              try {
+                                add(makePgn(parseGames(pgn)[0]));
+                              } catch (e) {
+                                tell(err(e));
+                              }
+                            }}
+                          >
+                            {tagIn(pgn, "White") || "White"} —{" "}
+                            {tagIn(pgn, "Black") || "Black"} ·{" "}
+                            {tagIn(pgn, "Event")} {tagIn(pgn, "Result")}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               {modal === "New game" && (
                 <>
                   <button className="item" onClick={() => destination("bots")}>
@@ -815,19 +1018,18 @@ function App({ initial, env, restored }: Start) {
                 <Settings
                   {...{ c, opt, theme, items, tell }}
                   env={environment}
-                  refresh={() => window.desk.env().then(setEnv)}
-                  apply={(cfg, options, skin) => {
+                  refresh={() =>
+                    window.desk
+                      .env()
+                      .then((e) => setEnv(({ book }) => ({ ...e, book })))
+                  }
+                  apply={(value) => {
                     try {
-                      for (const [k, v] of Object.entries({
-                        theme: skin,
-                        config: cfg,
-                        options,
-                      }))
+                      for (const [k, v] of Object.entries(value))
                         localStorage.setItem(k, JSON.stringify(v));
-                      setTheme(skin);
-                      setOpt(options);
-                      setConfig(cfg);
-                      show("");
+                      if (value.theme) setTheme(value.theme);
+                      if (value.options) setOpt(value.options);
+                      if (value.config) setConfig(value.config);
                     } catch {
                       tell("Theme is too large. Try smaller images.");
                     }
@@ -844,6 +1046,23 @@ function App({ initial, env, restored }: Start) {
           </button>
         )}
       </div>
+      {asking && (
+        <Welcome
+          linked={linked}
+          rating={usualRating(items, me)}
+          done={(student: Student) => {
+            localStorage.setItem(KEY, JSON.stringify(student));
+            const puzzles = firstPuzzles(
+              localStorage.getItem("puzzles"),
+              student,
+              usualRating(items, me),
+            );
+            if (puzzles) localStorage.setItem("puzzles", puzzles);
+            setVisit(visit + 1);
+            ask(false);
+          }}
+        />
+      )}
     </Skin>
   );
 }
@@ -2490,7 +2709,15 @@ settle()
   )
   .then(([initial, env, restored]) =>
     createRoot(document.getElementById("root")!).render(
-      <App {...{ initial, env, restored }} />,
+      <App
+        {...{ initial, restored }}
+        env={{ ...env, book: "" }}
+        first={
+          env.welcome &&
+          !restored &&
+          unknown(Object.keys(localStorage), initial)
+        }
+      />,
     ),
   )
   .catch((e) => (document.body.textContent = err(e)));

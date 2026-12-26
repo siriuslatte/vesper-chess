@@ -1,7 +1,8 @@
 // Positions from the student's own reviewed games where a better move was
 // there. They come back as exercises until the right move sticks. Nothing
 // here leaves the computer.
-import { mainTrace, parseGames, type RecordGame } from "./game";
+import { emptyHeaders, parsePgn } from "chessops/pgn";
+import { mainTrace, parseGames, tagIn, type RecordGame } from "./game";
 import type { Row } from "./review";
 import type { Study } from "./store";
 import { isDue, type Book } from "./training";
@@ -32,8 +33,17 @@ const parsed = new Map<string, RecordGame>();
 /** The moves and tags of a saved game, read once. */
 export function gameOf(s: Study) {
   let g = parsed.get(s.pgn);
-  if (!g) parsed.set(s.pgn, (g = parseGames(s.pgn)[0]));
+  if (!g) parsed.set(s.pgn, (g = readable(s) || parseGames(s.pgn)[0]));
   return g;
+}
+/**
+ * A game of an account or a large file was checked when it came in. Reading it
+ * without another check is ten times as fast, and there can be thousands.
+ */
+function readable(s: Study): RecordGame | undefined {
+  if (!(s.source || s.quiet) || s.pgn !== s.original) return;
+  const [g] = parsePgn(s.pgn, emptyHeaders);
+  return g?.moves.children.length ? g : undefined;
 }
 /** Imported games, which carry the names people play under. */
 const imported = (items: Study[]) =>
@@ -41,20 +51,13 @@ const imported = (items: Study[]) =>
 /** Names in the imported games, the most frequent first. */
 export function names(items: Study[]): [string, number][] {
   const count = new Map<string, [string, number]>();
-  for (const s of imported(items)) {
-    let g: RecordGame;
-    try {
-      g = gameOf(s);
-    } catch {
-      continue;
-    }
+  for (const s of imported(items))
     for (const k of ["White", "Black"]) {
-      const name = tag(g, k);
+      const name = tagIn(s.pgn, k);
       if (!name || /^(white|black|you)$/i.test(name)) continue;
       const [, n = 0] = count.get(plain(name)) || [];
       count.set(plain(name), [name, n + 1]);
     }
-  }
   return [...count.values()].sort((a, b) => b[1] - a[1]);
 }
 /**
@@ -74,11 +77,8 @@ export function sideOf(s: Study, me: string): "white" | "black" | undefined {
   const known = s.match?.side || s.own;
   if (known) return known === "White" ? "white" : "black";
   if (!me || s.example) return;
-  try {
-    const g = gameOf(s);
-    if (plain(tag(g, "White")) === plain(me)) return "white";
-    if (plain(tag(g, "Black")) === plain(me)) return "black";
-  } catch {}
+  if (plain(tagIn(s.pgn, "White")) === plain(me)) return "white";
+  if (plain(tagIn(s.pgn, "Black")) === plain(me)) return "black";
 }
 /**
  * A bot game that was taken up from a position. Its result and the moves up to

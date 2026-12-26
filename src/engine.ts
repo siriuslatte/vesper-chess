@@ -6,6 +6,7 @@ import { readFile, writeFile, rename } from "node:fs/promises";
 import { join, dirname, basename } from "node:path";
 import { cpus, constants, setPriority } from "node:os";
 import { legal, replay, terminal, INITIAL_FEN, sans } from "./game";
+import { Idle } from "./idle";
 import type {
   Ask,
   Query,
@@ -346,15 +347,28 @@ export class Pool {
     lc: new SearchQueue(),
   };
   private stopped = false;
+  // A process holds its memory for as long as it lives, and there are up to
+  // nine. The next search starts a new one, with the same result.
+  private idle: Idle;
   constructor(
     public paths: Paths,
     public dir: string,
+    rest = 90000,
   ) {
+    this.idle = new Idle(rest, (name) => {
+      this.instances.get(name)?.close();
+      this.instances.delete(name);
+    });
     if (dir) mkdirSync(dir, { recursive: true });
   }
   close() {
     this.stopped = true;
+    this.idle.stop();
     for (const u of this.instances.values()) u.close();
+  }
+  /** Engine processes that are running now. */
+  get running() {
+    return [...this.instances.values()].filter((u) => !u.closed).length;
   }
   /** What a result depends on besides the question: the engine and its setup. */
   private async setup(engine: Engine, c: Config) {
@@ -406,6 +420,7 @@ export class Pool {
         const name = lane + slot;
         let used: Uci | undefined;
         const abort = () => used?.close("Canceled");
+        this.idle.hold(name);
         try {
           stop();
           const { exe, gpu, tuned, key } = await this.setup(engine, c);
@@ -444,6 +459,7 @@ export class Pool {
           reject(e);
         } finally {
           signal?.removeEventListener("abort", abort);
+          if (!this.stopped) this.idle.free(name);
         }
       });
     });

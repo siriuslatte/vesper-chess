@@ -37,6 +37,7 @@ import { RoomIcon } from "./rooms";
 import type { Study } from "./store";
 import { dayOf, read } from "./tactics";
 import { toReview, type Book } from "./training";
+import { greet, KEY, readStudent, wish } from "./student";
 import { weaknesses } from "./weakness";
 import "./train.css";
 function lines(): Book {
@@ -56,7 +57,7 @@ function waiting() {
 /** The newest game of the library, ready to show. */
 function latest(items: Study[]) {
   for (const s of [...items].sort((a, b) => b.date - a.date)) {
-    const found = !s.example && shown(s);
+    const found = !s.example && !s.archived && shown(s);
     if (found) return found;
   }
 }
@@ -144,6 +145,7 @@ export function Today({
     const log = readLog(localStorage.getItem("activity")),
       day = dayOf(),
       kept = read(localStorage.getItem("puzzles")),
+      student = readStudent(localStorage.getItem(KEY)),
       all = slips(items, me),
       todo = dueSlips(all, loadBook("slips")),
       openings = lines(),
@@ -165,6 +167,7 @@ export function Today({
       };
     });
     return {
+      student,
       kept,
       games,
       all,
@@ -181,10 +184,14 @@ export function Today({
         news: news.length ? { count: news.length, id: news[0].id } : undefined,
         pending: [...items]
           .sort((a, b) => b.date - a.date)
-          .find((s) => (s.own || s.match) && !s.report?.complete)?.id,
+          .find((s) => (s.own || s.match) && !s.archived && !s.report?.complete)
+          ?.id,
       }),
       run: streak(activeDays(log, items)),
-      tip: advice(games, kept, todo.length),
+      // What they told the coach counts until their games say more.
+      tip:
+        (!games.length && !todo.length && wish(student)) ||
+        advice(games, kept, todo.length),
       known: lessons.filter((l) => learned(endgames[l.id])).length,
       lines: Object.keys(openings).length,
       recent: form(games),
@@ -272,7 +279,7 @@ export function Today({
       <div className="hello">
         <Guide mood={left ? "calm" : "happy"} />
         <div>
-          <h1>{hello}</h1>
+          <h1>{greet(hello, x.student)}</h1>
         </div>
         <div className="spacer" />
         <div className={"streak" + (x.run ? " on" : "")}>

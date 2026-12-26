@@ -11,6 +11,19 @@ const api = {
     ipcRenderer.invoke("review", pgn, config, id),
   botMove: (id: string, moves: string[], time?: number, fen?: string) =>
     ipcRenderer.invoke("botMove", id, moves, time, fen),
+  book: (part: string) => ipcRenderer.invoke("book", part),
+  weeklyDue: () => ipcRenderer.invoke("weeklyDue"),
+  weeklyInfo: () => ipcRenderer.invoke("weeklyInfo"),
+  weeklySave: (bytes: Uint8Array) => ipcRenderer.invoke("weeklySave", bytes),
+  reviewReady: (id: string, game: string) =>
+    ipcRenderer.invoke("reviewReady", id, game),
+  openReview: (fn: (id: string) => void) => {
+    const on = (_: unknown, id: string) => fn(id);
+    ipcRenderer.on("openReview", on);
+    return () => {
+      ipcRenderer.removeListener("openReview", on);
+    };
+  },
   ready: () => ipcRenderer.invoke("ready"),
   checkUpdate: () => ipcRenderer.invoke("checkUpdate"),
   restart: () => ipcRenderer.invoke("restart"),
@@ -42,6 +55,8 @@ const api = {
     ipcRenderer.invoke("player", site, name),
   games: (site: string, name: string, range: object) =>
     ipcRenderer.invoke("games", site, name, range),
+  older: (site: string, name: string, at: number) =>
+    ipcRenderer.invoke("older", site, name, at),
   botStop: () => ipcRenderer.invoke("botStop"),
   cancel: () => ipcRenderer.invoke("cancel"),
   reviewQuiet: (pgn: string, config: Config) =>
