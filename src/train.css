@@ -1004,3 +1004,7 @@
   display: block;
   border-radius: 27%;
 }
+/* Four buttons in a row leave less room beside their words. */
+.lesson-actions.four button {
+  padding-inline: 8px;
+}

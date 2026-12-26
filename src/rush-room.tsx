@@ -40,11 +40,12 @@ import {
   type Way,
 } from "./rush";
 import { sound } from "./sound";
+import { puzzles } from "./stash";
 import { aside, dayOf, right, unfold, type Kept } from "./tactics";
 import { MoveLine } from "./score";
 import "./rush.css";
 // Leftovers of a run serve the next one, also after a visit to another room.
-const stock = new Stock((level) => window.desk.puzzles(level, ""));
+const stock = new Stock((level) => puzzles(level, ""));
 /** The end of Morphy's opera house game, on the board before a run. */
 const opera = position("1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17");
 /** The runs so far. */
@@ -57,8 +58,10 @@ type Props = {
   leave: () => void;
   kept: Kept;
   keep: (k: Kept) => void;
+  /** Goes through missed puzzles again, without the clock. */
+  retry: (list: Puzzle[]) => void;
 };
-export function Rush({ skin, leave, kept, keep }: Props) {
+export function Rush({ skin, leave, kept, keep, retry }: Props) {
   const [runs, setRuns] = useState(saved),
     [run, setRun] = useState<Run>(),
     [record, setRecord] = useState<number>(),
@@ -66,7 +69,7 @@ export function Rush({ skin, leave, kept, keep }: Props) {
     [flash, setFlash] = useState("");
   // Timers and answers from the internet need the newest of these.
   const live = useRef(run),
-    puzzles = useRef(kept),
+    memory = useRef(kept),
     seen = useRef(new Set(kept.seen)),
     later = useRef<ReturnType<typeof setTimeout>>(undefined);
   function put(next?: Run) {
@@ -101,8 +104,8 @@ export function Rush({ skin, leave, kept, keep }: Props) {
     };
   }, []);
   function store(p: Puzzle, ok?: boolean) {
-    puzzles.current = aside(puzzles.current, p, ok);
-    keep(puzzles.current);
+    memory.current = aside(memory.current, p, ok);
+    keep(memory.current);
   }
   function show(p: Puzzle) {
     seen.current.add(p.id);
@@ -165,7 +168,7 @@ export function Rush({ skin, leave, kept, keep }: Props) {
   if (run.over)
     return (
       <Over
-        {...{ skin, run, record }}
+        {...{ skin, run, record, retry }}
         again={() => start(run.way)}
         leave={() => put(undefined)}
       />
@@ -543,6 +546,7 @@ function Over({
   record,
   again,
   leave,
+  retry,
 }: {
   skin: Skin;
   run: Run;
@@ -550,7 +554,9 @@ function Over({
   record?: number;
   again: () => void;
   leave: () => void;
+  retry: Props["retry"];
 }) {
+  const lost = run.done.filter((d) => !d.ok).map((d) => d.puzzle);
   const cards = useMemo(() => {
     const list = run.done.filter((d) => !d.ok),
       open = run.now && !run.done.some((d) => d.puzzle === run.now);
@@ -706,6 +712,15 @@ function Over({
           <button className="primary" autoFocus onClick={meant(again)}>
             Play again
           </button>
+          {!!lost.length && (
+            <button
+              className="outline"
+              title="Solve the missed puzzles now"
+              onClick={meant(() => retry(lost))}
+            >
+              Retry missed
+            </button>
+          )}
           <button className="outline" onClick={meant(leave)}>
             Other mode
           </button>
