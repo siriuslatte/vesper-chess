@@ -326,6 +326,15 @@
 .hello h1 {
   font-size: 28px;
 }
+.hello .streak {
+  flex: none;
+}
+/* What the robot has to say takes one line, or two in a small window. */
+.hello h1.told {
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.2px;
+}
 .hello p {
   margin: 3px 0 0;
   font-size: 15px;
@@ -783,6 +792,10 @@
   }
   .home .hello h1 {
     font-size: 23px;
+  }
+  .home .hello h1.told {
+    font-size: 16.5px;
+    line-height: 1.25;
   }
   .home .streak {
     padding: 4px 13px;

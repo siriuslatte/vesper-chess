@@ -484,3 +484,25 @@ test("the curve never leaves the range of its points", () => {
   );
   assert.equal(straight([]), "");
 });
+test("bars know their games before the phases are worked out", () => {
+  const first = parts(games, false),
+    all = parts(games),
+    shape = (list: ReturnType<typeof parts>) =>
+      list.map((g) => g.map((p) => [p.id, p.games]));
+  assert.deepEqual(shape(first), shape(all));
+  assert.ok(first[0].every((p) => p.value === undefined));
+  assert.ok(all[0].every((p) => p.value! > 0));
+});
+test("a game is read again only when it or its review has changed", () => {
+  const items = season(NOW),
+    read = () => mine(items, STUDENT, book),
+    before = read();
+  assert.ok(read().every((g, i) => g === before[i]));
+  const s = items[3],
+    { report } = s;
+  s.report = undefined;
+  const open = read().find((g) => g.id === s.id)!;
+  assert.deepEqual([open.rows, open.accuracy], [[], undefined]);
+  s.report = report;
+  assert.ok(read().find((g) => g.id === s.id)!.accuracy! > 0);
+});

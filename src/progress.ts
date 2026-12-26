@@ -8,7 +8,13 @@ import { dayOf, themeOf, type Kept } from "./tactics";
 import type { Book } from "./training";
 import type { Row } from "./review";
 import type { Study } from "./store";
-import { invite, inWords, practice, weaknesses } from "./weakness";
+import {
+  invite,
+  inWords,
+  practice,
+  weaknesses,
+  type Weakness,
+} from "./weakness";
 export type Day = {
   puzzles: number;
   fixes: number;
@@ -186,20 +192,23 @@ export function form(games: Played[], last = 10) {
   };
 }
 export const phases = ["Opening", "Middlegame", "Endgame"] as const;
+/** Whether a side had enough moves of its own in a phase to judge them. */
+export const lasted = (g: Pick<Played, "rows" | "white">, phase: string) =>
+  g.rows.filter((r) => r.white === g.white && r.phase === phase && !r.forced)
+    .length >= 4;
 /** Accuracy in each part of the game, where enough games reached it. */
 export function byPhase(games: Played[], last = 20) {
   return phases.map((phase) => {
     const list = games.slice(-last).flatMap((g) => {
       const mine = (r: Row) => r.white === g.white && r.phase === phase;
-      return g.rows.filter((r) => mine(r) && !r.forced).length >= 4
-        ? [accuracy(g.rows, mine)]
-        : [];
+      return lasted(g, phase) ? [accuracy(g.rows, mine)] : [];
     });
     return { phase, games: list.length, accuracy: mean(list) };
   });
 }
 /** The pages of the Progress room. */
-export type InsightTab = "trends" | "openings" | "time" | "week";
+export type InsightTab =
+  "trends" | "mistakes" | "duel" | "openings" | "time" | "week";
 export type Target =
   | {
       room: "puzzles";
@@ -345,9 +354,45 @@ export type Step = {
   cta: string;
   go: Target;
 };
+/** Puzzles of the weak spot to solve in a day, without a mistake or a hint. */
+export const DOSE = 5;
+/** The theme a day's plan is about. It stays the same until the day is over. */
+export type Aim = { day: string; theme: string };
+export function readAim(text: string | null): Aim | undefined {
+  try {
+    const a = JSON.parse(text || "null");
+    if (typeof a?.day === "string" && typeof a.theme === "string")
+      return { day: a.day, theme: a.theme };
+  } catch {}
+}
+/**
+ * The puzzle theme of the day: the one that trains the problem that costs the
+ * most. A review during the day may put another problem first, but a goal that
+ * was begun stays. Problems of the opening and lost wins have no puzzles.
+ */
+export function aimOf(
+  saved: Aim | undefined,
+  day: string,
+  problems: Pick<Weakness, "kind" | "theme">[],
+  /** Puzzles were solved today already. */
+  begun: boolean,
+): Aim {
+  if (saved?.day === day && (begun || saved.theme)) return saved;
+  const w = problems.find((w) => w.kind !== "opening" && w.kind !== "won");
+  return { day, theme: (w && themeOf(w.theme)?.id) || "" };
+}
+/** "hanging piece" and "rook endgame", as in "5 hanging piece puzzles". */
+const spoken = (theme: string) =>
+  (themeOf(theme)?.name || "")
+    .toLowerCase()
+    .replace(/^any /, "")
+    .replace(/endgames$/, "endgame")
+    .replace("x-ray", "X-ray");
 /** Today's training, in the order that pays off most. */
 export function plan(x: {
   today: Day;
+  /** The theme of the weak spot, and its puzzles solved today. */
+  aim?: { theme: string; solved: number };
   slips: number;
   lines: number;
   dueLines: number;
@@ -359,14 +404,23 @@ export function plan(x: {
 }): Step[] {
   const { today } = x,
     out: Step[] = [
-      {
-        id: "puzzles",
-        title: "Solve 10 puzzles",
-        done: Math.min(10, today.puzzles),
-        goal: 10,
-        cta: "Solve",
-        go: { room: "puzzles", mode: "rated" },
-      },
+      x.aim?.theme
+        ? {
+            id: "puzzles",
+            title: "Solve " + DOSE + " " + spoken(x.aim.theme) + " puzzles",
+            done: Math.min(DOSE, x.aim.solved),
+            goal: DOSE,
+            cta: "Solve",
+            go: { room: "puzzles", theme: x.aim.theme },
+          }
+        : {
+            id: "puzzles",
+            title: "Solve 10 puzzles",
+            done: Math.min(10, today.puzzles),
+            goal: 10,
+            cta: "Solve",
+            go: { room: "puzzles", mode: "rated" },
+          },
     ];
   const fixes = Math.min(5, x.slips + today.fixes);
   if (fixes)

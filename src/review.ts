@@ -128,12 +128,13 @@ export type Report = {
   model: string;
   config: Config;
 };
-type Named = { name?: string; next: Map<string, Named> };
-let lines: { book: string; root: Named } | undefined;
+/** A move of the book: what a line that ends with it is called, and its replies. */
+type Known = { name?: string; next: Map<string, Known> };
+let tree: { book: string; root: Known } | undefined;
 /** The lines of the book, read once. A library asks for thousands of games. */
-function linesOf(book: string) {
-  if (lines?.book === book) return lines.root;
-  const root: Named = { next: new Map() };
+function treeOf(book: string) {
+  if (tree?.book === book) return tree.root;
+  const root: Known = { next: new Map() };
   for (const row of book.trim().split("\n").slice(1)) {
     const [eco, title, line] = row.split("\t");
     if (!line) continue;
@@ -142,24 +143,25 @@ function linesOf(book: string) {
       .replace(/\d+\. /g, "")
       .trim()
       .split(" ")) {
-      if (!at.next.has(san)) at.next.set(san, { next: new Map() });
-      at = at.next.get(san)!;
+      let next = at.next.get(san);
+      if (!next) at.next.set(san, (next = { next: new Map() }));
+      at = next;
     }
     at.name = eco + " · " + title;
   }
-  lines = { book, root };
+  tree = { book, root };
   return root;
 }
 export function opening(g: RecordGame, book: string) {
   let name = "",
     count = 0;
   if ((g.headers.get("FEN") || INITIAL_FEN) === INITIAL_FEN) {
-    let at: Named | undefined = linesOf(book);
+    let at: Known | undefined = treeOf(book);
     for (const { san } of g.moves.mainline()) {
       at = at.next.get(san);
       if (!at) break;
       count++;
-      name = at.name ?? name;
+      name = at.name || name;
     }
   }
   return {
