@@ -4,6 +4,7 @@ import { Icon, Piece, type Theme } from "./art";
 import { Guide } from "./coach";
 import replyData from "../assets/replies.json";
 import { courses, type Course } from "./courses";
+import { Detour, surprises, type Known } from "./detour-room";
 import { compare, quality, type Row } from "./review";
 import { brief, nexts, outlook, reason, type Next } from "./lessons";
 import { after } from "./sense";
@@ -36,9 +37,12 @@ import {
   type Side,
 } from "./training";
 import type { Node } from "./online";
+import { mine } from "./games";
+import { lines, played } from "./my-openings";
 import { note } from "./progress";
 import { MoveLine, ScoreSheet } from "./score";
 import { sound } from "./sound";
+import type { Study } from "./store";
 import "./openings.css";
 const replies = replyData as unknown as Replies;
 export type Entry = { sans: string[]; side: Side };
@@ -108,10 +112,21 @@ type Props = {
   entry?: Entry;
   analyze: (sans: string[]) => void;
   spar: (ucis: string[], side: "White" | "Black") => void;
+  items: Study[];
+  /** The student's name in imported games, if known. */
+  me: string;
 };
 /** An opening with every named variation in it. */
 type Shelf = { title: string; course?: Course; list: Named[] };
-export function Openings({ theme, book, entry, analyze, spar }: Props) {
+export function Openings({
+  theme,
+  book,
+  entry,
+  analyze,
+  spar,
+  items,
+  me,
+}: Props) {
   const all = useMemo(() => catalog(book), [book]);
   const families = useMemo(() => {
     const out = new Map<string, Named[]>();
@@ -140,11 +155,17 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
     learn: boolean;
     run: number;
   }>();
+  const [detour, surprise] = useState<Known>();
   // Each start is a new run. Saving progress must not restart the lesson.
   const runs = useRef(0);
   const start = (next?: { drill: Drill; lesson?: Lesson; learn: boolean }) =>
     setSession(next && { ...next, run: ++runs.current });
   const [query, search] = useState("");
+  const games = useMemo(() => mine(items, me, book), [items, me, book]),
+    own = useMemo(() => played(games, side, all), [games, side, all]);
+  // One list for the learned lines of both sides.
+  const [listed, list] = useState(false),
+    known = lines(saved);
   const due = Object.values(saved.extra).filter((d) =>
     isDue(saved.progress[d.id]),
   );
@@ -164,6 +185,14 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
     if (another(old, learn)) note("openings");
     return progress;
   }
+  if (detour)
+    return (
+      <Detour
+        line={detour}
+        {...{ theme, analyze }}
+        leave={() => surprise(undefined)}
+      />
+    );
   if (session) {
     const { drill } = session;
     const waiting = due.find((d) => d.id !== drill.id);
@@ -205,6 +234,10 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
         key={shelf.title + side}
         {...{ shelf, theme, choose, spar, side, saved }}
         first={chosen}
+        surprise={(line) => {
+          choose(line.drill);
+          surprise(line);
+        }}
         start={(lesson, learn) => {
           choose(lesson.drill);
           start({ drill: lesson.drill, lesson, learn });
@@ -246,11 +279,26 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
           />
         </label>
         <div className="sides">
+          {!!known.length && (
+            <button
+              className="lines-button"
+              aria-pressed={listed}
+              onClick={() => {
+                search("");
+                list(!listed);
+              }}
+            >
+              Your lines <small>{known.length}</small>
+            </button>
+          )}
           {(["white", "black"] as const).map((s) => (
             <button
               key={s}
-              aria-pressed={s === side}
-              onClick={() => setSide(s)}
+              aria-pressed={s === side && !listed}
+              onClick={() => {
+                list(false);
+                setSide(s);
+              }}
             >
               <Piece k={s === "white" ? "K" : "k"} />
               {s === "white" ? "White" : "Black"}
@@ -288,8 +336,63 @@ export function Openings({ theme, book, entry, analyze, spar }: Props) {
           ))}
           {!results.length && <p>No opening with that name.</p>}
         </div>
+      ) : listed && known.length ? (
+        <div className="my-lines">
+          {known.map(({ drill, progress, due, share }) => (
+            <button
+              key={drill.id}
+              data-line={drill.id}
+              onClick={() => {
+                setSide(drill.side);
+                open(shelfOf(drill.name));
+                choose(drill);
+              }}
+            >
+              <Piece k={drill.side === "white" ? "K" : "k"} />
+              <span>
+                <b>{drill.name}</b>
+                <small>{(drill.full || drill.sans).join(" ")}</small>
+              </span>
+              <span className="track">
+                <i style={{ width: share * 100 + "%" }} />
+              </span>
+              <em className={due ? "now" : ""}>{when(progress)}</em>
+            </button>
+          ))}
+        </div>
       ) : (
         <div className="shelves">
+          {!!own.length && (
+            <>
+              <h2>You play these</h2>
+              <div className="my-openings">
+                {own.map((x) => (
+                  <button
+                    key={x.family}
+                    onClick={() => {
+                      open(shelfOf(x.family));
+                      choose(drillOf(x.usual, side));
+                    }}
+                  >
+                    <Diagram
+                      p={walk(x.usual.sans).history.at(-1)!}
+                      theme={theme}
+                      flip={side === "black"}
+                    />
+                    <span>
+                      <b>{x.family}</b>
+                      <small>
+                        {x.games} {x.games === 1 ? "game" : "games"}
+                        {x.score !== undefined &&
+                          " · " + Math.round(x.score) + "%"}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <h2>Courses</h2>
+            </>
+          )}
           <div className="courses">
             {courses
               .filter((c) => c.side === side)
@@ -349,6 +452,7 @@ function Detail({
   spar,
   swap,
   back,
+  surprise,
 }: {
   shelf: Shelf;
   side: Side;
@@ -360,6 +464,7 @@ function Detail({
   spar: Props["spar"];
   swap: (d: Drill) => void;
   back: () => void;
+  surprise: (line: Known) => void;
 }) {
   // Variations in groups, the ones people reach most often first.
   const groups = useMemo(() => {
@@ -403,6 +508,12 @@ function Detail({
   const at = Math.min(ply, line.ucis.length),
     said = at ? reason(line, at - 1) : undefined,
     seen = saved.progress[current.id];
+  // The whole lesson once it is there, or as much of it as was learned.
+  const known = useMemo<Known>(() => {
+      const full = !lesson && saved.extra[current.id]?.full;
+      return full ? { ...walk(full), drill: current } : line;
+    }, [line]),
+    unexpected = useMemo(() => surprises(known, side).length > 0, [known]);
   function select(d: Drill) {
     pick(d);
     choose(d);
@@ -518,7 +629,18 @@ function Detail({
           </div>
         </div>
         <div className="about">
-          <h3>{current.name}</h3>
+          <div className="about-head">
+            <h3>{current.name}</h3>
+            {unexpected && (
+              <button
+                className="outline"
+                title="Play against someone who leaves this line"
+                onClick={() => surprise(known)}
+              >
+                Surprise me
+              </button>
+            )}
+          </div>
           <MoveLine
             first={line.history[0]}
             count={line.sans.length}

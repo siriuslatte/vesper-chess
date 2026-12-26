@@ -558,7 +558,7 @@ function App({ initial, env, restored }: Start) {
         ) : room === "openings" ? (
           <Openings
             key={visit + (entry?.sans.join() || "")}
-            {...{ theme, entry }}
+            {...{ theme, entry, items, me }}
             book={environment.book}
             analyze={(line) =>
               add(
