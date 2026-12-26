@@ -237,8 +237,10 @@ export function Today({
     name,
     hint: hint + " · Candidate master: " + goal,
     value: value === undefined ? "—" : String(value),
-    // The next stop, or the goal as long as there is no number.
-    ...(value === undefined ? { to: goal, part: 0 } : legOf(value, goal, step)),
+    // Without a number there is no next stop yet.
+    ...(value === undefined
+      ? { to: undefined, part: 0 }
+      : legOf(value, goal, step)),
   });
   const rows = [
     mark(
@@ -355,7 +357,7 @@ export function Today({
             <div key={r.name} className="mark" title={r.hint}>
               <span>{r.name}</span>
               <b>{r.value}</b>
-              <small>/ {r.to}</small>
+              {r.to !== undefined && <small>/ {r.to}</small>}
               <div className="track">
                 <i style={{ width: r.part * 100 + "%" }} />
               </div>

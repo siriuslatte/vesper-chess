@@ -146,3 +146,20 @@
   color: var(--muted);
   font-size: 12.5px;
 }
+/* A tall window has room for longer columns and one large board. */
+@media (min-width: 1500px) and (min-height: 950px) {
+  .mistakes-list > button,
+  .mistakes-rest {
+    max-height: 62px;
+  }
+  .mistakes-slices {
+    height: 36px;
+  }
+  .mistakes-boards {
+    grid-template-rows: auto auto;
+  }
+  .mistakes-boards > :first-child:not(:only-child) {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+}
