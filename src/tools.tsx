@@ -203,9 +203,40 @@ type SettingsProps = {
   c: Config;
   opt: Options;
   theme: Theme;
-  apply: (c: Config, o: Options, t: Theme) => void;
+  /** Saves what has changed. It counts from that moment on. */
+  apply: (value: { config?: Config; options?: Options; theme?: Theme }) => void;
   refresh: () => void;
 } & Notify;
+/**
+ * A number that is typed. It counts as soon as it is one the setting allows,
+ * and what is no such number is gone when the field is left.
+ */
+function NumberField({
+  value,
+  ok,
+  set,
+  ...rest
+}: {
+  value: number;
+  ok: (n: number) => boolean;
+  set: (n: number) => void;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value">) {
+  const [draft, write] = useState<string>();
+  return (
+    <input
+      {...rest}
+      type="number"
+      value={draft ?? value}
+      aria-invalid={(draft !== undefined && !ok(+draft)) || undefined}
+      onChange={(e) => {
+        const n = e.target.value.trim() ? +e.target.value : NaN;
+        write(e.target.value);
+        if (ok(n) && n !== value) set(n);
+      }}
+      onBlur={() => write(undefined)}
+    />
+  );
+}
 async function imageFile(f: File) {
   if (
     f.size > 4000000 ||
@@ -250,10 +281,13 @@ export function Settings({
   tell,
 }: SettingsProps) {
   const [page, choose] = useState("General"),
-    [cfg, edit] = useState(c),
-    [o, toggle] = useState(opt),
-    [skin, set] = useState(theme),
     [test, status] = useState("");
+  const cfg = c,
+    o = opt,
+    skin = theme,
+    edit = (config: Config) => apply({ config }),
+    toggle = (options: Options) => apply({ options }),
+    set = (theme: Theme) => apply({ theme });
   const paths: Record<keyof Paths, string> = {
     sf: "CPU engine (.exe)",
     nn: "CPU NNUE override",
@@ -306,17 +340,12 @@ export function Settings({
     return (
       <label>
         {label}
-        <input
-          type="number"
+        <NumberField
           min={min}
           max={max}
           value={cfg[k]}
-          onChange={(e) =>
-            edit({
-              ...cfg,
-              [k]: Math.max(min, Math.min(max, Math.round(+e.target.value))),
-            })
-          }
+          ok={(n) => Number.isInteger(n) && n >= min && n <= max}
+          set={(n) => edit({ ...cfg, [k]: n })}
         />
       </label>
     );
@@ -349,9 +378,6 @@ export function Settings({
       tell(String(e));
     }
   }
-  const bad = cfg.cuts.some(
-    (x, i, a) => x <= 0 || x >= 1 || (i > 0 && x <= a[i - 1]),
-  );
   return (
     <>
       <div className="tabs">
@@ -448,7 +474,7 @@ export function Settings({
                 : "Use Test GPU to verify the network and device.")}
           </p>
           <details>
-            <summary>Local paths · changes take effect immediately</summary>
+            <summary>Local paths</summary>
             <p>
               Only choose UCI programs you trust. They run with your Windows
               permissions.
@@ -517,23 +543,23 @@ export function Settings({
             </p>
             <div className="row">
               {cfg.cuts.map((v, i) => (
-                <input
+                <NumberField
                   key={i}
-                  type="number"
                   step=".01"
                   value={v}
-                  onChange={(e) =>
+                  // Each one lies between its neighbors.
+                  ok={(n) =>
+                    n > (cfg.cuts[i - 1] ?? 0) && n < (cfg.cuts[i + 1] ?? 1)
+                  }
+                  set={(n) =>
                     edit({
                       ...cfg,
-                      cuts: cfg.cuts.map((x, j) =>
-                        j === i ? +e.target.value : x,
-                      ),
+                      cuts: cfg.cuts.map((x, j) => (j === i ? n : x)),
                     })
                   }
                 />
               ))}
             </div>
-            {bad && <p>Enter increasing values between 0 and 1.</p>}
             <p>
               Rating sensitivity · {cfg.sensitivity.toFixed(1)}
               <input
@@ -675,15 +701,6 @@ export function Settings({
             Restore Vesper theme
           </button>
         </>
-      )}
-      {page !== "General" && (
-        <button
-          className="primary wide"
-          disabled={bad}
-          onClick={() => apply(cfg, o, skin)}
-        >
-          Save settings
-        </button>
       )}
     </>
   );

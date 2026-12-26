@@ -165,7 +165,7 @@ try {
     .locator(".palette " + own)
     .nth(11)
     .waitFor();
-  await click("Save settings");
+  await click("Close");
   assert((await page.locator(".board " + own).count()) >= 30);
   await page.reload();
   await click("Review");
@@ -175,13 +175,13 @@ try {
   await click("Theme");
   await click("Vesper classic");
   await click("Walnut");
-  await click("Save settings");
+  await click("Close");
   assert((await page.locator(".board svg.piece").count()) >= 30);
   await click("Settings");
   await click("Theme");
   await page.getByText("Use your own images and colors").click();
   await click("Restore Vesper theme");
-  await click("Save settings");
+  await click("Close");
   assert((await page.locator(".board img.piece").count()) >= 30);
   console.log(
     "Collection, annotated download, all twelve theme slots and reload passed",
