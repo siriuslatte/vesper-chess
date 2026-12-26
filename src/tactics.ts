@@ -1,6 +1,6 @@
 // What the puzzle trainer remembers: a rating, each day's work, how every
 // theme is going, and the puzzles that went wrong, to try them again later.
-// The puzzles themselves come from the internet and are not kept.
+// The puzzles themselves come from the internet, by way of stash.ts.
 import type { Chess } from "chessops/chess";
 import type { Puzzle } from "./online";
 import { play, position } from "./game";
@@ -225,11 +225,15 @@ export type Kept = {
   days: Record<string, [number, number, number]>;
   /** Theme → solved, failed. */
   themes: Record<string, [number, number]>;
+  /** Theme → its latest puzzles: how hard each was, and 1 when solved. */
+  tries?: Record<string, [number, number][]>;
   seen: string[];
   again: Record<string, Again>;
   /** Puzzles solved in a row, now and at the most. */
   run: number;
   longest: number;
+  /** Solved and failed of every theme on one day, the last with a puzzle. */
+  lately?: { day: string; themes: Record<string, [number, number]> };
 };
 export const fresh = (): Kept => ({
   rating: 1200,
@@ -241,6 +245,18 @@ export const fresh = (): Kept => ({
   run: 0,
   longest: 0,
 });
+/** Solved and failed for each theme, as far as the numbers are numbers. */
+const pairs = (saved: unknown) =>
+  Object.fromEntries(
+    Object.entries(saved || {}).filter(
+      (x): x is [string, [number, number]] =>
+        Array.isArray(x[1]) && x[1].length === 2 && x[1].every(Number.isFinite),
+    ),
+  );
+/** Puzzles of a theme its rating rests on at the most. */
+const LATEST = 40;
+/** Puzzles of a theme before it has a rating. */
+export const ENOUGH = 12;
 /** Whatever was saved, as far as it can still be trusted. */
 export function read(text: string | null): Kept {
   const k = fresh();
@@ -259,11 +275,21 @@ export function read(text: string | null): Kept {
         v.every(Number.isFinite)
       )
         k.days[day] = v as [number, number, number];
-    for (const [id, v] of Object.entries(s.themes || {}))
-      if (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite))
-        k.themes[id] = v as [number, number];
+    k.themes = pairs(s.themes);
+    for (const [id, list] of Object.entries(s.tries || {}))
+      if (Array.isArray(list))
+        (k.tries ??= {})[id] = list
+          .filter(
+            (x) =>
+              Array.isArray(x) &&
+              Number.isFinite(x[0]) &&
+              [0, 1].includes(x[1]),
+          )
+          .slice(-LATEST);
     if (Array.isArray(s.seen))
       k.seen = s.seen.filter((x: unknown) => typeof x === "string");
+    if (/^\d{4}-\d\d-\d\d$/.test(s.lately?.day))
+      k.lately = { day: s.lately.day, themes: pairs(s.lately.themes) };
     for (const a of Object.values(s.again || {}) as Again[])
       if (a && typeof a.id === "string" && a.progress && unfold(a))
         k.again[a.id] = a;
@@ -327,6 +353,28 @@ function counted(k: Kept, solved: boolean, rating: number, now: number) {
   for (const old of Object.keys(days).sort().slice(0, -400)) delete days[old];
   return days;
 }
+/** The marks of some themes with one more puzzle. */
+function marked(old: Kept["themes"], p: Puzzle, solved: boolean) {
+  const out = { ...old };
+  for (const t of p.themes)
+    if (themeOf(t)) {
+      const [a = 0, b = 0] = out[t] || [];
+      out[t] = [a + +solved, b + +!solved];
+    }
+  return out;
+}
+/** Today's themes with one more puzzle, wherever it was solved. */
+const themed = (k: Kept, p: Puzzle, solved: boolean, now: number) => ({
+  day: dayOf(now),
+  themes: marked(
+    k.lately?.day === dayOf(now) ? k.lately.themes : {},
+    p,
+    solved,
+  ),
+});
+/** Puzzles of a theme solved today without a mistake or a hint. */
+export const solvedToday = (k: Kept, theme: string, now = Date.now()) =>
+  (k.lately?.day === dayOf(now) && k.lately.themes[theme]?.[0]) || 0;
 /**
  * A puzzle outside the rating, such as one of a rush: when it comes up, and
  * again with how it went. It counts for the day and is not shown another
@@ -341,6 +389,7 @@ export function aside(
   const next = { ...k, seen: shown(k.seen, p.id) };
   if (solved === undefined) return next;
   next.days = counted(k, solved, k.rating, now);
+  next.lately = themed(k, p, solved, now);
   if (!solved) next.again = toRepeat(k.again, p, now);
   return next;
 }
@@ -355,18 +404,21 @@ export function record(
     400,
     Math.min(3400, k.rating + change(k, p.rating, solved, p.rd)),
   );
-  const marks = { ...k.themes };
+  const tries = { ...k.tries };
   for (const t of p.themes)
-    if (themeOf(t)) {
-      const [a = 0, b = 0] = marks[t] || [];
-      marks[t] = [a + +solved, b + +!solved];
-    }
+    if (themeOf(t))
+      tries[t] = [
+        ...(tries[t] || []),
+        [p.rating, +solved] as [number, number],
+      ].slice(-LATEST);
   const run = solved ? k.run + 1 : 0;
   return {
     rating,
     played: k.played + 1,
     days: counted(k, solved, rating, now),
-    themes: marks,
+    themes: marked(k.themes, p, solved),
+    lately: themed(k, p, solved, now),
+    tries,
     seen: shown(k.seen, p.id),
     again: solved ? k.again : toRepeat(k.again, p, now),
     run,
@@ -386,7 +438,12 @@ export function repeated(
     again = { ...k.again };
   if (clean && progress.box >= 4) delete again[id];
   else again[id] = { ...a, progress };
-  return { ...k, again, days: counted(k, clean, k.rating, now) };
+  return {
+    ...k,
+    again,
+    days: counted(k, clean, k.rating, now),
+    lately: themed(k, a, clean, now),
+  };
 }
 /** Failed puzzles whose time has come, the longest waiting first. */
 export const waiting = (k: Kept, now = Date.now()) =>
@@ -422,6 +479,30 @@ export function right(before: Chess, expected: string, move: string) {
 export function score(k: Kept, theme: string) {
   const [won = 0, lost = 0] = k.themes[theme] || [];
   return won + lost >= 4 ? won / (won + lost) : undefined;
+}
+/**
+ * The student's rating in one theme: the level at which the latest results are
+ * the most likely, given that nobody is far from their own rating in it. That
+ * holds a short lucky run back. Nothing before there are enough puzzles, and
+ * in tens, because it is no more exact than that.
+ */
+export function themeRating(k: Kept, theme: string) {
+  const list = k.tries?.[theme] || [];
+  if (list.length < ENOUGH) return;
+  const slope = Math.LN10 / 400,
+    spread = 200;
+  /** Falls all the way, and is zero at the likeliest rating. */
+  const pull = (r: number) =>
+    slope * list.reduce((s, [puzzle, ok]) => s + ok - chance(r, puzzle), 0) -
+    (r - k.rating) / spread ** 2;
+  let lo = k.rating - 1000,
+    hi = k.rating + 1000;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) / 2;
+    if (pull(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  return Math.max(400, Math.min(3400, Math.round(lo / 10) * 10));
 }
 /** Today's puzzles, and how far they moved the rating. Nothing before the first. */
 export function today(k: Kept, now = Date.now()) {

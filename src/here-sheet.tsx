@@ -12,7 +12,7 @@ import { running, takeUp } from "./bots";
 import { replay, type Root } from "./game";
 import { viewMatch, type Color } from "./match";
 import { Portrait } from "./portraits";
-import { rivals } from "./rivals";
+import { isMirror, rivalById, rivals } from "./rivals";
 import "./here.css";
 
 export function HereSheet({
@@ -37,6 +37,7 @@ export function HereSheet({
     );
   const [bot, pick] = useState(() => {
     const id = other?.bot || known || localStorage.getItem("bot.choice");
+    if (isMirror(id)) return rivalById(id!);
     return rivals.find((b) => b.id === id) || rivals[2];
   });
   const [side, choose] = useState<Color>(

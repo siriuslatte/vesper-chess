@@ -1,5 +1,5 @@
 import { createContext, useContext, useId } from "react";
-import { ivory } from "./pieces";
+import { ivory, raised } from "./pieces";
 import { logo } from "./logo";
 const paths = {
   review: "M3 20V4m0 16h18M6 15l4-5 4 3 6-8m-5 0h5v5",
@@ -30,6 +30,7 @@ const paths = {
   down: "M6 9l6 6 6-6",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   edit: "M4 20l1-5L17 3l4 4L9 19zM14 6l4 4",
+  bulb: "M9 18h6m-5 3h4M8.500 15.500c0-2-2.500-3.300-2.500-6.500a6 6 0 0 1 12 0c0 3.200-2.500 4.500-2.500 6.500z",
 };
 export function Icon({
   name,
@@ -119,12 +120,30 @@ export function upgradeTheme(saved: Partial<Theme>): Theme {
 export const Skin = createContext(defaultTheme);
 export const keys = "KQRBNPkqrbnp";
 
-export function Piece({ k, theme }: { k: string; theme?: Theme }) {
+export function Piece({
+  k,
+  theme,
+  board,
+}: {
+  k: string;
+  theme?: Theme;
+  /** On a full board, where the shadow is part of the picture. */
+  board?: boolean;
+}) {
   const id = useId(),
     shared = useContext(Skin),
     skin = theme || shared;
-  const art = skin.images[k] || (skin.set === "vector" ? "" : ivory[k]);
-  if (art) return <img className="piece" draggable={false} src={art} alt="" />;
+  const own = skin.images[k],
+    art = own || (skin.set === "vector" ? "" : (board ? raised : ivory)[k]);
+  if (art)
+    return (
+      <img
+        className={"piece" + (own ? " own-art" : board ? " raised" : "")}
+        draggable={false}
+        src={art}
+        alt=""
+      />
+    );
   const white = k === k.toUpperCase(),
     role = k.toLowerCase();
   const edge = white ? "#363532" : "#1f1e1b",

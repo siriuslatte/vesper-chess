@@ -443,6 +443,11 @@ export function depths(list: Look[], last = 12) {
     if (x.left) out[Math.min(last - 1, x.known >> 1)][x.left]++;
   return out;
 }
+/** Moves of a line in one string, "1. e4 e5 2. Nf3", from any ply on. */
+export const inLine = (sans: string[], from = 0) =>
+  sans
+    .map((san, i) => (i && (from + i) % 2 ? san : numbered(from + i, san)))
+    .join(" ");
 /** A move with its number, "4. O-O" or "4… h6". */
 export const numbered = (ply: number, san: string) =>
   (ply >> 1) + 1 + (ply % 2 ? "… " : ". ") + san;

@@ -1,6 +1,8 @@
 // Connecting a chess account and keeping the library up to date with it.
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./art";
+import { breather } from "./breathe";
+import { begin, dig, digging, halted, reached, shareOf } from "./history";
 import { sites, speeds, type Site, type Speed } from "./online";
 import type { Study } from "./store";
 import {
@@ -16,6 +18,10 @@ import {
   type Account,
 } from "./sync";
 const EVERY = 10 * 60000;
+/** A break between two steps back, and one when a site has had enough. */
+const STEP = 400,
+  REST = 65000;
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Games the student deleted. They are not fetched a second time. */
 function dropped() {
   try {
@@ -33,14 +39,24 @@ export function useAccounts(
   items: Study[],
   add: (list: Study[]) => void,
   tell: (text: string) => void,
+  /** True while a file fills the library, which a game must not enter twice. */
+  held: () => boolean = () => false,
 ) {
   const [accounts, set] = useState(() =>
     readAccounts(localStorage.getItem("accounts")),
   );
   const [busy, setBusy] = useState(false),
     [problem, setProblem] = useState("");
-  const live = useRef({ items, accounts, busy: false, asked: 0 });
+  const live = useRef({
+    items,
+    accounts,
+    busy: false,
+    asked: 0,
+    back: false,
+    held,
+  });
   live.current.items = items;
+  live.current.held = held;
   function keep(list: Account[]) {
     live.current.accounts = list;
     set(list);
@@ -104,6 +120,51 @@ export function useAccounts(
       );
     return count;
   }
+  /** Goes back through the older games, for as long as nobody pauses it. */
+  async function goBack() {
+    const now = live.current;
+    if (now.back) return;
+    now.back = true;
+    const breathe = breather();
+    for (;;) {
+      while (now.held()) await pause(1000);
+      const a = now.accounts.find(digging);
+      if (!a) break;
+      try {
+        const how = await dig({
+          account: () => now.accounts.find((x) => sameAccount(x, a)),
+          items: () => now.items,
+          dropped,
+          ask: (x, at) => window.desk.older(x.site, x.name, at),
+          keep(account, added) {
+            if (added.length) {
+              now.items = [...added, ...now.items];
+              add(added);
+            }
+            keep(now.accounts.map((x) => (sameAccount(x, a) ? account : x)));
+          },
+          breathe,
+        });
+        setProblem("");
+        if (how === "done") tell("All games of " + a.name + " are here");
+        await pause(STEP);
+      } catch (e) {
+        setProblem(trouble(e, a.site));
+        // Without a connection the next check for new games tries again.
+        if (!/Waiting for the server|answered 429/.test(String(e))) break;
+        await pause(REST);
+      }
+    }
+    now.back = false;
+  }
+  const change = (a: Account, to: (x: Account) => Account) =>
+    keep(live.current.accounts.map((x) => (sameAccount(x, a) ? to(x) : x)));
+  /** Starts the way back through all games, or goes on with it. */
+  function fetchAll(a: Account) {
+    change(a, (x) => begin(x));
+    void goBack();
+  }
+  const halt = (a: Account) => change(a, halted);
   /** Looks the name up on its site, keeps it and fetches the first games. */
   async function connect(site: Site, typed: string) {
     const name = typed.trim().replace(/^@/, "");
@@ -128,14 +189,10 @@ export function useAccounts(
   }
   const remove = (a: Account) =>
     keep(live.current.accounts.filter((x) => !sameAccount(x, a)));
-  const toggle = (a: Account, k: Speed) =>
-    keep(
-      live.current.accounts.map((x) =>
-        sameAccount(x, a) ? switched(x, k) : x,
-      ),
-    );
+  const toggle = (a: Account, k: Speed) => change(a, (x) => switched(x, k));
   useEffect(() => {
-    const check = () => void sync(undefined, false, true);
+    const check = () =>
+      void sync(undefined, false, true).finally(() => void goBack());
     const first = setTimeout(check, 2500),
       timer = setInterval(check, EVERY),
       back = () => Date.now() - live.current.asked > 120000 && check();
@@ -146,7 +203,17 @@ export function useAccounts(
       window.removeEventListener("focus", back);
     };
   }, []);
-  return { accounts, busy, problem, sync, connect, remove, toggle };
+  return {
+    accounts,
+    busy,
+    problem,
+    sync,
+    connect,
+    remove,
+    toggle,
+    fetchAll,
+    halt,
+  };
 }
 export type Linked = ReturnType<typeof useAccounts>;
 /** A site and a user name. That is all a connection takes. */
@@ -207,6 +274,44 @@ export function Connect({ connect }: { connect: Linked["connect"] }) {
     </form>
   );
 }
+/** The way back through all games of an account, and how far it has come. */
+function Past({
+  a,
+  go,
+  stop,
+}: {
+  a: Account;
+  go: () => void;
+  stop: () => void;
+}) {
+  const { past } = a;
+  if (!past)
+    return (
+      <button className="outline" onClick={go}>
+        <Icon name="download" size={16} />
+        Import all games
+      </button>
+    );
+  const games =
+      past.came.toLocaleString("en") +
+      (past.came === 1 ? " older game" : " older games"),
+    to = reached(a);
+  return (
+    <div className="past" role="status">
+      <b>{past.done ? "All games are here" : games}</b>
+      <span>{past.done ? past.came > 0 && games : to && "back to " + to}</span>
+      {!past.done && (
+        <>
+          <button className="outline" onClick={past.paused ? go : stop}>
+            <Icon name={past.paused ? "play" : "pause"} size={15} />
+            {past.paused ? "Resume" : "Pause"}
+          </button>
+          <progress aria-label="Import" value={shareOf(a)} max={1} />
+        </>
+      )}
+    </div>
+  );
+}
 /** Every connected account with its settings, and room for one more. */
 export function Accounts({
   x,
@@ -259,14 +364,17 @@ export function Accounts({
               <Icon name="flip" size={16} />
               Check for new games
             </button>
-            <button
-              className="outline"
-              disabled={x.busy}
-              onClick={() => void x.sync(a, true)}
-            >
-              Import 20 older games
-            </button>
+            {!a.past && (
+              <button
+                className="outline"
+                disabled={x.busy}
+                onClick={() => void x.sync(a, true)}
+              >
+                Import 20 older games
+              </button>
+            )}
           </div>
+          <Past a={a} go={() => x.fetchAll(a)} stop={() => x.halt(a)} />
         </div>
       ))}
       {x.problem && <p className="connect-error">{x.problem}</p>}

@@ -26,7 +26,7 @@
   width: 20px;
   height: 20px;
   flex: none;
-  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+  filter: var(--mute) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 .guess-names b > span {
@@ -303,7 +303,7 @@
   width: 27px;
   height: 27px;
   flex: none;
-  filter: saturate(0.7) drop-shadow(0 0 0.6px #20241c);
+  filter: var(--mute) drop-shadow(0 0 0.6px #20241c);
 }
 .guess-verdict {
   display: flex;

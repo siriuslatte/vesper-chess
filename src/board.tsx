@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useState, useRef } from "react";
 import type { Chess } from "chessops/chess";
 import type { Board as Grid } from "chessops/board";
 import { makeBoardFen, makePiece } from "chessops/fen";
@@ -9,7 +9,58 @@ import { slides } from "./slides";
 import { listener, pieces } from "./hear";
 import { sound } from "./sound";
 import { arrow } from "./arrow";
+import { begins, read, typable } from "./typing";
 import { Badge } from "./badge";
+/** What an arrow is about: the better move, a threat, an idea or your own. */
+export type Tone = "best" | "threat" | "idea" | "own";
+const tones: Record<Tone, string> = {
+  best: "#3fa7d6",
+  threat: "#e0633f",
+  idea: "#dda23c",
+  own: "#e58e3b",
+};
+/** An arrow that grows out of its square. It moves in when it is new. */
+export function Arrow({
+  from: [x, y],
+  to: [u, v],
+  tone,
+}: {
+  from: [number, number];
+  to: [number, number];
+  tone: Tone;
+}) {
+  const id = useId(),
+    far = Math.hypot(u - x, v - y) || 1,
+    color = tones[tone];
+  return (
+    <>
+      <linearGradient
+        id={id}
+        gradientUnits="userSpaceOnUse"
+        x1={x}
+        y1={y}
+        x2={u}
+        y2={v}
+      >
+        <stop offset=".08" stopColor={color} stopOpacity=".25" />
+        <stop offset=".55" stopColor={color} stopOpacity=".85" />
+        <stop offset="1" stopColor={color} stopOpacity=".94" />
+      </linearGradient>
+      <path
+        className="arrow"
+        data-tone={tone}
+        fill={`url(#${id})`}
+        d={arrow([x, y], [u, v])}
+        style={
+          {
+            "--dx": ((x - u) / far) * 0.4 + "px",
+            "--dy": ((y - v) / far) * 0.4 + "px",
+          } as React.CSSProperties
+        }
+      />
+    </>
+  );
+}
 type Props = {
   grid: Grid;
   pos?: Chess;
@@ -20,6 +71,8 @@ type Props = {
   marks?: string[];
   /** The better move first, or "" for none, then those of a threat. */
   arrows?: string[];
+  /** What the arrows are about, when it is something else. */
+  tones?: Tone[];
   move?: (m: string) => void;
   edit?: (s: number) => void;
   /**
@@ -32,7 +85,95 @@ type Props = {
     add: (m: string) => void;
     clear: () => void;
   };
+  /** What F does in the room when no move of the f-pawn follows it. */
+  loneF?: () => void;
 };
+/**
+ * Moves from the keyboard, on every board that takes moves. Text that could
+ * still go on is played after a moment, and what leads nowhere goes away.
+ */
+function useTyping(
+  grid: Grid,
+  moves: string[],
+  open: boolean,
+  send: (m: string) => void,
+  ask: (list: string[]) => void,
+  loneF?: () => void,
+) {
+  const [text, show] = useState(""),
+    // Two keys can arrive before the board is drawn again.
+    now = useRef(""),
+    said = text && open ? read(text, grid, moves) : undefined;
+  const set = (to: string) => {
+    now.current = to;
+    show(to);
+  };
+  function enter(uci: string) {
+    set("");
+    send(uci);
+  }
+  useLayoutEffect(() => {
+    if (!open) {
+      if (now.current) set("");
+      return;
+    }
+    const key = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement,
+        was = now.current;
+      if (
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.isComposing ||
+        at.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(at.tagName) ||
+        document.querySelector(".modal")
+      )
+        return;
+      if (was && e.key === "Escape") set("");
+      else if (was && e.key === "Backspace") set(was.slice(0, -1));
+      else if (was && e.key === "Enter") {
+        const { enter: uci, promotions } = read(was, grid, moves);
+        if (promotions) {
+          set("");
+          ask(promotions);
+        } else if (uci) enter(uci);
+      } else if ((was ? typable : begins).test(e.key)) {
+        if (!e.repeat) {
+          const next = was + e.key,
+            { now: uci } = read(next, grid, moves);
+          if (uci) enter(uci);
+          else set(next.slice(0, 8));
+        }
+      } else return;
+      // The key has done its work. Nothing else in the room gets it.
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  });
+  const lone = text === "f" && loneF,
+    wait = !said ? 0 : lone ? 450 : said.pause ? 800 : said.fits ? 5000 : 1500;
+  // The position may be another one by then, after a move of the opponent.
+  const rest = useRef(() => {});
+  rest.current = () => {
+    if (!said || now.current !== text) return;
+    if (said.pause && !lone) return enter(said.pause);
+    set("");
+    if (lone) lone();
+  };
+  useEffect(() => {
+    if (!wait) return;
+    const t = setTimeout(() => rest.current(), wait);
+    return () => clearTimeout(t);
+  }, [text, wait]);
+  // A key that may only be a shortcut shows nothing yet.
+  return {
+    typed: said && !lone ? { text, ...said } : undefined,
+    forget: () => now.current && set(""),
+  };
+}
 export function Board({
   grid,
   pos,
@@ -42,9 +183,11 @@ export function Board({
   badge,
   marks = [],
   arrows = [],
+  tones: about,
   move,
   edit,
   ahead,
+  loneF,
 }: Props) {
   const [selected, select] = useState(""),
     [draw, setDraw] = useState<string[]>([]),
@@ -67,6 +210,15 @@ export function Board({
     const noise = listen(grid, real?.board ?? grid, last, !!pos?.isCheck());
     if (noise && !edit) sound(noise.kind, noise.soft);
   }, [placement, real]);
+  const all = pos && move ? legal(pos) : ahead?.options || [],
+    { typed, forget } = useTyping(
+      grid,
+      all,
+      !edit && !!all.length && !promotion.length,
+      (m) => (move || ahead?.add)?.(m),
+      promote,
+      loneF,
+    );
   useLayoutEffect(() => {
     const before = shown.current,
       skip = dropped.current;
@@ -85,6 +237,8 @@ export function Board({
     }
     setDraw([]);
     promote([]);
+    // While someone types a premove the opponent may move.
+    if (!ahead) forget();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const cell = root.current.clientWidth / 8,
       side = flip ? -1 : 1;
@@ -113,10 +267,9 @@ export function Board({
     if (f < 0 || y < 0 || f > 7 || y > 7) return -1;
     return flip ? 7 - f + 8 * y : f + 8 * (7 - y);
   }
-  const all = pos && move ? legal(pos) : ahead?.options || [],
-    lined = new Set(
-      ahead?.moves.flatMap((m) => [m.slice(0, 2), m.slice(2, 4)]),
-    );
+  const lined = new Set(
+    ahead?.moves.flatMap((m) => [m.slice(0, 2), m.slice(2, 4)]),
+  );
   const hints = all.filter((m) => m.startsWith(selected) && selected);
   const xy = (s: string): [number, number] => {
     const n = parseSquare(s)!;
@@ -251,7 +404,7 @@ export function Board({
           >
             {i % 8 === 0 && <small>{s[1]}</small>}
             {i >= 56 && <small className="file">{s[0]}</small>}
-            {piece && <Piece k={makePiece(piece)} theme={theme} />}
+            {piece && <Piece k={makePiece(piece)} theme={theme} board />}
             {hint && <span className={piece ? "capture" : "dot"} />}
             {badge && isLast && <Badge name={badge} />}
           </div>
@@ -261,14 +414,15 @@ export function Board({
         {[...arrows, ...draw.filter((m) => m.length === 4)].map((m, i) => {
           if (!m) return null;
           return (
-            <path
-              key={i}
-              fill={i >= arrows.length ? "#e58e3b" : i ? "#ba5a39" : "#2c8fc2"}
-              stroke="#ffffff73"
-              strokeWidth=".022"
-              strokeLinejoin="round"
-              opacity=".88"
-              d={arrow(xy(m.slice(0, 2)), xy(m.slice(2, 4)))}
+            <Arrow
+              key={i + m + flip}
+              from={xy(m.slice(0, 2))}
+              to={xy(m.slice(2, 4))}
+              tone={
+                i >= arrows.length
+                  ? "own"
+                  : about?.[i] || (i ? "threat" : "best")
+              }
             />
           );
         })}
@@ -276,6 +430,15 @@ export function Board({
       {drag && grid.get(parseSquare(drag.s)!) && (
         <div className="drag" style={{ left: drag.x, top: drag.y }}>
           <Piece k={makePiece(grid.get(parseSquare(drag.s)!)!)} theme={theme} />
+        </div>
+      )}
+      {typed && (
+        <div
+          className="typed"
+          role="status"
+          data-lost={!typed.fits || undefined}
+        >
+          {typed.names.join(" · ") || typed.text}
         </div>
       )}
       {!!promotion.length && <div className="dim" />}

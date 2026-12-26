@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 import test, { mock } from "node:test";
 import { makeBoardFen } from "chessops/fen";
 import { parseSquare } from "chessops/util";
-import { decline, greet, linesFor, react, remember } from "../src/banter";
+import { onDraw, greet, linesFor, react, remember } from "../src/banter";
 import {
   INITIAL_FEN,
   legal,
@@ -39,7 +39,14 @@ import { played } from "../src/progress";
 import { rivalById, rivals } from "../src/rivals";
 import { describe } from "../src/shelf";
 import type { Study } from "../src/store";
-import { answer, mayOffer, pause } from "../src/truce";
+import {
+  answer,
+  mayOffer,
+  offered,
+  pause,
+  proposes,
+  surrenders,
+} from "../src/truce";
 import { season, STUDENT } from "./season";
 
 const at = (fen: string, moves: string[] = []) => replay({ fen, moves }).p;
@@ -230,10 +237,10 @@ test("an agreed draw ends the game, and the answer comes in its own voice", () =
   assert.ok(linesFor(b, "agree").includes(react(b, m, done, remember(m))!));
   const memory = remember(m);
   for (const word of ["refuse", "playOn", "tooSoon"] as const)
-    assert.ok(linesFor(b, word).includes(decline(b, word, m, memory)!));
+    assert.ok(linesFor(b, word).includes(onDraw(b, word, m, memory)!));
   // Four refusals in a row, and it still finds words.
   for (let i = 0; i < 3; i++)
-    assert.ok(decline(b, "refuse", { ...m, id: "n" + i }, memory));
+    assert.ok(onDraw(b, "refuse", { ...m, id: "n" + i }, memory));
 });
 
 test("a game goes on from a position with the moves that led there", () => {
@@ -510,3 +517,93 @@ test("the library shows the day a game was played, whatever its tag says", () =>
       hooks.deregister();
     }
   }));
+
+/** The last turns of an opponent, all seen the same way. */
+const views = (m: Match, cp: number, turns = 9) =>
+  new Map(
+    Array.from({ length: turns }, (_, i) => [
+      m.moves.length - 2 * i,
+      { top: cp, picked: cp },
+    ]),
+  );
+test("a lost opponent resigns when its level and character say so", () => {
+  // Black, to move, has a king against a queen.
+  const lost = {
+    ...matchFrom(
+      { fen: "6k1/5ppp/8/8/8/8/4QPPP/6K1 b - - 0 40", moves: [] },
+      "bear",
+      "White",
+    ),
+    from: undefined,
+  };
+  const gives = (id: string, cp: number, turns?: number, m: Match = lost) =>
+    surrenders(rivalById(id), m, views(m, cp, turns));
+  // Beginners play until mate, and nobody gives up a game that is only worse.
+  for (const b of rivals) assert.equal(gives(b.id, -1200), b.elo >= 1000);
+  for (const b of rivals) assert.ok(!gives(b.id, -300));
+  // It has to have looked lost for a while, longer for a daredevil.
+  assert.ok(!gives("koala", -1200, 2) && gives("koala", -1200, 3));
+  assert.ok(!gives("fox", -1200, 4) && gives("fox", -1200, 6));
+  // A position somebody wants to practice is played to the end.
+  assert.ok(!gives("koala", -1200, 9, { ...lost, from: 0 }));
+  // It does not resign when the student is about to lose on time.
+  const blitz = clocks.findIndex((c) => c.name === "5 min");
+  const timed = (left: number) =>
+    advance(
+      {
+        ...matchFrom(
+          { fen: "6k1/5ppp/8/8/8/8/4QPPP/6K1 w - - 0 40", moves: [] },
+          "koala",
+          "White",
+          blitz,
+        ),
+        from: undefined,
+      },
+      "e2e3",
+      300000 - left,
+    );
+  assert.ok(gives("koala", -1200, 9, timed(200000)));
+  assert.ok(!gives("koala", -1200, 9, timed(9000)));
+  // Without a piece less on the board only a mate it sees is reason enough.
+  const even = game4("koala");
+  assert.ok(!gives("koala", -900, 9, even) && gives("koala", -1490, 9, even));
+});
+const game4 = (bot: string): Match =>
+  ["e2e4", "e7e5", "g1f3"].reduce(
+    (m, u) => advance(m, u, 0),
+    newMatch(bot, "White", 0),
+  );
+test("an opponent offers a draw late in a level game, and not again and again", () => {
+  // A rook and two pawns each. The kings walk in circles of four and of five
+  // squares, so no position comes back a third time.
+  const fen = "7r/p2k3p/8/8/8/8/P2K3P/R7 w - - 0 30",
+    round = (squares: string[], i: number) =>
+      squares[i % squares.length] + squares[(i + 1) % squares.length];
+  let m: Match = {
+    ...matchFrom({ fen, moves: [] }, "koala", "White"),
+    from: undefined,
+  };
+  for (let i = 0; i < 61; i++)
+    m = advance(
+      m,
+      i % 2
+        ? round(["d7", "e7", "e8", "d8", "c8"], i >> 1)
+        : round(["d2", "e2", "e1", "d1"], i >> 1),
+      0,
+    );
+  assert.equal(m.end, undefined);
+  const koala = rivalById("koala"),
+    asks = (x: Match, cp = 0, b = koala) => proposes(b, x, views(x, cp));
+  assert.ok(asks(m));
+  assert.ok(!asks(m, 200) && !asks(m, -200));
+  assert.ok(!asks(m, 0, rivalById("otter")), "beginners never think of it");
+  assert.ok(!asks({ ...m, asked: 40 }) && asks({ ...m, asked: 20 }));
+  assert.ok(!asks({ ...m, refused: 55 }));
+  assert.ok(!asks({ ...m, moves: m.moves.slice(0, 41) }));
+  // The offer stands until the student moves, and goes with a move taken back.
+  const open = { ...advance(m, legal(viewMatch(m).p)[0], 0) };
+  const standing = { ...open, asked: open.moves.length };
+  assert.ok(offered(standing));
+  assert.ok(!offered(advance(standing, legal(viewMatch(open).p)[0], 0)));
+  assert.equal(takeBack(standing).asked, undefined);
+});

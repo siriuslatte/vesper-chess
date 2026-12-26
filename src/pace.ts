@@ -92,7 +92,7 @@ export function written(g: Mine, i: number) {
  * Chess.com. So is a move without a clock before or after it, and one after
  * which the clock shows more than it could, because the opponent gave time.
  */
-export function spent(g: Mine, i: number) {
+export function spent(g: Pick<Mine, "clocks" | "plus">, i: number) {
   const before = g.clocks[i - 2],
     after = g.clocks[i];
   if (before === undefined || after === undefined) return;
@@ -100,6 +100,47 @@ export function spent(g: Mine, i: number) {
   // Clocks written in whole seconds are off by up to one.
   if (time < -1.01) return;
   return Math.max(0, Math.round(time * 10) / 10);
+}
+/** The time beside a move in the list of moves. */
+export type Beside = {
+  /** "4s" or "1:05". */
+  text: string;
+  /** A long think, or a slip made fast with plenty of time left. */
+  kind?: "long" | "rushed";
+};
+/** The time of every move of a game that says it, for both players. */
+export function timesOf(
+  clocks: Mine["clocks"],
+  control?: { base: number; plus: number },
+  rows: Row[] = [],
+): (Beside | undefined)[] {
+  if (!control?.base) return [];
+  const { base, plus } = control,
+    { fast, slow } = limits(base, plus);
+  return clocks.map((_, i) => {
+    const time = spent({ clocks, plus }, i);
+    if (time === undefined) return;
+    const s = Math.round(time),
+      row = rows[i],
+      two = (n: number) => String(n).padStart(2, "0");
+    return {
+      text:
+        s < 60
+          ? s + "s"
+          : s < 3600
+            ? Math.floor(s / 60) + ":" + two(s % 60)
+            : Math.floor(s / 3600) + "h" + two(Math.floor((s % 3600) / 60)),
+      kind:
+        time >= slow
+          ? "long"
+          : time <= fast &&
+              clocks[i - 2]! >= base * PLENTY &&
+              row &&
+              costly(row)
+            ? "rushed"
+            : undefined,
+    };
+  });
 }
 /** The same three parts of a game as in the review, also without one. */
 function parts(g: Mine): Phase[] {

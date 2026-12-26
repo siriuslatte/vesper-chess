@@ -1,19 +1,33 @@
-import { app, BrowserWindow, ipcMain, dialog, session, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  Notification,
+  screen,
+  session,
+  shell,
+} from "electron";
 import { join } from "node:path";
 import { cpus } from "node:os";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { Pool, pathsAt } from "./engine";
 import { BotSession } from "./bot-engine";
 import { parseGames, position } from "./game";
 import { review } from "./review";
-import { knownPositions, theory } from "./theory";
+import { knownInParts, theory } from "./theory";
 import { home, log, releaseHost, testing, updates } from "./home";
 import { Releases } from "./releases";
 import { isPage } from "./caller";
 import * as backups from "./backup-files";
+import { Weekly } from "./backup-weekly";
+import { breather } from "./breathe";
+import { Notices } from "./notices";
+import { least, placed } from "./window-state";
 import { Online, linkTo, sites } from "./online";
 import type { Config, Paths } from "./shared";
 // An update runs from its own folder, next to its own interface and data.
@@ -25,16 +39,43 @@ const base = join(__dirname, ".."),
 const bundled = pathsAt(
   join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "engines"),
 );
-const data = (name: string) =>
-  JSON.parse(readFileSync(join(base, "assets", name + ".json"), "utf8"));
-const replies = data("replies"),
-  opponent = new BotSession(bundled, data("players"), replies);
-const book = Array.from("abcde", (k) =>
-  readFileSync(join(base, "assets", k + ".tsv"), "utf8").trim(),
-).join("\n");
-let positions: Set<string> | undefined;
-/** The opening book is worked out when the first review needs it. */
-const known = () => (positions ??= knownPositions(book, data("theory")));
+const data = async (name: string) =>
+  JSON.parse(await readFile(join(base, "assets", name + ".json"), "utf8"));
+let bots: Promise<BotSession> | undefined, playing: BotSession | undefined;
+/** What the bots know is read when the first of them has to move. */
+const opponent = () =>
+  (bots ??= Promise.all([data("players"), data("replies")]).then(
+    ([players, replies]) =>
+      (playing = new BotSession(bundled, players, replies)),
+    (e) => {
+      bots = undefined;
+      throw e;
+    },
+  ));
+/** One of the five parts of the opening book. */
+const volumes = ["a", "b", "c", "d", "e"] as const;
+const volume = async (k: (typeof volumes)[number]) =>
+  (await readFile(join(base, "assets", k + ".tsv"), "utf8")).trim();
+let positions: Promise<Set<string>> | undefined;
+/**
+ * The opening book is worked out when the first review needs it, a few moves
+ * at a time, so that the app answers in the meantime.
+ */
+const known = () =>
+  (positions ??= Promise.all([Promise.all(volumes.map(volume)), data("theory")])
+    .then(([parts, often]) =>
+      knownInParts(parts.join("\n"), often, breather(8)),
+    )
+    .catch((e) => {
+      positions = undefined;
+      throw e;
+    }));
+/**
+ * The desktop tests begin with an empty profile and a clean backup folder
+ * every time, so there these things only happen when a test asks for them.
+ */
+const wanted = (name: "welcome" | "weekly") =>
+  !testing || (process.env.VESPER_ASKS || "").split(",").includes(name);
 const settingsFile = join(home, "paths.json");
 const pathSchema = z.string().regex(/^[a-zA-Z]:\\[^\r\n\x00]+$/);
 let paths = { ...bundled };
@@ -105,11 +146,23 @@ else
     // The desktop tests work in a window that stays off the screen and never
     // takes the focus or makes a sound, so they can run while the PC is in use.
     const unseen = process.argv.includes("--vesper-test");
+    const placeFile = join(home, "window.json");
+    let saved = "";
+    try {
+      if (!unseen) saved = readFileSync(placeFile, "utf8");
+    } catch {}
+    const main = screen.getPrimaryDisplay(),
+      { maximized, ...bounds } = placed(saved, [
+        main.workArea,
+        ...screen
+          .getAllDisplays()
+          .filter((d) => d.id !== main.id)
+          .map((d) => d.workArea),
+      ]);
     const win = new BrowserWindow({
-      width: 1410,
-      height: 940,
-      minWidth: 1060,
-      minHeight: 720,
+      ...bounds,
+      minWidth: least.width,
+      minHeight: least.height,
       backgroundColor: "#131819",
       autoHideMenuBar: true,
       ...(unseen ? { show: false, x: -20000, y: -20000 } : {}),
@@ -125,7 +178,58 @@ else
     if (unseen) {
       win.showInactive();
       win.webContents.setAudioMuted(true);
+    } else {
+      // On a monitor with another scale the size only fits once it is there.
+      if (bounds.x !== undefined) win.setBounds(bounds);
+      if (maximized) win.maximize();
     }
+    /** Remembers the size, the place and whether it fills the monitor. */
+    const remember = () => {
+      clearTimeout(moving);
+      if (win.isDestroyed() || win.isMinimized()) return;
+      try {
+        writeFileSync(
+          placeFile,
+          JSON.stringify({
+            ...win.getNormalBounds(),
+            maximized: win.isMaximized(),
+          }),
+        );
+      } catch {}
+    };
+    let moving: NodeJS.Timeout | undefined;
+    const moved = () => {
+      clearTimeout(moving);
+      moving = setTimeout(remember, 500);
+    };
+    win.on("resize", moved);
+    win.on("move", moved);
+    win.on("close", remember);
+    const front = () => {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    };
+    const notices = new Notices({
+      away: () => !win.isDestroyed() && !win.isFocused(),
+      show: (title, body, click) => {
+        // A test looks at the message instead of the person at the PC.
+        if (testing) {
+          Object.assign(globalThis, { notice: { title, body, click } });
+          return { close: () => {} };
+        }
+        if (!Notification.isSupported()) return { close: () => {} };
+        const note = new Notification({ title, body, silent: true });
+        note.on("click", click);
+        note.show();
+        return note;
+      },
+      open: (id) => {
+        if (!testing) front();
+        win.webContents.send("openReview", id);
+      },
+    });
+    win.on("focus", () => notices.seen());
     win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -194,13 +298,15 @@ else
     win.on("closed", () => {
       clearInterval(watch);
       clearTimeout(trial);
+      clearTimeout(moving);
     });
     handle("env", () => ({
       version,
       updates: updates.connected,
       paths,
-      book,
       home,
+      welcome: wanted("welcome"),
+      weekly: wanted("weekly"),
       threads: Math.min(8, cpus().length),
       gpu: [
         ...new Set(
@@ -212,6 +318,13 @@ else
       cpu: cpus()[0].model,
       networkOK: existsSync(paths.net),
     }));
+    handle("book", (part) => volume(z.enum(volumes).parse(part)));
+    handle("reviewReady", (id, game) =>
+      notices.ready(
+        z.string().min(1).max(100).parse(id),
+        z.string().max(200).parse(game),
+      ),
+    );
     handle("choose", async (k, reset) => {
       const key = z.enum(["sf", "lc", "nn", "net", "tb"]).parse(k);
       if (cancel) throw Error("Pause review before changing paths.");
@@ -289,7 +402,13 @@ else
       places.delete(place);
       if (!file) throw Error("Choose where to save the backup.");
       await backups.write(file, packed.parse(bytes));
+      await weekly.follow(file);
     });
+    // The one that is made every week. The window packs it when it is time.
+    const weekly = new Weekly(safety, join(home, "weekly.json"));
+    handle("weeklyDue", () => wanted("weekly") && weekly.due());
+    handle("weeklyInfo", () => weekly.info());
+    handle("weeklySave", (bytes) => weekly.save(packed.parse(bytes)));
     handle("backupOpen", async () => {
       const choice = await dialog.showOpenDialog(win, {
         title: "Restore a backup",
@@ -316,17 +435,17 @@ else
     handle("reload", () => {
       cancel?.abort();
       quiet?.abort();
-      opponent.close();
+      playing?.close();
       session.defaultSession.flushStorageData();
       win.webContents.reload();
     });
     handle("search", (q, c) =>
       pool.search(query.parse(q), config.parse(c), true),
     );
-    handle("botMove", (id, moves, time, fen) => {
+    handle("botMove", async (id, moves, time, fen) => {
       const from = z.string().max(110).optional().parse(fen);
       if (from !== undefined) position(from);
-      return opponent.think(
+      return (await opponent()).think(
         z.string().max(16).parse(id),
         z.array(move).max(1024).parse(moves),
         undefined,
@@ -383,8 +502,11 @@ else
           .parse(range),
       ),
     );
-    handle("botStop", () => opponent.close());
-    win.webContents.on("render-process-gone", () => opponent.close());
+    handle("older", (s, name, at) =>
+      online.older(site.parse(s), user.parse(name), time.parse(at)),
+    );
+    handle("botStop", () => playing?.close());
+    win.webContents.on("render-process-gone", () => playing?.close());
     handle("cancel", () => cancel?.abort());
     handle("review", async (raw: string, settings: Config, request: number) => {
       const id = int(Number.MAX_SAFE_INTEGER).parse(request);
@@ -398,7 +520,7 @@ else
       try {
         return await review(
           g,
-          theory(g, known()),
+          theory(g, await known()),
           c,
           (q) => pool.search(q, c, false, job.signal),
           (row, stage, done) => {
@@ -424,7 +546,7 @@ else
       try {
         return await review(
           g,
-          theory(g, known()),
+          theory(g, await known()),
           c,
           (q) => pool.search(q, c, false, job.signal, true),
           () => {},
@@ -441,8 +563,7 @@ else
     });
     handle("cancelQuiet", () => quiet?.abort());
     app.on("second-instance", () => {
-      win.restore();
-      win.focus();
+      front();
     });
     // Unlike loadFile, this also finds a folder with a % in its name.
     await win.loadURL(pathToFileURL(index).href);
@@ -451,6 +572,6 @@ app.on("window-all-closed", () => app.quit());
 app.on("before-quit", () => {
   cancel?.abort();
   quiet?.abort();
-  opponent.close();
+  playing?.close();
   pool.close();
 });

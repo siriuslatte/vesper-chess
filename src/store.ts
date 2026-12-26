@@ -1,5 +1,14 @@
 import type { Config, Mood, Paths, Query, Search } from "./shared";
-import type { Fetched, Node, Note, Puzzle, Range, Site, Table } from "./online";
+import type {
+  Fetched,
+  Node,
+  Note,
+  Older,
+  Puzzle,
+  Range,
+  Site,
+  Table,
+} from "./online";
 import type { Found } from "./releases";
 import type { Report, Row } from "./review";
 import { demo, makePgn, parseGames } from "./game";
@@ -15,11 +24,27 @@ export type Env = {
   gpu: string;
   cpu: string;
   networkOK: boolean;
+  /** Whether a new student is asked who they are. */
+  welcome: boolean;
+  /** Whether this copy saves a backup every week. */
+  weekly: boolean;
 };
 declare global {
   interface Window {
     desk: {
-      env(): Promise<Env>;
+      /** All but the opening book, which comes in parts. */
+      env(): Promise<Omit<Env, "book">>;
+      /** The openings of one volume, "a" to "e". */
+      book(part: string): Promise<string>;
+      weeklyDue(): Promise<boolean>;
+      /** When the last weekly backup was made, and whether one failed since. */
+      weeklyInfo(): Promise<{ last?: number; failed: boolean }>;
+      /** Saves it. `news` is true for the first failure after a success. */
+      weeklySave(bytes: Uint8Array): Promise<{ ok: boolean; news: boolean }>;
+      /** Tells the student, when the window is not in front. */
+      reviewReady(id: string, game: string): Promise<void>;
+      /** The student clicked on such a message. */
+      openReview(fn: (id: string) => void): () => void;
       exportPgn: (text: string) => Promise<boolean>;
       choose(k: keyof Paths, reset: boolean): Promise<Paths>;
       progress(
@@ -65,6 +90,8 @@ declare global {
       tablebase(fen: string): Promise<Table>;
       player(site: Site, name: string): Promise<string>;
       games(site: Site, name: string, range: Range): Promise<Fetched[]>;
+      /** The games before a moment: a month of them, or a page. */
+      older(site: Site, name: string, at: number): Promise<Older>;
       botStop(): Promise<void>;
       cancel(): Promise<void>;
       /** A review in the background, at low priority and without progress. */
@@ -94,6 +121,10 @@ export type Study = {
      * from a position of another one.
      */
     from?: number;
+    /** The coach sat beside the student and warned before blunders. */
+    coach?: true;
+    /** How often the student took a move back. */
+    backs?: number;
   };
   /** Where a game of a connected account came from. */
   source?: {
@@ -106,6 +137,11 @@ export type Study = {
   own?: "White" | "Black";
   /** Reviewed in the background and not looked at yet. */
   fresh?: boolean;
+  /**
+   * An old game that came with many others. It is reviewed when it is opened,
+   * not by itself. Its moves were checked and written out when it came in.
+   */
+  quiet?: boolean;
   /** Put away: out of the lists, but kept. */
   archived?: boolean;
 };
@@ -140,12 +176,14 @@ export function create(pgn: string, example = false): Study {
     example,
   };
 }
-export async function save(s: Study) {
+export const save = (s: Study) => saveAll([s]);
+/** Saves games together: all of them, or none when it fails. */
+export async function saveAll(list: Study[]) {
   await held;
   const d = await db;
   return new Promise<void>((ok, fail) => {
     const tx = d.transaction("studies", "readwrite");
-    tx.objectStore("studies").put(s);
+    for (const s of list) tx.objectStore("studies").put(s);
     tx.oncomplete = () => ok();
     tx.onabort = () => fail(tx.error);
   });

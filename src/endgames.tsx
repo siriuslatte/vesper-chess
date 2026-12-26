@@ -19,9 +19,9 @@ import { defaults, type Query } from "./shared";
 import { grade, when, type Book, type Progress } from "./training";
 import {
   best,
-  ended,
   holds,
   keeps,
+  learned,
   lessons,
   path,
   reply,
@@ -31,11 +31,25 @@ import {
   verdictOf,
   type Lesson,
 } from "./endings";
+import { isOwn, over, ownEndgames } from "./own-endgames";
 import { loadBook, note } from "./progress";
 import { sound } from "./sound";
+import { MoveLine } from "./score";
+import type { Study } from "./store";
 import "./train.css";
 const search = (q: Query) => window.desk.search(q, { ...defaults, threads: 4 });
-export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
+export function Endgames({
+  skin,
+  start,
+  items,
+  me,
+}: {
+  skin: Skin;
+  start?: string;
+  items: Study[];
+  /** The student's name in imported games, if known. */
+  me: string;
+}) {
   const [book, setBook] = useState(() => loadBook("endgames"));
   const [open, setOpen] = useState<{ id: string; n: number } | undefined>(() =>
     start && lessons.some((l) => l.id === start)
@@ -45,7 +59,8 @@ export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
   const [view, setView] = useState(wide);
   const runs = useRef(0);
   const go = (id: string) => setOpen({ id, n: ++runs.current });
-  const lesson = lessons.find((l) => l.id === open?.id);
+  const own = useMemo(() => ownEndgames(items, me), [items, me]);
+  const lesson = [...lessons, ...own].find((l) => l.id === open?.id);
   if (lesson)
     return (
       <Play
@@ -53,7 +68,12 @@ export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
         l={lesson}
         skin={skin}
         book={book}
-        next={upNext(book, lesson.id)}
+        own={own}
+        next={
+          isOwn(lesson)
+            ? upNext(book, lesson.id, Date.now(), own)
+            : upNext(book, lesson.id)
+        }
         leave={() => setOpen(undefined)}
         go={go}
         finish={(mistakes) => {
@@ -70,12 +90,13 @@ export function Endgames({ skin, start }: { skin: Skin; start?: string }) {
         }}
       />
     );
-  return <EndgameList {...{ book, skin, view, go }} look={setView} />;
+  return <EndgameList {...{ book, skin, view, go, own }} look={setView} />;
 }
 function Play({
   l,
   skin,
   book,
+  own,
   next,
   leave,
   go,
@@ -84,6 +105,8 @@ function Play({
   l: Lesson;
   skin: Skin;
   book: Book;
+  /** The endgames of the student's games. */
+  own: Lesson[];
   next?: Lesson;
   leave: () => void;
   go: (id: string) => void;
@@ -132,7 +155,7 @@ function Play({
     setHistory(all);
     setMoves([...moves, m]);
     setHint("");
-    const end = ended(l, q, all, held.current);
+    const end = over(l, q, all, held.current);
     if (end) {
       sound(end === "done" ? "right" : "wrong");
       setState(end);
@@ -201,7 +224,15 @@ function Play({
       if (t) {
         const good = t.moves.filter((x) => keeps(l, x.verdict)),
           mineIs = t.moves.find((x) => x.uci === m);
-        ok = !mineIs || keeps(l, mineIs.verdict);
+        // The review can have been wrong about a game. Where no move keeps the
+        // goal, none is a mistake.
+        ok =
+          !mineIs ||
+          keeps(l, mineIs.verdict) ||
+          (isOwn(l) &&
+            !good.length &&
+            (mineIs.verdict !== "loss" ||
+              t.moves.every((x) => x.verdict === "loss")));
         losing = mineIs?.verdict === "loss";
         only = ok && good.length === 1 && t.moves.length > 2;
         if (!ok && !after.isEnd()) {
@@ -265,8 +296,7 @@ function Play({
   }
   const side = l.side === "white" ? "White" : "Black",
     listed = write(first, moves),
-    count = Math.ceil(held.current),
-    firstMove = first.turn === "white" ? 0 : 1;
+    count = Math.ceil(held.current);
   return (
     <section className="lesson">
       <div className="lesson-board">
@@ -286,7 +316,7 @@ function Play({
             <Icon name="back" />
           </button>
           <h2>{l.title}</h2>
-          <Pips level={l.level} />
+          {!isOwn(l) && <Pips level={l.level} />}
         </div>
         <div className="lesson-body" aria-live="polite">
           <div className="say">
@@ -355,22 +385,16 @@ function Play({
             </p>
           )}
           <Beside
-            {...{ l, skin, book, slips, go }}
+            {...{ l, skin, book, slips, go, own }}
             back={state === "done" ? result : undefined}
           />
           {/* At the bottom, so a new line of moves pushes nothing down. */}
-          <div className="strip endgame-moves">
-            {listed.map((x, i) => (
-              <span key={i}>
-                {(i + firstMove) % 2 === 0
-                  ? (i + firstMove) / 2 + 1 + ". "
-                  : i === 0
-                    ? "1... "
-                    : ""}
-                {x}
-              </span>
-            ))}
-          </div>
+          <MoveLine
+            className="strip endgame-moves"
+            first={{ turn: first.turn, fullmoves: 1 }}
+            count={listed.length}
+            cell={(i) => <span>{listed[i]}</span>}
+          />
           {!exact && first.board.occupied.size() <= 7 && (
             <div className="warn">
               <span>No connection. Stockfish is judging the moves.</span>
@@ -430,7 +454,8 @@ function Play({
   );
 }
 /** The other lessons: first those of the same kind, from this one onward. */
-function others(l: Lesson) {
+function others(l: Lesson, own: Lesson[]) {
+  if (isOwn(l)) return [...own.filter((x) => x.id !== l.id), ...path];
   const at = path.indexOf(l),
     order = [...path.slice(at + 1), ...path.slice(0, at)];
   return [
@@ -455,8 +480,10 @@ const Beside = memo(function Beside({
   slips,
   back,
   go,
+  own,
 }: {
   l: Lesson;
+  own: Lesson[];
   skin: Skin;
   book: Book;
   slips: number;
@@ -474,7 +501,10 @@ const Beside = memo(function Beside({
     eye.observe(el);
     return () => eye.disconnect();
   }, []);
-  const { known, all } = tally(book).find((x) => x.kind === l.group)!,
+  const { known, all } = tally(book).find((x) => x.kind === l.group) || {
+      known: own.filter((x) => learned(book[x.id])).length,
+      all: own.length,
+    },
     card = (w - 2 * GAP) / 3 + NAME,
     rows = Math.max(0, Math.floor((h - BOXES - SPACE + GAP) / (card + GAP)));
   return (
@@ -493,7 +523,7 @@ const Beside = memo(function Beside({
       )}
       {rows > 0 && (
         <div className="endgame-others">
-          {others(l)
+          {others(l, own)
             .slice(0, 3 * rows)
             .map((x) => (
               <button key={x.id} title={x.title} onClick={() => go(x.id)}>

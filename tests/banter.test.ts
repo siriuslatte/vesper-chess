@@ -14,13 +14,14 @@ import { INITIAL_FEN, position, uci } from "../src/game";
 import { common, kinds, own, type Kind } from "../src/lines";
 import {
   advance,
+  agree,
   newMatch,
   resign,
   takeBack,
   type Color,
   type Match,
 } from "../src/match";
-import { rivalById, rivals } from "../src/rivals";
+import { mirrorAt, rivalById, rivals } from "../src/rivals";
 
 const start = (bot: string, side: Color, id = "game"): Match => ({
   ...newMatch(bot, side, 0),
@@ -65,7 +66,10 @@ const oneOf = (text: string | undefined, bot: string, kind: Kind) =>
 test("every opponent has words for every occasion, and none are broken", () => {
   for (const b of rivals)
     for (const k of kinds) assert.ok(said(b.id, k).length, b.name + " " + k);
-  assert.deepEqual(Object.keys(own).sort(), rivals.map((b) => b.id).sort());
+  assert.deepEqual(
+    Object.keys(own).sort(),
+    [...rivals.map((b) => b.id), "mirror"].sort(),
+  );
   const fills: Partial<Record<Kind, string>> = {
     free: "{piece}",
     ouch: "{piece}",
@@ -73,6 +77,12 @@ test("every opponent has words for every occasion, and none are broken", () => {
     favorite: "{opening}",
     gambit: "{opening}",
     moveUp: "{next}",
+    sameOpening: "{opening}",
+    youMated: "{n}",
+    iMated: "{n}",
+    youResigned: "{n}",
+    streakYou: "{n}",
+    streakMe: "{n}",
   };
   const all: string[] = [];
   for (const set of [common, ...Object.values(own)])
@@ -411,5 +421,65 @@ test("over a whole game it talks now and then, and does not repeat itself", () =
       b.name + " never thinks aloud",
     );
     assert.ok(heard.some((t) => t.includes("Scotch Game")));
+  }
+});
+
+test("it remembers how the last game went", () => {
+  const bear = rivalById("bear"),
+    all = (past: Past[], last?: Parameters<typeof greet>[4]) =>
+      Array.from({ length: 40 }, (_, i) => {
+        const m = start("bear", "White", "memory-" + i);
+        return greet(bear, m, remember(m), past, last);
+      });
+  const mated = all(["won"], { result: "won", how: "Checkmate", moves: 31 });
+  assert.ok(mated.some((t) => /31/.test(t)));
+  assert.ok(mated.every((t) => !/[{}]|undefined/.test(t)));
+  // It never claims a mate that was none.
+  const quiet = all(["won"], { result: "won", how: "Time out", moves: 31 });
+  assert.ok(quiet.every((t) => !/31|mate/i.test(t)));
+  assert.ok(
+    all(["lost"], { result: "lost", how: "Resignation", moves: 18 }).some((t) =>
+      /18/.test(t),
+    ),
+  );
+  const row = all(["lost", "won", "won", "won"]);
+  assert.ok(row.some((t) => /three/i.test(t)));
+  assert.ok(row.every((t) => /^[A-Z“]/.test(t)));
+  // The same opening again is worth a word, once.
+  const memory = remember(start("bear", "White")),
+    m = game("bear", "White", ["e2e4", "e7e5", "g1f3", "b8c6"]),
+    seen = (opening: string) =>
+      notice(bear, m, memory, {
+        title: () => "Scotch Game",
+        last: { result: "won", how: "Checkmate", moves: 20, opening },
+      }).map((x) => x[0]);
+  assert.ok(seen("Scotch Game").includes("sameOpening"));
+  assert.ok(!seen("Italian Game").includes("sameOpening"));
+});
+test("it resigns and agrees to its own draw in words that fit", () => {
+  const bear = rivalById("bear"),
+    m = game("bear", "White", ["e2e4", "e7e5"]);
+  oneOf(
+    react(bear, m, resign(m, "Black"), remember(m), { past: ["won"] }),
+    "bear",
+    "resigns",
+  );
+  const asked = { ...m, asked: m.moves.length };
+  oneOf(react(bear, asked, agree(asked), remember(m)), "bear", "agreed");
+  oneOf(react(bear, m, agree(m), remember(m)), "bear", "agree");
+});
+test("the opponent at the student's level has a voice and sends nobody away", () => {
+  const echo = mirrorAt(1230),
+    m = game(echo.id, "White", ["f2f3", "e7e5", "g2g4"]),
+    first = start(echo.id, "White");
+  assert.ok(
+    linesFor(echo, "hello").includes(greet(echo, first, remember(first))),
+  );
+  for (let i = 0; i < 20; i++) {
+    const a = { ...m, side: "Black" as const, id: "echo-" + i },
+      z = advance(a, "d8h4", 0);
+    assert.ok(z.end?.reason === "Checkmate");
+    const text = react(echo, a, z, remember(a), { past: ["won", "won"] })!;
+    assert.ok(linesFor(echo, "lost").includes(text), text);
   }
 });

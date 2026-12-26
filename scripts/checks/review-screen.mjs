@@ -1,6 +1,6 @@
 // The review screen at several window sizes: a reviewed game in all three tabs,
 // lines, practice, a game nobody has reviewed, a running, an interrupted and a
-// finished review, a game without critical moments and an empty board.
+// finished review, a game without key moments and an empty board.
 import { patience } from "../test-window.mjs";
 export const start = { season: true };
 // The first one is what the smallest window, 1060 x 720, leaves for the page.
@@ -116,6 +116,19 @@ export default async function check(t) {
       await still();
       await sound(name + " at " + w);
       if (name !== "Analysis") await whole(name + " at " + w);
+      if (name === "Coach") {
+        // Every step of a key moment is seen whole as well.
+        const steps = page.locator(".coach-steps button");
+        assert.ok((await steps.count()) > 1, "A key moment has steps");
+        for (let i = 1; i < (await steps.count()); i++) {
+          await steps.nth(i).click();
+          await still();
+          await sound("Step " + i + " at " + w);
+          await whole("Step " + i + " at " + w);
+          await shot(w + "-step-" + i);
+        }
+        await steps.first().click();
+      }
       await shot(w + "-" + name.toLowerCase());
     }
   }
@@ -150,6 +163,17 @@ export default async function check(t) {
   await page.locator(".review-line-tip").waitFor();
   await shot("tip");
   await page.mouse.move(5, 5);
+  // "Next" goes through the steps and then to the next move.
+  const step = page.locator(".coach-steps [aria-selected=true]"),
+    names = await page.locator(".coach-steps button").allInnerTexts(),
+    from = Number(await line.getAttribute("aria-valuenow"));
+  for (const name of names.slice(1)) {
+    await page.locator(".coach-actions .primary").click();
+    assert.equal(await step.innerText(), name);
+    await page.locator(".board .arrows path").first().waitFor();
+  }
+  await page.locator(".coach-actions .primary").click();
+  assert.equal(Number(await line.getAttribute("aria-valuenow")), from + 1);
   // The two boards: the move as played and the better one.
   await pin.click();
   // The label is gone as soon as its move is on the board.
@@ -216,15 +240,24 @@ export default async function check(t) {
   await shot("retry");
   // A move that is no better is noted, with what the coach makes of it.
   await move("e5e7");
+  // The answer is played on the board with its arrow, then the position is
+  // back for another try. Nothing says what the better move takes.
+  const answer = page.locator('.board .arrow[data-tone="threat"]');
+  await answer.waitFor();
+  await page.locator("[data-square=e7] .piece").waitFor();
+  await shot("answer");
+  assert.equal(await page.locator(".square.own").count(), 0);
+  await answer.waitFor({ state: "detached" });
+  await page.locator("[data-square=e5].own").waitFor();
+  assert.equal(await page.locator(".board .arrows path").count(), 0);
   await page.locator(".review-tries span").first().waitFor();
   assert.match(
     await page.locator(".review-tries span").first().innerText(),
     /Qxe7/,
   );
-  assert.match(
-    await page.locator(".review-focus .bubble").innerText(),
-    /Try again\. You /,
-  );
+  const words = await page.locator(".review-focus .bubble").innerText();
+  assert.match(words, /Try again\. \S+/);
+  assert.doesNotMatch(words, /g5/);
   await still();
   await shot("tried");
   await button("Solution").click();
@@ -238,31 +271,48 @@ export default async function check(t) {
   await button("First move").waitFor();
   await still();
   await shot("start");
-  await page.locator(".move-card .tabs button").nth(1).click();
+  // Every row holds a number, White's move and Black's answer.
+  assert.equal(await page.locator(".move-card .tabs").count(), 0);
   assert.match(
-    await page.locator(".game-info").innerText(),
-    /Date\s+[A-Z][a-z]{2} \d{1,2}, \d{4}/,
+    (await page.locator(".score-row").first().innerText()).replace(/\s+/g, " "),
+    /^1\. \S+ \S+$/,
   );
-  for (const [w, h] of [sizes[0], sizes[2]]) {
-    await fit(w, h);
-    const [all, seen] = await page
-      .locator(".game-info")
-      .evaluate((x) => [x.scrollHeight, x.clientHeight]);
-    assert.ok(all <= seen + 1, `Info at ${w} needs ${all} and has ${seen}`);
-    await shot("info-" + w);
+  await button("Game details").click();
+  await button("Train this opening").waitFor();
+  await shot("details");
+  await button("Close").click();
+  // Looking for one kind of move keeps the sheet whole. The others step back.
+  const moves = page.locator(".move-card .move"),
+    dim = page.locator(".move-card .move[data-dim]");
+  assert.equal(await dim.count(), 0);
+  await page.getByLabel("Moves to look at").selectOption("Blunder");
+  const found = await page.locator(".moment-track button").count();
+  assert.ok(found && found + (await dim.count()) === (await moves.count()));
+  await page.getByLabel("Moves to look at").selectOption("All moves");
+  // The words on the last known move are the longest. They fit in smaller
+  // letters, or the panel scrolls from the top with both boards whole.
+  for (const id of ["season-24", "season-0"]) {
+    await open(id);
+    await fit(...sizes[0]);
+    await page.locator(".move-card .move").nth(4).click();
+    await still();
+    const what = "The lesson of " + id;
+    await sound(what);
+    if (id === "season-24") await whole(what);
+    const seen = await page.evaluate(() => {
+      const room = document.querySelector(".report .content"),
+        board = document.querySelector(".review-ways .diagram");
+      return {
+        top: room.scrollTop,
+        long: room.scrollHeight > room.clientHeight + 1,
+        board: board.getBoundingClientRect().height,
+      };
+    });
+    assert.equal(seen.top, 0);
+    if (seen.long) assert.ok(seen.board > 60, what + ": " + seen.board);
+    await shot(id + "-lesson");
   }
-  await page.locator(".move-card .tabs button").nth(0).click();
-  // Without critical moments there is no card, and the moves get its room.
-  const list = () =>
-    page
-      .locator(".move-card")
-      .evaluate((x) => x.getBoundingClientRect().height);
-  const before = await list();
-  const classes = page.getByLabel("Move classification");
-  await classes.selectOption("Brilliant");
-  await page.locator(".moments-card").waitFor({ state: "detached" });
-  assert.ok((await list()) > before + 60);
-  await classes.selectOption("All moves");
+  await fit(1394, 900);
   // Games of our own: one nobody has reviewed, and one with a long name.
   await page.evaluate(async () => {
     const db = await new Promise((ok, fail) => {
@@ -292,12 +342,11 @@ export default async function check(t) {
     partial.id = "partial";
     delete quiet.source;
     delete partial.source;
-    // A finished review by an earlier version, which is done again on opening.
+    // A finished review by an earlier version of the app.
     const older = await saved("season-7");
     older.id = "older";
     delete older.source;
     older.report.model = "vesper-6";
-    older.report.config.preset = "Max";
     for (const r of quiet.report.rows)
       if (r) Object.assign(r, { label: "Good", loss: 0.01, tags: [] });
     partial.report.complete = false;
@@ -364,8 +413,9 @@ export default async function check(t) {
   await button("Resume review").click();
   await page.locator(".progress").waitFor();
   await page.locator(".progress button").click();
-  // A finished review stays until the new one is finished as well, whether the
-  // new one is paused or the student just leaves.
+  // A finished review opens as it is, also one by an older version: no engine
+  // starts. It stays until a new one is finished as well, whether that one is
+  // paused or the student just leaves.
   const kept = (id) =>
     page.evaluate(async (id) => {
       const db = await new Promise((ok, fail) => {
@@ -389,13 +439,23 @@ export default async function check(t) {
       .waitFor({ timeout: patience });
   const old = await kept("older");
   assert.equal(old.complete, true);
+  const again = async () => {
+    await open("older");
+    await button("Review again").click();
+    await button("Max").click();
+    await button("Start review").click();
+    await half();
+  };
   await open("older");
-  await half();
+  await button("Review again").waitFor();
+  await still();
+  assert.equal(await page.locator(".progress").count(), 0);
+  assert.deepEqual(await kept("older"), old);
+  await again();
   await page.locator(".progress button").click();
   await button("Review again").waitFor();
   assert.deepEqual(await kept("older"), old);
-  await open("older");
-  await half();
+  await again();
   await room("Home");
   await page.locator(".home").waitFor();
   assert.deepEqual(await kept("older"), old);

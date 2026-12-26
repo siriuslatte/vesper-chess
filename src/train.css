@@ -259,7 +259,7 @@
   width: 27px;
   height: 27px;
   flex: none;
-  filter: saturate(0.7) drop-shadow(0 0 0.6px #20241c);
+  filter: var(--mute) drop-shadow(0 0 0.6px #20241c);
 }
 .outcome {
   display: flex;
@@ -325,6 +325,15 @@
 }
 .hello h1 {
   font-size: 28px;
+}
+.hello .streak {
+  flex: none;
+}
+/* What the robot has to say takes one line, or two in a small window. */
+.hello h1.told {
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.2px;
 }
 .hello p {
   margin: 3px 0 0;
@@ -784,6 +793,10 @@
   .home .hello h1 {
     font-size: 23px;
   }
+  .home .hello h1.told {
+    font-size: 16.5px;
+    line-height: 1.25;
+  }
   .home .streak {
     padding: 4px 13px;
     border: 0;
@@ -993,6 +1006,55 @@
 .account .row button {
   flex: 1;
 }
+.past {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 10px;
+}
+.past b {
+  font-variant-numeric: tabular-nums;
+}
+.past span {
+  color: var(--muted);
+}
+.past button {
+  padding: 5px 11px;
+}
+.past progress,
+.bunch progress {
+  appearance: none;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 7px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+.past progress::-webkit-progress-bar,
+.bunch progress::-webkit-progress-bar {
+  background: none;
+}
+.past progress::-webkit-progress-value,
+.bunch progress::-webkit-progress-value {
+  border-radius: 4px;
+  background: var(--green);
+}
+/* A file with many games. */
+.bunch {
+  display: grid;
+  gap: 12px;
+}
+.bunch .item {
+  margin: 0;
+}
+.bunch-list {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  overflow: auto;
+}
 .accounts h3 {
   margin-top: 4px;
 }
@@ -1003,4 +1065,8 @@
 .brand .logo {
   display: block;
   border-radius: 27%;
+}
+/* Four buttons in a row leave less room beside their words. */
+.lesson-actions.four button {
+  padding-inline: 8px;
 }
