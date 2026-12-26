@@ -1725,6 +1725,7 @@ function StudyView({
             theme={theme}
             flip={flip}
             move={!line && !end ? move : undefined}
+            loneF={() => setFlip(!flip)}
             marks={
               retry && hint.length === 2
                 ? [hint]

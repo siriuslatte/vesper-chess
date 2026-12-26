@@ -59,6 +59,8 @@ Key moments go in steps: what the move was after, what it overlooked, what the b
 
 The coach also remembers. “That’s the third knight left hanging this week” comes with the boards of the earlier games, and a click opens them. He counts only reviewed games before the one on the board, and he notices when you take a chance you used to miss.
 
+Moves can also be typed on every board that takes them: `Nf3`, `exd5`, `O-O` or `e7e8q`. When two pieces can go there, the board shows both and the next letter decides. Enter confirms and Escape forgets.
+
 Every statement is checked on the board or follows an engine line. Material is counted when the captures are over. The words are put together in `src/talk.ts`, what he sees on the board is in `src/sense.ts`. No text is sent anywhere, and there is no read-aloud.
 
 ## Puzzles
