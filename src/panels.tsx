@@ -88,6 +88,37 @@ export function Summary({
     </div>
   );
 }
+/**
+ * How a comment gets into the room it has: 0 as it is, 1 in smaller letters,
+ * and 2 for one that is longer still. That one is as large as the others and
+ * scrolls, with the boards whole below it.
+ */
+function useFit(what: string) {
+  const ref = useRef<HTMLDivElement>(null),
+    [height, setHeight] = useState(0),
+    [found, find] = useState({ what, height, fit: 0 }),
+    fit = found.what === what && found.height === height ? found.fit : 0;
+  const roomOf = () => ref.current!.closest<HTMLElement>(".content")!;
+  useLayoutEffect(() => {
+    roomOf().scrollTop = 0;
+  }, [what]);
+  useLayoutEffect(() => {
+    const room = roomOf();
+    // The engine details are opened to be scrolled to.
+    if (room.querySelector("details[open]")) return;
+    if (fit < 2 && room.scrollHeight > room.clientHeight + 1)
+      find({ what, height, fit: fit + 1 });
+  }, [what, height, fit]);
+  useEffect(() => {
+    const room = roomOf(),
+      watch = new ResizeObserver(() =>
+        setHeight(room.clientHeight * 1e4 + room.clientWidth),
+      );
+    watch.observe(room);
+    return () => watch.disconnect();
+  }, []);
+  return { ref, fit };
+}
 /** What the coach says. A move in it shows its position on the board. */
 export function Said({
   text,
@@ -307,7 +338,8 @@ export function Coach({
     after = step?.id === "better",
     lesson = step?.id === "habit",
     boards = lesson ? memory?.cases : undefined,
-    score = display(after ? r.best : r.actual, r.white);
+    score = display(after ? r.best : r.actual, r.white),
+    { ref, fit } = useFit(r.i + (step?.id || "") + story.why);
   return (
     <>
       {!!steps.length && (
@@ -325,7 +357,11 @@ export function Coach({
           ))}
         </div>
       )}
-      <div className={"talk brief told" + (step ? " in-steps" : "")}>
+      <div
+        className={"talk brief told" + (step ? " in-steps" : "")}
+        data-fit={fit || undefined}
+        ref={ref}
+      >
         <Guide
           mood={
             after || (lesson && memory?.good)

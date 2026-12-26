@@ -89,6 +89,8 @@ import { Timeline } from "./timeline";
 import { balance, signed } from "./moments";
 import { numberAt, written } from "./notation";
 import { MoveLine, ScoreSheet } from "./score";
+import { startOf, strands } from "./strands";
+import { timesOf } from "./pace";
 import { moodOf, verdicts } from "./voice";
 import {
   Finish,
@@ -108,6 +110,7 @@ import { clocksOf, controlOf, facts } from "./games";
 import { recap } from "./recap";
 import { joined, plain, talk } from "./talk";
 import { moments, pointer, steps } from "./steps";
+import { readingTime, refute } from "./refute";
 import { growth, remember } from "./memory";
 import { bookNote, handOver } from "./lessons";
 import { catalog, courseOf, familyOf, named } from "./training";
@@ -940,7 +943,9 @@ function StudyView({
     [tour, setTour] = useState<number[]>([]),
     [retry, setRetry] = useState(start !== undefined && !watch),
     [feedback, say] = useState(""),
-    [hint, setHint] = useState("");
+    [hint, setHint] = useState(""),
+    // The move just tried and the answer to it, while the board shows them.
+    [proof, prove] = useState<{ moves: string[]; step: number; ms: number }>();
   // Tries made before this practice stay out of it, or they give it away.
   const [tried, setTried] = useState(s.attempts.length);
   const [analysis, result] = useState<Search>(),
@@ -969,7 +974,12 @@ function StudyView({
   const p = view.p.clone(),
     pre = main.history[ply - 1];
   if (line) for (const m of line.moves.slice(0, line.step)) play(p, m);
-  const last = line?.step ? line.moves[line.step - 1] : view.root.moves.at(-1);
+  if (proof) for (const m of proof.moves.slice(0, proof.step)) play(p, m);
+  const last = proof
+    ? proof.moves[proof.step - 1]
+    : line?.step
+      ? line.moves[line.step - 1]
+      : view.root.moves.at(-1);
   const end = terminal(p, view.history);
   const spot = {
     fen: view.root.fen,
@@ -1260,6 +1270,7 @@ function StudyView({
   function reset() {
     counter.current++;
     setRetry(false);
+    prove(undefined);
     setHint("");
     say("");
     setLine(undefined);
@@ -1329,6 +1340,17 @@ function StudyView({
     }, opt.delay);
     return () => clearTimeout(t);
   }, [line, auto, path, opt.delay]);
+  // A wrong try stays on the board for a moment, then comes the answer to it,
+  // and then the position is back for the next one.
+  useEffect(() => {
+    if (!proof) return;
+    const more = proof.step < proof.moves.length,
+      t = setTimeout(
+        () => prove(more ? { ...proof, step: proof.step + 1 } : undefined),
+        more ? 750 : proof.ms,
+      );
+    return () => clearTimeout(t);
+  }, [proof]);
   /** Goes to a step of the coach. The board plays up to its position. */
   function shows(n: number) {
     const x = plan[n];
@@ -1466,10 +1488,18 @@ function StudyView({
           you: view.p.turn,
           mode: "short",
         });
-        say(
-          (ok ? "Strong choice! " : "Try again. ") +
-            (slow ? "There’s a mate here." : plain(told.why)),
-        );
+        if (ok || slow)
+          say(
+            ok
+              ? "Strong choice! " + plain(told.why)
+              : "Try again. There’s a mate here.",
+          );
+        else {
+          const { moves, text } = refute(view.p, q, told.why);
+          say("Try again. " + text);
+          setHint("");
+          prove({ moves, step: 1, ms: readingTime(text) });
+        }
         patch({ attempts: [...s.attempts, { i: r.i, move: m, ok }] });
       } catch (e) {
         say(err(e));
@@ -1575,8 +1605,48 @@ function StudyView({
       </div>
     );
   }
+  const times = useMemo(
+      () => timesOf(game.clocks, game.control, rows),
+      [game, shown?.rows],
+    ),
+    lines = useMemo(() => strands(g), [g]),
+    spotKey = path.join();
+  /** The lines beside a move. In practice they could give the answer away. */
+  const linesAt = (i: number) =>
+    !retry &&
+    lines.get(i)?.map((s) => (
+      <div
+        key={s.moves[0].path.join()}
+        style={{ "--in": Math.min(3, s.depth) } as React.CSSProperties}
+      >
+        <MoveLine
+          className="own-line"
+          first={startOf(main.history[0], s.from)}
+          count={s.moves.length}
+          cell={(n) => {
+            const { san, path: to } = s.moves[n],
+              on = to.join() === spotKey;
+            return (
+              <button
+                className={on ? "on" : ""}
+                aria-current={on ? "step" : undefined}
+                ref={on ? active : undefined}
+                onClick={() => go(to)}
+              >
+                {san}
+              </button>
+            );
+          }}
+        />
+      </div>
+    ));
   const moveAt = (i: number) => {
     const n = main.nodes[i],
+      // Also at the last move of a game that a line goes on from.
+      on =
+        ply === i + 1 &&
+        path.slice(0, -1).every((x) => !x) &&
+        selected.nodes[i].data.san === n.data.san,
       played = i >= (s.match?.from ?? 0),
       row = played ? rows[i] : undefined,
       sought =
@@ -1589,12 +1659,14 @@ function StudyView({
         (row.label === "Book" && rows[i + 1] && rows[i + 1].label !== "Book"));
     return (
       <button
-        className={"move " + (onMain && ply === i + 1 ? "on" : "")}
+        className={"move " + (on ? "on" : "")}
         style={marked ? { color: colorOf(row!.label) } : undefined}
         data-given={!played || undefined}
+        data-time={times[i]?.text}
+        data-pace={times[i]?.kind}
         data-dim={(filter !== "All moves" && !sought) || undefined}
-        aria-current={onMain && ply === i + 1 ? "step" : undefined}
-        ref={onMain && ply === i + 1 ? active : undefined}
+        aria-current={on ? "step" : undefined}
+        ref={on ? active : undefined}
         onClick={() => jump(i + 1)}
       >
         {marked ? (
@@ -1611,12 +1683,6 @@ function StudyView({
     );
   };
   const info = analysis?.info || rows[0]?.info;
-  const choices = (tree: typeof g.moves, base: number[]) =>
-    tree.children.map((n, i) => (
-      <button className="outline" key={i} onClick={() => go([...base, i])}>
-        {n.data.san} {i ? "· Branch " + i : "· Main"}
-      </button>
-    ));
   const pv = line ? sans(view.p, line.moves) : [];
   // What the coach said stays in sight while a line of the review plays.
   const better = aside && line.title === "Best line" && story?.better,
@@ -1706,7 +1772,11 @@ function StudyView({
       </div>
       <div className="left">
         {player(flip)}
-        <div className="surface">
+        <div
+          className="surface"
+          // A click takes the position back at once.
+          onPointerDown={proof && (() => prove(undefined))}
+        >
           {opt.bar && (
             <div className={"bar " + (flip ? "reverse" : "")}>
               <div style={{ height: percent + "%" }} />
@@ -1724,9 +1794,10 @@ function StudyView({
             last={last}
             theme={theme}
             flip={flip}
-            move={!line && !end ? move : undefined}
+            move={!line && !proof && !end ? move : undefined}
+            loneF={() => setFlip(!flip)}
             marks={
-              retry && hint.length === 2
+              retry && !proof && hint.length === 2
                 ? [hint]
                 : here && opt.coach && (line || here.id !== "idea")
                   ? here.marks
@@ -1737,9 +1808,12 @@ function StudyView({
             badge={opt.badges && !line && !retry ? r?.label : undefined}
             arrows={
               retry
-                ? hint.length > 2
-                  ? [hint]
-                  : []
+                ? proof
+                  ? // The answer, before it is played and after.
+                    proof.moves.slice(1)
+                  : hint.length > 2
+                    ? [hint]
+                    : []
                 : pointed
                   ? (pointed.tone === "best" ? opt.best : opt.coach)
                     ? [pointed.move]
@@ -1761,7 +1835,7 @@ function StudyView({
                         ? [analysis.lines[0].pv[0]]
                         : []
             }
-            tones={pointed && [pointed.tone]}
+            tones={proof ? ["threat"] : pointed && [pointed.tone]}
           />
         </div>
         {player(!flip)}
@@ -1957,7 +2031,7 @@ function StudyView({
                 list={s.attempts
                   .slice(tried)
                   .filter((x) => x.i === r.i)
-                  .map((x) => ({ name: sans(p, [x.move])[0], ok: x.ok }))}
+                  .map((x) => ({ name: sans(view.p, [x.move])[0], ok: x.ok }))}
               />
             </div>
           ) : tab === "Analysis" ? (
@@ -2161,25 +2235,8 @@ function StudyView({
                   >
                     Return to main line
                   </button>
-                  {selected.nodes.map((n, i) => (
-                    <button key={i} onClick={() => go(path.slice(0, i + 1))}>
-                      {n.data.san}
-                    </button>
-                  ))}
                 </div>
               )}
-              {selected.tree.children.length > 1 && (
-                <div className="wrap">{choices(selected.tree, path)}</div>
-              )}
-              {ply > 0 &&
-                trace(g, path.slice(0, -1)).tree.children.length > 1 && (
-                  <div className="wrap">
-                    {choices(
-                      trace(g, path.slice(0, -1)).tree,
-                      path.slice(0, -1),
-                    )}
-                  </div>
-                )}
               {notes(
                 ply
                   ? [
@@ -2204,13 +2261,19 @@ function StudyView({
         )}
         {retry && r && (
           <div className="row actions coach-actions">
-            <button onClick={() => setHint(r.best.pv[0].slice(0, 2))}>
+            <button
+              onClick={() => {
+                prove(undefined);
+                setHint(r.best.pv[0].slice(0, 2));
+              }}
+            >
               Hint
             </button>
             <button
               onClick={() => {
+                prove(undefined);
                 setHint(r.best.pv[0]);
-                say("The best move is " + sans(p, r.best.pv)[0] + ".");
+                say("The best move is " + sans(view.p, r.best.pv)[0] + ".");
               }}
             >
               Solution
@@ -2323,6 +2386,7 @@ function StudyView({
             first={main.history[0]}
             count={length}
             cell={moveAt}
+            below={linesAt}
             empty={10}
           />
         </section>

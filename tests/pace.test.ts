@@ -19,8 +19,10 @@ import {
   spent,
   thinks,
   timed,
+  timesOf,
   written,
 } from "../src/pace";
+import type { Row } from "../src/review";
 import { rivals } from "../src/rivals";
 import type { Study } from "../src/store";
 import { season, STUDENT } from "./season";
@@ -78,6 +80,38 @@ function game(
   assert.ok(g, "The game can be read");
   return g;
 }
+test("the times beside the moves mark long thinks and slips in haste", () => {
+  const control = { base: 600, plus: 0 },
+    // Fifteen seconds a move: fast up to 5, slow from 22.5 on.
+    clocks = [600, 600, 597, 520, 593, 519, 100, 440, 97, undefined, 96, 430],
+    bad = {
+      label: "Blunder",
+      loss: 0.4,
+      b: 0.6,
+      best: { pv: ["a2a3"] },
+      actual: { pv: ["g1f3"] },
+    } as unknown as Row,
+    rows = Array<Row>(12);
+  rows[2] = rows[3] = rows[8] = bad;
+  const got = timesOf(clocks, control, rows);
+  assert.deepEqual(got.slice(0, 2), [undefined, undefined]);
+  assert.deepEqual(got[2], { text: "3s", kind: "rushed" });
+  // A slip after a long think is a long think.
+  assert.deepEqual(got[3], { text: "1:20", kind: "long" });
+  // Quick and fine.
+  assert.deepEqual(got[4], { text: "4s", kind: undefined });
+  assert.deepEqual(got[6], { text: "8:13", kind: "long" });
+  // Quick and wrong, but there was no time left.
+  assert.deepEqual(got[8], { text: "3s", kind: undefined });
+  assert.equal(got[9], undefined);
+  assert.equal(got[11], undefined);
+  assert.equal(
+    timesOf([7200, 7200, 3300], { base: 7200, plus: 0 })[2]!.text,
+    "1h05",
+  );
+  // Without a time control nothing says what is long.
+  assert.deepEqual(timesOf(clocks), []);
+});
 const knights = "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8";
 test("the time of a move is the clock before it, the increment and the clock after it", () => {
   const g = game(

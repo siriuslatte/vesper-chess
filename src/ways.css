@@ -295,6 +295,14 @@
     justify-self: center;
     width: min(100%, 100cqh - var(--label));
   }
+  /* A comment that is too long for the room, see useFit in panels.tsx. */
+  .report.coach .talk[data-fit="1"] .bubble p {
+    font-size: 13px;
+    line-height: 1.36;
+  }
+  .report.coach .talk[data-fit="2"] ~ :is(.review-ways, .coach-memory) {
+    flex-shrink: 0;
+  }
   @container (max-height: 88px) {
     .report.coach :is(.review-ways, .coach-memory) .diagram {
       display: none;

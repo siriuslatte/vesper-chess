@@ -240,16 +240,24 @@ export default async function check(t) {
   await shot("retry");
   // A move that is no better is noted, with what the coach makes of it.
   await move("e5e7");
+  // The answer is played on the board with its arrow, then the position is
+  // back for another try. Nothing says what the better move takes.
+  const answer = page.locator('.board .arrow[data-tone="threat"]');
+  await answer.waitFor();
+  await page.locator("[data-square=e7] .piece").waitFor();
+  await shot("answer");
+  assert.equal(await page.locator(".square.own").count(), 0);
+  await answer.waitFor({ state: "detached" });
+  await page.locator("[data-square=e5].own").waitFor();
+  assert.equal(await page.locator(".board .arrows path").count(), 0);
   await page.locator(".review-tries span").first().waitFor();
   assert.match(
     await page.locator(".review-tries span").first().innerText(),
     /Qxe7/,
   );
-  assert.match(
-    await page.locator(".review-focus .bubble").innerText(),
-    // In the words of the day, but about this move.
-    /Try again\. .*\b(you|your)\b.*\./i,
-  );
+  const words = await page.locator(".review-focus .bubble").innerText();
+  assert.match(words, /Try again\. \S+/);
+  assert.doesNotMatch(words, /g5/);
   await still();
   await shot("tried");
   await button("Solution").click();
@@ -281,6 +289,30 @@ export default async function check(t) {
   const found = await page.locator(".moment-track button").count();
   assert.ok(found && found + (await dim.count()) === (await moves.count()));
   await page.getByLabel("Moves to look at").selectOption("All moves");
+  // The words on the last known move are the longest. They fit in smaller
+  // letters, or the panel scrolls from the top with both boards whole.
+  for (const id of ["season-24", "season-0"]) {
+    await open(id);
+    await fit(...sizes[0]);
+    await page.locator(".move-card .move").nth(4).click();
+    await still();
+    const what = "The lesson of " + id;
+    await sound(what);
+    if (id === "season-24") await whole(what);
+    const seen = await page.evaluate(() => {
+      const room = document.querySelector(".report .content"),
+        board = document.querySelector(".review-ways .diagram");
+      return {
+        top: room.scrollTop,
+        long: room.scrollHeight > room.clientHeight + 1,
+        board: board.getBoundingClientRect().height,
+      };
+    });
+    assert.equal(seen.top, 0);
+    if (seen.long) assert.ok(seen.board > 60, what + ": " + seen.board);
+    await shot(id + "-lesson");
+  }
+  await fit(1394, 900);
   // Games of our own: one nobody has reviewed, and one with a long name.
   await page.evaluate(async () => {
     const db = await new Promise((ok, fail) => {

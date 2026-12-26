@@ -36,6 +36,7 @@ What was measured here, on 136 reports of people about their own reviews and on 
 - The average rating of the two players and the accuracy explain most of the number. The rule fitted to the reports is typically 131 points off for people it never saw. On the public reviews it is 150 points off with Chess.com's accuracy and 183 with the accuracy the app finds. The player's own rating alone is 305 off.
 - Counting the player's own rating more than the opponent's fits the public reviews better and the reports worse. Together no split is better than half and half (138 points off, 140 to 154 for the others).
 - A curve that bends differently above and below the middle, one that grows with the rating, and squares of the rating gain nothing on reports they never saw.
+- A short, quiet game is where the rule goes wrong: twelve moves like the engine's in a level position gave 1950 to a player rated 1200, and 2650 without ratings. A move with nothing at stake now counts half, and below nine such units the number moves toward the player's stated rating by one less the cube of the share it reaches, so the same moves give 1400 and nothing. All sixty sides of the full games in `tests/season.ts` stay as they were, see `tests/level.test.ts`.
 - What a game without ratings implies is typically 258 points from the real rating of its players. That is about as close as published work comes from the moves of one game.
 
 How Chess.com's own game rating behaves, as far as public reports show:
