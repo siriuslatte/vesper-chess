@@ -61,6 +61,10 @@ The coach also remembers. “That’s the third knight left hanging this week”
 
 Moves can also be typed on every board that takes them: `Nf3`, `exd5`, `O-O` or `e7e8q`. When two pieces can go there, the board shows both and the next letter decides. Enter confirms and Escape forgets.
 
+**Retry** gives you the position back. When your try fails, the answer to it is played on the board with a red arrow and the coach says why. Then the position returns for another try, and the better move stays yours to find.
+
+The list of moves shows how long each one took, when the game has clock times. Long thinks are yellow, and mistakes made fast with plenty of time left are red. The limits are those of the Time page. Moves you try on the board stay in the list as lines of their own, below the move they replace.
+
 Every statement is checked on the board or follows an engine line. Material is counted when the captures are over. The words are put together in `src/talk.ts`, what he sees on the board is in `src/sense.ts`. No text is sent anywhere, and there is no read-aloud.
 
 ## Puzzles

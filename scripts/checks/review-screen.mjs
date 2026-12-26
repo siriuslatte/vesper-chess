@@ -240,15 +240,24 @@ export default async function check(t) {
   await shot("retry");
   // A move that is no better is noted, with what the coach makes of it.
   await move("e5e7");
+  // The answer is played on the board with its arrow, then the position is
+  // back for another try. Nothing says what the better move takes.
+  const answer = page.locator('.board .arrow[data-tone="threat"]');
+  await answer.waitFor();
+  await page.locator("[data-square=e7] .piece").waitFor();
+  await shot("answer");
+  assert.equal(await page.locator(".square.own").count(), 0);
+  await answer.waitFor({ state: "detached" });
+  await page.locator("[data-square=e5].own").waitFor();
+  assert.equal(await page.locator(".board .arrows path").count(), 0);
   await page.locator(".review-tries span").first().waitFor();
   assert.match(
     await page.locator(".review-tries span").first().innerText(),
     /Qxe7/,
   );
-  assert.match(
-    await page.locator(".review-focus .bubble").innerText(),
-    /Try again\. You /,
-  );
+  const words = await page.locator(".review-focus .bubble").innerText();
+  assert.match(words, /Try again\. \S+/);
+  assert.doesNotMatch(words, /g5/);
   await still();
   await shot("tried");
   await button("Solution").click();

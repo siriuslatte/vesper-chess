@@ -1,5 +1,5 @@
 // Moves on the screen, written as on every score sheet: "1. d4 d6".
-import type { ReactNode, Ref } from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 import { pairs } from "./notation";
 import "./score.css";
 type Props = {
@@ -14,9 +14,12 @@ export function ScoreSheet({
   first,
   count,
   cell,
+  below,
   empty = 0,
   className = "",
 }: Props & {
+  /** What stands below the row of a move, such as the lines beside it. */
+  below?: (i: number) => ReactNode;
   /** Rows of a sheet that waits for its first move. */
   empty?: number;
   className?: string;
@@ -24,11 +27,15 @@ export function ScoreSheet({
   return (
     <div className={"score-sheet " + className}>
       {pairs(first, count).map(({ n, white, black }) => (
-        <div className="score-row" key={n}>
-          <small>{n}.</small>
-          {white === undefined ? <span>…</span> : cell(white)}
-          {black !== undefined && cell(black)}
-        </div>
+        <Fragment key={n}>
+          <div className="score-row">
+            <small>{n}.</small>
+            {white === undefined ? <span>…</span> : cell(white)}
+            {black !== undefined && cell(black)}
+          </div>
+          {white !== undefined && below?.(white)}
+          {black !== undefined && below?.(black)}
+        </Fragment>
       ))}
       {!count &&
         Array.from({ length: empty }, (_, i) => (
