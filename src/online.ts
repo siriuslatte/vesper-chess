@@ -1,6 +1,6 @@
-// Lessons and puzzles come from the internet, one at a time. Nothing is
-// written to disk here: the answer goes straight to the lesson and is gone
-// with it. Only chess moves, a puzzle level or a lesson position are sent,
+// Lessons and puzzles come from the internet. Nothing is written to disk here:
+// an opening goes straight to its lesson and is gone with it, and stash.ts
+// keeps a stock of puzzles. Only chess moves, a puzzle level or a lesson position are sent,
 // never games, names or ratings of the student. The one exception is a
 // chess account the student connects: its public games are asked for by the
 // user name they typed in, from the site it belongs to.
@@ -35,6 +35,16 @@ export type Fetched = {
   theirs?: [number, number];
 };
 export type Range = { since?: number; until?: number; max: number };
+/** A piece of the games an account played before some moment. */
+export type Older = {
+  games: Fetched[];
+  /** Everything from here on has been handed out. */
+  at: number;
+  /** When the first game may have been played. */
+  to: number;
+  /** There is nothing before these games. */
+  done: boolean;
+};
 export type Reply = { uci: string; san: string; games: number };
 /** What masters played in a position, most popular first. */
 export type Node = { total: number; moves: Reply[] };
@@ -347,6 +357,8 @@ const places = {
   lichess: "https://lichess.org/api",
 };
 const DAY = 86400000;
+/** A month of games on Chess.com, from its first moment to the next one. */
+type Month = { path: string; from: number; to: number };
 /** Puzzles handed out per call. */
 const PORTION = 5;
 export class Online {
@@ -354,6 +366,9 @@ export class Online {
   private rest = new Map<string, number>();
   private spare = new Map<string, Puzzle[]>();
   private at: typeof places;
+  /** Where the games of an account begin, for the way back through them. */
+  private starts = new Map<string, number>();
+  private lists = new Map<string, { when: number; months: Month[] }>();
   constructor(
     private get: Get,
     at: Partial<typeof places> = {},
@@ -681,47 +696,13 @@ export class Online {
         });
       }
     } else {
-      const base = this.at.chesscom + "/player/" + user + "/games/";
-      const { archives } = z
-        .object({ archives: z.array(z.string().max(200)) })
-        .parse(await this.json(base + "archives"));
-      // Only the year and month are taken from the list, never an address.
-      const months = archives
-        .map((a) => a.match(/\/(\d{4})\/(\d{2})$/))
-        .filter((m) => !!m)
-        .map((m) => ({ y: +m[1], m: +m[2], path: m[1] + "/" + m[2] }))
-        .reverse();
       let read = 0;
-      for (const { y, m, path } of months) {
+      for (const m of await this.months(user)) {
         // A day of slack on both ends covers every time zone.
-        if (Date.UTC(y, m - 1, 1) - DAY > until) continue;
-        if (Date.UTC(y, m, 1) + DAY < since) break;
-        const { games } = month.parse(
-          await this.json(base + path, 30000, 40000000),
-        );
-        for (const g of games) {
-          const when = g ? g.end_time * 1000 : 0;
-          if (!g || when <= since || when >= until) continue;
-          out.push({
-            id: g.uuid,
-            pgn: g.pgn,
-            white: g.white.username,
-            black: g.black.username,
-            when,
-            speed:
-              g.rules !== "chess"
-                ? undefined
-                : speeds.includes(g.time_class as Speed)
-                  ? (g.time_class as Speed)
-                  : "rapid",
-            ...(g.accuracies && {
-              theirs: [g.accuracies.white, g.accuracies.black] as [
-                number,
-                number,
-              ],
-            }),
-          });
-        }
+        if (m.from - DAY > until) continue;
+        if (m.to + DAY < since) break;
+        for (const g of await this.month(user, m))
+          if (g.when > since && g.when < until) out.push(g);
         const found = out.filter((g) => g.speed).length;
         if (found >= max || (!since && ++read >= 4)) break;
       }
@@ -729,6 +710,116 @@ export class Online {
     out.sort((a, b) => b.when - a.when);
     const last = out.filter((g) => g.speed)[max - 1];
     return last ? out.slice(0, out.indexOf(last) + 1) : out;
+  }
+  /** The months an account has games in on Chess.com, the newest first. */
+  private async months(user: string): Promise<Month[]> {
+    const { archives } = z
+      .object({ archives: z.array(z.string().max(200)) })
+      .parse(
+        await this.json(
+          this.at.chesscom + "/player/" + user + "/games/archives",
+        ),
+      );
+    // Only the year and month are taken from the list, never an address.
+    return archives
+      .map((a) => a.match(/\/(\d{4})\/(\d{2})$/))
+      .filter((m) => !!m)
+      .map((m) => ({
+        path: m[1] + "/" + m[2],
+        from: Date.UTC(+m[1], +m[2] - 1, 1),
+        to: Date.UTC(+m[1], +m[2], 1),
+      }))
+      .reverse();
+  }
+  private async month(user: string, { path }: Month): Promise<Fetched[]> {
+    const { games } = month.parse(
+      await this.json(
+        this.at.chesscom + "/player/" + user + "/games/" + path,
+        30000,
+        40000000,
+      ),
+    );
+    return games.flatMap((g) =>
+      g
+        ? [
+            {
+              id: g.uuid,
+              pgn: g.pgn,
+              white: g.white.username,
+              black: g.black.username,
+              when: g.end_time * 1000,
+              speed:
+                g.rules !== "chess"
+                  ? undefined
+                  : speeds.includes(g.time_class as Speed)
+                    ? (g.time_class as Speed)
+                    : "rapid",
+              ...(g.accuracies && {
+                theirs: [g.accuracies.white, g.accuracies.black] as [
+                  number,
+                  number,
+                ],
+              }),
+            },
+          ]
+        : [],
+    );
+  }
+  /**
+   * One step back through all games of an account: the newest month that
+   * begins before this moment, or on Lichess the hundred games before it.
+   */
+  async older(site: Site, name: string, at: number): Promise<Older> {
+    const user = encodeURIComponent(name),
+      key = site + ":" + user.toLowerCase(),
+      newest = (list: Fetched[]) => list.sort((a, b) => b.when - a.when);
+    if (site === "chess.com") {
+      // The list is asked for again only now and then: it hardly changes.
+      let list = this.lists.get(key);
+      if (!list || Date.now() - list.when > 3600000)
+        this.lists.set(
+          key,
+          (list = { when: Date.now(), months: await this.months(user) }),
+        );
+      const before = list.months.filter((m) => m.from < at),
+        [next] = before,
+        to = list.months.at(-1)?.from ?? at;
+      if (!next) return { games: [], at, to: Math.min(to, at), done: true };
+      const games = await this.month(user, next).catch((e) => {
+        // A month the list names and the site does not have holds nothing.
+        if (/Not found/.test(String(e))) return [];
+        throw e;
+      });
+      return {
+        games: newest(games),
+        at: next.from,
+        to,
+        done: before.length === 1,
+      };
+    }
+    let to = this.starts.get(key);
+    if (to === undefined) {
+      to = await this.queued(
+        async () =>
+          z
+            .object({ createdAt: z.number().optional() })
+            .parse(await this.json(this.at.lichess + "/user/" + user))
+            .createdAt ?? 0,
+      );
+      this.starts.set(key, to);
+    }
+    const most = 100,
+      games = await this.games(site, name, { until: at, max: most }),
+      low = Math.min(at, ...games.map((g) => g.when)),
+      // Lichess goes by the beginning of a game, so the last one of a page
+      // can come again with the next. Only that one means there are no more.
+      done = low >= at && games.length < most;
+    return {
+      games,
+      at: done ? Math.min(at, to || at) : low < at ? low : at - DAY,
+      to: Math.min(to || low, low),
+      done,
+    };
   }
   /** The exact result of a small endgame and of every move in it. */
   tablebase(fen: string): Promise<Table> {

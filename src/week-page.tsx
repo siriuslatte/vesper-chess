@@ -2,11 +2,10 @@
 // move that cost the most, the training and one thing to work on.
 import { useMemo, useState } from "react";
 import { parseSquare } from "chessops/util";
-import { arrow } from "./arrow";
 import { Icon, type Theme } from "./art";
 import { Badge } from "./badge";
 import { Ring, Spark } from "./bits";
-import { Diagram } from "./board";
+import { Arrow, Diagram } from "./board";
 import { Delta, Tally } from "./chart";
 import { Guide } from "./coach";
 import { INITIAL_FEN, mainTrace, position, sans } from "./game";
@@ -481,7 +480,6 @@ function Moment({
       (g.white ? 7 - (n >> 3) : n >> 3) + 0.5,
     ];
   };
-  const line = (m: string) => arrow(at(m.slice(0, 2)), at(m.slice(2, 4)));
   return (
     <button className="card week-look" data-look="worst" onClick={open}>
       <h2>Most expensive move</h2>
@@ -489,8 +487,14 @@ function Moment({
         <div className="week-board">
           <Diagram p={x.before} theme={theme} flip={!g.white} />
           <svg viewBox="0 0 8 8" aria-hidden>
-            <path className="week-played" d={line(g.ucis[row.i])} />
-            <path className="week-better" d={line(x.better)} />
+            {[g.ucis[row.i], x.better].map((m, i) => (
+              <Arrow
+                key={i}
+                tone={i ? "best" : "threat"}
+                from={at(m.slice(0, 2))}
+                to={at(m.slice(2, 4))}
+              />
+            ))}
           </svg>
         </div>
         <div className="week-facts">

@@ -44,13 +44,24 @@ const lines = (kind) =>
 const intros = [
   ...readFileSync("src/rivals.ts", "utf8").matchAll(/intro:\s+"([^"]+)"/g),
 ].map((m) => m[1]);
+/** The text begins with this line. A name or a number may be filled in, and a
+ * finished game is talked over after it. */
+const begins = (text) => (line) =>
+  RegExp(
+    "^" +
+      line.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".+") +
+      "( |$)",
+  ).test(text);
 /** The opponent's bubble shows a line for one of these occasions. */
 const says = async (...kinds) => {
   const text = await page.locator(".bot-speech blockquote").innerText(),
     all = kinds.flatMap((k) =>
       k === "hello" ? [...lines(k), ...intros] : lines(k),
     );
-  assert.ok(all.length > 2 && all.includes(text), text + " is not " + kinds);
+  assert.ok(
+    all.length > 2 && all.some(begins(text)),
+    text + " is not " + kinds,
+  );
 };
 const move = async (a, b) => {
   await square(a).click();
@@ -90,6 +101,7 @@ try {
   await reviewed();
   await click("Play bots");
   assert.equal(await page.locator(".rival-grid button").count(), 10);
+  assert.equal(await page.locator(".echo-pick").count(), 1);
   await page.locator(".rival-grid button").filter({ hasText: "Ember" }).click();
   await shot("roster");
   await fits();
@@ -114,14 +126,17 @@ try {
   assert.match(await button("Time control").innerText(), /3 \+ 2\s*Blitz/);
   await click("Play Ember");
   await page.getByText("Your move", { exact: true }).waitFor();
-  assert.equal(await page.locator(".bot-log b").first().textContent(), "e4");
+  // It has more than one way to begin.
+  const begun = await page.locator(".bot-log b").first().textContent();
+  assert.ok(["e4", "f4", "b4"].includes(begun), begun);
   await says("hello");
   await move("e7", "e5");
   await page.getByText("Your move", { exact: true }).waitFor();
-  assert.equal(
-    await page.locator(".bot-log>div:last-child b").first().textContent(),
-    "f4",
-  );
+  const second = await page
+    .locator(".bot-log>div:last-child b")
+    .first()
+    .textContent();
+  if (begun === "e4") assert.equal(second, "f4");
   await shot("game-small");
   await fits();
   await click("Take back");
@@ -155,7 +170,7 @@ try {
   await click("Rematch");
   await page.getByText("Your move", { exact: true }).waitFor();
   // It remembers the game that just ended.
-  await says("rematch", "again", "hello");
+  await says("rematch", "again", "hello", "youResigned");
   await click("Change opponent");
   await page.locator(".rival-grid button").filter({ hasText: "Pip" }).click();
   await click("White");

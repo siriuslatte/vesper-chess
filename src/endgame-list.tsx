@@ -61,12 +61,15 @@ export function EndgameList({
   view,
   look,
   go,
+  own,
 }: {
   book: Book;
   skin: Skin;
   view: View;
   look: (v: View) => void;
   go: (id: string) => void;
+  /** The endgames of the student's games. */
+  own: Lesson[];
 }) {
   const scroller = useRef<HTMLDivElement>(null),
     boards = useMemo(
@@ -78,7 +81,11 @@ export function EndgameList({
     if (view.card === undefined || !scroller.current) return;
     scroller.current.scrollTop = view.top;
     const card = scroller.current.querySelector<HTMLElement>(
-      view.card ? "[data-lesson=" + view.card + "]" : ".endgame-next",
+      view.card?.startsWith("own:")
+        ? `[data-own="${CSS.escape(view.card)}"]`
+        : view.card
+          ? "[data-lesson=" + view.card + "]"
+          : ".endgame-next",
     );
     card?.focus({ preventScroll: true });
     card?.scrollIntoView({ block: "nearest" });
@@ -176,6 +183,37 @@ export function EndgameList({
             </button>
           ))}
         </div>
+        {!few && own.length > 0 && (
+          <div className="endgame-own">
+            <h2>From your games</h2>
+            <div>
+              {own.map((l) => {
+                const s = state(book[l.id]);
+                return (
+                  <button
+                    key={l.id}
+                    data-own={l.id}
+                    aria-label={[l.title, aim(l), ...(s ? [s[1]] : [])].join(
+                      ", ",
+                    )}
+                    onClick={() => open(l, l.id)}
+                  >
+                    <Diagram
+                      p={position(l.fen)}
+                      theme={skin}
+                      flip={l.side === "black"}
+                    />
+                    <b>{l.title}</b>
+                    <span className="endgame-facts">
+                      <small className={l.goal}>{aim(l)}</small>
+                      {s && <em className={s[0]}>{s[1]}</em>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {groups.map(
           ({ name, list }) =>
             list.length > 0 && (

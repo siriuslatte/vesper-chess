@@ -1,5 +1,6 @@
 body {
-  background: #171919;
+  --room: #171919;
+  background: var(--room);
   --panel: #202222;
   --surface: #2b2d2c;
   --deep: #191b1a;
@@ -285,58 +286,31 @@ body {
   min-height: 0;
   overflow: hidden;
 }
-.move-card .filters {
-  padding: 6px 8px;
-  border-top: 0;
-}
-.move-card .filters select {
-  max-width: 70%;
-}
-.move-card .moves {
-  grid-template-columns: minmax(0, 1fr);
-  flex: 1;
-  padding: 3px 8px 9px;
-  gap: 2px;
-  min-height: 0;
-}
-/* White's moves carry the numbers. */
-.move-card .moves.paired {
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-}
-.move-card .move {
-  gap: 4px;
-  padding: 5px;
-  font-size: 13px;
-  border-radius: 5px;
-}
-.move-card .move:not(.on) {
-  background: transparent;
-}
-.move-card .move:hover {
-  background: var(--surface);
-}
-.move-card .move.on {
-  background: #495e39;
-  color: #f1f7ea;
-}
-.move-card .moves.paired .move small {
-  flex: none;
-  min-width: 0;
-}
-/* "9." takes the room of "10.". */
-.move-card .moves.paired .move small:not(:empty) {
-  min-width: 17px;
-}
-.game-info {
-  padding: 4px 10px;
-  overflow: auto;
-}
-.game-info dd {
-  text-align: right;
-}
 .moments-card {
   padding: 11px;
   min-width: 0;
+}
+/* One place for what to look at: which moves, and whose. */
+.moments-pick {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.moments-pick:last-child {
+  margin: 0;
+}
+.moments-pick select {
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 13px;
+}
+.moments-pick select:first-child {
+  flex: 1;
+  font-weight: 700;
+}
+.move-card .moves {
+  flex: 1;
+  padding: 7px 6px;
 }
 .moment-nav {
   display: flex;
@@ -415,16 +389,6 @@ body {
   .review-workspace.no-strip {
     grid-template-rows: 39px minmax(0, 1fr);
   }
-  .game-info dl {
-    margin: 4px 0;
-    font-size: 13px;
-  }
-  .game-info dl div {
-    padding: 3px 0;
-  }
-  .game-info .wide {
-    margin: 4px 0;
-  }
 }
 .review-workspace .left {
   container-type: size;
@@ -444,23 +408,127 @@ body {
   white-space: normal;
   align-items: flex-start;
   justify-content: flex-start;
-  padding: 13px;
+  padding: 12px 13px;
   margin: 2px 0 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.45;
   background: #2e3829;
   border: 1px solid #4e5f3d;
   border-radius: 10px;
 }
-.better:hover {
-  background: #394531;
-}
-.better span:nth-child(2) {
+.better p,
+.review-workspace .better p {
   flex: 1;
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #dfe6d8;
 }
 .better > svg {
-  margin-top: 3px;
-  color: var(--green);
+  flex: none;
+  color: #e2c46d;
+}
+/* What to remember for the next game. */
+.better.habit {
+  background: #33302a;
+  border-color: #574e3b;
+}
+/* The steps of a key moment. The line under them fills as they are seen. */
+.coach-steps {
+  display: flex;
+  gap: 5px;
+  margin: 0 0 12px;
+}
+.coach-steps button {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 2px 8px;
+  border-radius: 0;
+  border-bottom: 3px solid var(--line);
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+.coach-steps button:hover {
+  color: white;
+}
+.coach-steps [data-seen] {
+  border-color: #5f7a43;
+}
+.coach-steps [aria-selected="true"] {
+  border-color: #96c161;
+  color: white;
+}
+.in-steps .bubble {
+  animation: step-in 0.22s ease-out;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+.in-steps .bubble-head > svg {
+  color: #a5802a;
+}
+/* Boards from earlier games. */
+.coach-memory {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.coach-memory button {
+  display: grid;
+  gap: 7px;
+  padding: 8px 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--deep);
+  font-size: 13px;
+}
+.coach-memory button:hover {
+  border-color: var(--line-bright);
+  background: var(--surface);
+}
+.coach-memory .diagram {
+  overflow: hidden;
+  border-radius: 6px;
+}
+.coach-memory span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .in-steps .bubble {
+    animation: none;
+  }
+}
+/* A move in the words of the coach shows its position on the board. */
+.said-move {
+  display: inline;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline dotted 1.5px;
+  text-underline-offset: 3px;
+}
+.bubble .said-move {
+  color: #3f6325;
+}
+.better .said-move {
+  color: #b9dc92;
+}
+.said-move:hover,
+.said-move[aria-current] {
+  background: #8fb8593d;
 }
 .review-workspace .insight p {
   font-size: 15px;

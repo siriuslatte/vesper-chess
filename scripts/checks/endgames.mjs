@@ -211,7 +211,7 @@ export default async function check({
   const asked = requests.length;
   for (const m of tables.skewer.filter((_, i) => i % 2 === 0)) await move(m);
   await page.locator(".say h3").getByText("That’s won").waitFor();
-  assert.match(await page.locator(".strip").innerText(), /Rxa7\s+2\. Rh7\+/);
+  assert.match(await page.locator(".strip").innerText(), /Rxa7\s+2\.\s+Rh7\+/);
   assert.ok(requests.length > asked, "the tablebase judged the moves");
   assert.equal(
     await page.locator(".say p").innerText(),

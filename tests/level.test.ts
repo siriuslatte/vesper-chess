@@ -5,10 +5,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accuracy, byRatings, flat, rated } from "../src/accuracy";
+import { accuracy, byRatings, flat, rated, weight } from "../src/accuracy";
 import { INITIAL_FEN, parseGames, mainTrace } from "../src/game";
 import { kindsOf, levels, onChessCom, termsOf } from "../src/level";
+import { termsFor } from "../src/progress";
 import scale from "../src/rating.json";
+import { season } from "./season";
 type Fixture = {
   control: string;
   ratings: [number, number];
@@ -132,6 +134,76 @@ test("a few moves, or a game that does not replay, get no game rating", () => {
     undefined,
   );
   assert.ok(accuracy(strong.rows, (r) => r.white) > 50);
+});
+/** Moves of a balanced game, each as good as the engine's. */
+const quiet = (count: number, gap = 0) =>
+  strong.rows.slice(0, count).map((r) => ({
+    ...r,
+    best: { cp: r.white ? 20 : -20, pv: r.actual.pv },
+    actual: { cp: r.white ? 20 : -20, pv: r.actual.pv },
+    gap,
+  }));
+test("a few quiet moves do not make a master", () => {
+  const at = (rows: ReturnType<typeof quiet>, own?: number, other = own) =>
+    rated(rows, true, () => ({
+      ...strong.terms,
+      ratings: [own, other],
+    }));
+  // Without a rating to hold it against, there is no number.
+  assert.equal(at(quiet(24)), undefined);
+  assert.equal(at(quiet(24), undefined, 1500), undefined);
+  assert.equal(at(quiet(60)), undefined);
+  // With one, twelve quiet moves stay close to it, on both ends of the scale.
+  for (const own of [600, 1200, 1500, 2000]) {
+    const short = at(quiet(24), own)!,
+      long = at(quiet(48), own)!;
+    assert.ok(short >= own && short <= own + 300, own + " " + short);
+    assert.ok(long > short, own + " " + short + " " + long);
+    // The same moves say more when each was the only good one.
+    assert.ok(at(quiet(24, 0.2), own)! > short);
+  }
+  // A blunder in it does not raise the number.
+  for (const own of [1000, 1500, 2000])
+    for (let n = 0; n < 24; n += 2) {
+      const rows = quiet(24).map((r) =>
+        r.i < n
+          ? r
+          : r.i === n
+            ? { ...r, actual: { ...r.actual, cp: -480 } }
+            : {
+                ...r,
+                best: { ...r.best, cp: r.white ? -480 : 480 },
+                actual: { ...r.actual, cp: r.white ? -480 : 480 },
+              },
+      );
+      assert.ok(at(rows, own)! <= at(quiet(24), own)!, own + " " + n);
+    }
+});
+test("full games keep the game rating that was fitted", () => {
+  let sides = 0;
+  for (const s of season())
+    for (const white of [true, false]) {
+      const rows = s.report!.rows,
+        own = rows.filter(
+          (r) => r.white === white && !r.forced && r.label !== "Book",
+        ),
+        terms = termsFor(s),
+        [me, foe] = white ? terms.ratings! : terms.ratings!.toReversed();
+      for (const up of [true, false]) assert.equal(weight(own, up), 1, s.id);
+      // The rule of the reports, and nothing else.
+      const rule = byRatings(
+        scale.rule,
+        me!,
+        foe!,
+        accuracy(rows, (r) => r.white === white),
+      );
+      assert.equal(
+        rated(rows, white, () => terms),
+        Math.max(100, Math.min(3600, Math.round(rule / 50) * 50)),
+      );
+      sides++;
+    }
+  assert.equal(sides, 60);
 });
 test("with ratings the game rating follows the reviews people reported", () => {
   const { reports } = JSON.parse(

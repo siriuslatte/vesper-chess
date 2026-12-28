@@ -19,11 +19,17 @@ Play untimed or choose one of twelve clocks, from 1 minute to 60. A plus sign gi
 
 ## How the bots choose a move
 
-Each bot plays its own favorite openings first, then replies that people really play, weighted by how common they are. After that Stockfish 19 scores every legal move at full strength for up to 1.1 seconds. A small model then picks one the way a player of that strength would.
+Each bot begins with a move that suits its character and plays its own favorite openings first, then replies that people really play, weighted by how common they are. After that Stockfish 19 scores every legal move at full strength for up to 1.1 seconds. A small model then picks one the way a player of that strength would.
 
 The model was fitted to about 31,500 decisions from the Lichess open database, January 2014, CC0, covering players from 1050 to 2250. It weighs how good a move looks at a glance, after a short look and after a deep one, plus habits such as capturing, recapturing, developing and saving an attacked piece. On positions it had not seen it chose the human move 31 to 46% of the time. Large mistakes were about as common as in the real games: 15.6% against 14.2% near 1500. Style then tips close choices. Rebuild it with `scripts/learn-games.ts` and `scripts/learn-players.ts`.
 
+Below 1100 the data has nobody to learn from, so Pip, Clover and Ziggy also overlook things (`src/oversight.ts`): an attacked piece, a square that is not safe, a guard that walks away, a free piece, a mate on the next move. Pip misses one of its own attacked pieces about six times in ten, a recapture hardly ever. What it does not see does not count, and everything else it judges as before. These three also know fewer opening moves. From 1100 up nothing changes. The rates are reasoned and **have not been measured in games yet**.
+
+Echo stands beside the ladder and is always about as strong as you: its strength follows your rating against the bots, and your usual rating while that rests on few games.
+
 ## Measured strength
+
+The first three rows are from before those three learned to overlook things, so they are too high now. Measure them again with `npx tsx scripts/bot-elo.ts 60 2 .tmp/bot-low.json low`, on a PC that is free. Its last column counts the moves that leave a piece hanging.
 
 The bots played each other and Stockfish's limited levels, with shorter searches than in the app. Stockfish's levels hold the scale in place. That scale is not an online rating, and a player's feel for a label differs from it. A game report against the earlier bots also showed its 1500 to be too easy, so bots from 1500 up aim about 200 above their label here.
 
@@ -44,7 +50,7 @@ Stockfish has no level below 1320, so the first four values rest on games betwee
 
 ## Repeatable reviews
 
-Stockfish reviews used to share four threads and a warm hash between positions. Over six fresh reviews of four games (127 half-moves), 43 moves received more than one label. Each search now uses one thread, and up to eight searches run side by side. The first look clears the hash before every search. The deeper look goes through moves that follow each other in one chain, from the last to the first, and clears the hash where a chain starts. The same settings give identical labels, scores and best moves on every run.
+Stockfish reviews used to share four threads and a warm hash between positions. Over six fresh reviews of four games (127 half-moves), 43 moves received more than one label. Each search now uses one thread, and up to eight searches run side by side. The first look clears the hash before every search. The deeper look clears it before every move. The same settings give identical labels, scores and best moves on every run.
 
 The table compares Stockfish presets with a reference of 10 million nodes per search. It comes from the same engine, so it measures depth and not absolute truth. Large errors are moves whose expected score loss is off by more than 0.05.
 
@@ -54,7 +60,18 @@ The table compares Stockfish presets with a reference of 10 million nodes per se
 | Deep         |                           0 |             103 |                  90 |            8 |                 14 s |
 | Max, default |                           0 |             112 |                  98 |            6 |                 62 s |
 
-These numbers use the vesper-2 scoring curve and come from before the deeper look ran in chains. The earlier shared-thread Balanced setup matched 93 to 108 labels depending on the run, measured with the old curve.
+These numbers use the vesper-2 scoring curve. The earlier shared-thread Balanced setup matched 93 to 108 labels depending on the run, measured with the old curve.
+
+Version 1.8.0 let up to eight moves in a row share one engine memory, from the last to the first, to judge them better. It was measured afterwards, on 12 games of `tests/fixtures/season.json.gz` with 618 moves in the deeper look at Max:
+
+| Setup             | Labels matching | Best moves matching | Average error of a move's loss | Average loss of a player in a game, off by | Time with 8 engines |
+| ----------------- | --------------: | ------------------: | -----------------------------: | -----------------------------------------: | ------------------: |
+| Eight moves share |           82.0% |               83.3% |                        0.00633 |                                     0.0018 |               674 s |
+| Four moves share  |           81.7% |               82.0% |                        0.00626 |                                     0.0015 |               587 s |
+| Every move alone  |           82.4% |               84.5% |                        0.00657 |                                     0.0011 |               512 s |
+| Alone, half nodes |           82.8% |               82.2% |                        0.00800 |                                     0.0017 |               263 s |
+
+The reference is a search of 10 million nodes for every move alone, which favors the last two rows a little. The time is worked out from the length of each job on a machine with four processors. Between the first and the third row, the difference in the error of a move is within chance (0.00024 ± 0.00032). The score of a single position is slightly less exact alone, by 0.0009 ± 0.0003. That does not outweigh waiting a third longer and losing up to eight moves per engine with every pause, so every move is searched alone. Half the nodes raise the error of a move for certain.
 
 Lc0 alone changed one label in two Deep runs. Rerun with `node_modules\.bin\tsx.cmd scripts/consistency.ts 5 sf Max`. Build the reference first with `scripts/consistency.ts 1 reference Max 8 256`, about ten minutes. [Raw results](consistency.txt).
 

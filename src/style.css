@@ -170,8 +170,7 @@ header {
   margin: 12px 0;
 }
 .current,
-.on,
-.move.on {
+.on {
   background: #374336;
   color: var(--green);
 }
@@ -300,10 +299,22 @@ footer i {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  filter: saturate(0.7) drop-shadow(0 2px 1px #11181040);
+  /* The ivory pictures are muted already, see scripts/pieces.mjs. */
+  --mute: ;
+  --vivid: saturate(1.4286);
+  filter: var(--mute) drop-shadow(0 2px 1px #11181040);
 }
 svg.piece {
   padding: 2.5%;
+}
+/* Its shadow is part of the picture. */
+.board .square .piece.raised {
+  filter: none;
+}
+svg.piece,
+.piece.own-art {
+  --mute: saturate(0.7);
+  --vivid: ;
 }
 .square .piece {
   position: absolute;
@@ -321,7 +332,7 @@ svg.piece {
   box-shadow: inset 0 0 0 0.75cqw #fffdf4d9;
 }
 .drag .piece {
-  filter: saturate(0.7) drop-shadow(0 6px 5px #0e150d73);
+  filter: var(--mute) drop-shadow(0 6px 5px #0e150d73);
 }
 .dot,
 .capture {
@@ -349,6 +360,21 @@ svg.piece {
   height: 100%;
   pointer-events: none;
 }
+/* An arrow slides out of its square, a little way and quickly. */
+.arrow {
+  animation: arrow-in 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes arrow-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrow {
+    animation: none;
+  }
+}
 .drag {
   width: 13.5cqw;
   height: 13.5cqw;
@@ -368,6 +394,25 @@ svg.piece {
   border-radius: 11px;
   z-index: 4;
   box-shadow: 0 14px 34px #0009;
+}
+/* What is being typed, for as long as it is no move yet. */
+.typed {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 3px 11px;
+  border-radius: 7px;
+  background: #1f2320;
+  color: #e6eadf;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.typed[data-lost] {
+  color: #d99287;
 }
 .dim {
   position: absolute;
@@ -529,6 +574,10 @@ svg.piece {
   color: var(--muted);
   padding: 11px 0;
 }
+/* Inside, because what follows covers the edge below. */
+.tabs button:focus-visible {
+  outline-offset: -2px;
+}
 .tabs .current {
   color: var(--green);
   border-color: var(--green);
@@ -659,31 +708,24 @@ footer button {
   padding: 6px;
   background: var(--surface);
 }
-.moves {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: flex-start;
-  gap: 3px;
-  flex: 0 1 clamp(56px, 16%, 112px);
-  min-height: 42px;
-  overflow: auto;
-  padding: 0 var(--p) 10px;
+/* What scrolls has a solid background, although the same color lies behind it.
+   Only then the browser moves it as one picture. Without it, the window is
+   drawn again at every step, with each piece on the board. */
+.games,
+.home,
+.shelves,
+.courses,
+.train-scroll {
+  background-color: var(--room);
 }
-.move {
-  gap: 5px;
-  padding: 5px 7px;
-  font-size: 14px;
-  justify-content: flex-start;
+.moves,
+.content,
+.moment-track,
+.profile-details {
+  background-color: var(--panel);
 }
-.move small {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.move .badge {
-  width: 16px;
-  height: 16px;
-  font-size: 10px;
-  margin-left: auto;
+.bot-log {
+  background-color: var(--play-panel);
 }
 footer {
   min-height: 38px;
@@ -754,6 +796,10 @@ footer i {
   padding: 13px;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.item svg {
+  vertical-align: -4px;
+  margin-right: 8px;
 }
 .variation b {
   color: var(--green);
@@ -1025,24 +1071,6 @@ dd {
   font-size: 12px;
   margin-right: 4px;
 }
-.moves.paired {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.moves.paired .move small {
-  min-width: 24px;
-}
-.moves > small {
-  grid-column: 1 / -1;
-}
-.moves .move {
-  background-color: var(--deep);
-}
-.moves .move:hover {
-  background-color: var(--surface);
-}
-.moves .move.on {
-  background-color: #374336;
-}
 .shell details summary {
   padding-block: 4px;
 }
@@ -1067,9 +1095,6 @@ dd {
   }
   .tabs button {
     padding-block: 8px;
-  }
-  .moves {
-    flex-basis: 55px;
   }
   .coach-actions button {
     padding: 7px 6px;
@@ -1243,11 +1268,11 @@ dd {
 /* Dark pieces need a light edge on the dark interface. */
 .taken .piece,
 .match .piece {
-  filter: saturate(0.7) drop-shadow(0 0 0.5px #f4f3ea)
+  filter: var(--mute) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 .taken[data-dark] .piece {
-  filter: brightness(1.9) drop-shadow(0 0 0.5px #f4f3ea)
+  filter: var(--vivid) brightness(1.9) drop-shadow(0 0 0.5px #f4f3ea)
     drop-shadow(0 0 0.5px #f4f3ea);
 }
 header .update {

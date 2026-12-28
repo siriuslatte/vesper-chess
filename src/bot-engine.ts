@@ -7,7 +7,8 @@ import { attacks } from "chessops/attacks";
 import { Uci, parseInfo } from "./engine";
 import { INITIAL_FEN, legal, replay, play, terminal, uci, sans } from "./game";
 import { defaults, type Mood, type Paths } from "./shared";
-import { features, utilities, type Model, type Scored } from "./human";
+import { features, names, utilities, type Model, type Scored } from "./human";
+import { overlook, theory } from "./oversight";
 import { poolRating, rivalById, type Rival } from "./rivals";
 export type Replies = Record<string, [string, number, number][]>;
 
@@ -18,6 +19,13 @@ export function repertoire(
   rand = Math.random,
 ) {
   if (moves.length >= 8) return;
+  if (!moves.length && b.first) {
+    const all = Object.entries(b.first);
+    let at = rand() * all.reduce((sum, [, n]) => sum + n, 0);
+    const [san] = all.find(([, n]) => (at -= n) <= 0) ?? all[0],
+      m = parseSan(p, san);
+    return m && uci(p, m);
+  }
   const prefix = sans(replay({ fen: INITIAL_FEN, moves: [] }).p, moves);
   const choices = [
     ...new Set(
@@ -31,6 +39,8 @@ export function repertoire(
     ),
   ];
   if (!choices.length) return;
+  // Now and then it answers the first move with something else people play.
+  if (moves.length === 1 && rand() < 0.25) return;
   const m = parseSan(
     p,
     p.turn === "white"
@@ -93,6 +103,8 @@ export function preference(b: Rival, p: Chess, m: string) {
       );
     case "calculator":
       return fork + check * 2 + hit;
+    case "echo":
+      return 0;
   }
 }
 /** Scores every legal move the way a player of this strength would see it. */
@@ -100,18 +112,26 @@ export function chooseReply(
   b: Rival,
   p: Chess,
   last: string,
-  scored: Scored[],
+  all: Scored[],
   model: Model,
   rand = Math.random,
 ) {
-  if (scored.length === 1) return scored[0].m;
+  if (all.length === 1) return all[0].m;
+  // From here on only what it notices counts.
+  const { scored, ignored } = overlook(b.elo, p, last, all, rand),
+    rows = features(p, last, scored);
+  // Nobody saves a piece whose danger they have not seen.
+  if (ignored.size)
+    for (const [i, { m }] of scored.entries()) {
+      if (ignored.has(parseSquare(m.slice(0, 2))!))
+        rows[i][names.indexOf("escape")] = 0;
+      rows[i][names.indexOf("idle")] = 0;
+    }
   const elo = poolRating(b.elo),
     top = Math.max(...scored.map((s) => s.deep)),
     // Past the ratings in the data, the strongest bots also choose more firmly.
     firm = 1 + Math.max(0, elo - 2300) / 700,
-    plain = utilities(model, features(p, last, scored), elo).map(
-      (u) => u * firm,
-    );
+    plain = utilities(model, rows, elo).map((u) => u * firm);
   const weights = plain.map((u, i) => {
     const { m, deep } = scored[i];
     // Winning chances barely change once a game is won. Players still make
@@ -134,7 +154,7 @@ export function habit(
   replies: Replies,
   rand = Math.random,
 ) {
-  if (ply >= 16) return;
+  if (ply >= theory(b.elo)) return;
   const node = replies[makeFen(p.toSetup(), { epd: true })];
   if (!node) return;
   // Stronger players avoid openings that score badly.

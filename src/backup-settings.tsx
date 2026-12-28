@@ -5,6 +5,7 @@ import { Icon, Logo } from "./art";
 import { about, unpack, type About, type Backup } from "./backup";
 import { backup, replace, stored } from "./backup-store";
 import { RoomIcon } from "./rooms";
+import { Switch } from "./general-rows";
 import type { Env, Study } from "./store";
 import "./backup.css";
 const day = (ms: number) =>
@@ -13,6 +14,32 @@ const day = (ms: number) =>
     month: "short",
     year: "numeric",
   });
+/** Whether one is made every week, and how that went the last time. */
+function Weekly() {
+  const [on, set] = useState(localStorage.getItem("pc.weekly") !== "off"),
+    [info, learn] = useState<{ last?: number; failed: boolean }>();
+  useEffect(() => {
+    window.desk.weeklyInfo().then(learn, () => {});
+  }, []);
+  return (
+    <div className="backup-weekly">
+      <b>Every week</b>
+      <span className={on && info?.failed ? "failed" : ""}>
+        {on && info?.failed
+          ? "The last one could not be saved"
+          : info?.last && day(info.last)}
+      </span>
+      <Switch
+        name="A backup every week"
+        on={on}
+        set={(next) => {
+          localStorage.setItem("pc.weekly", next ? "on" : "off");
+          set(next);
+        }}
+      />
+    </div>
+  );
+}
 /** The reason alone, without the wrapping that comes with a request. */
 const reason = (e: unknown) => String(e).replace(/^.*Error: /s, "");
 const Calendar = () => (
@@ -190,6 +217,7 @@ export function BackupSettings({
           )}
         </div>
       )}
+      {!work && !found && <Weekly />}
     </section>
   );
 }

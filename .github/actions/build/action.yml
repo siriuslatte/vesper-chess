@@ -58,11 +58,12 @@ runs:
       shell: bash
       run: |
         echo "Processors: $NUMBER_OF_PROCESSORS"
-        node scripts/bot-smoke.mjs
-        node scripts/trainer-smoke.mjs
-        node scripts/train-smoke.mjs
-        node scripts/account-smoke.mjs
-        node scripts/feature-smoke.mjs
+        # All of them run, so one round shows every problem.
+        failed=""
+        for test in bot trainer train account feature; do
+          node "scripts/$test-smoke.mjs" || failed="$failed $test"
+        done
+        if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
     - name: Keep the screenshots of a failed test
       if: failure()
       uses: actions/upload-artifact@v7

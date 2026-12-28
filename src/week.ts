@@ -212,7 +212,7 @@ export function focus(
   }
   if (list.length < few) {
     const tip = advice(
-      reviewed.map(asPlayed),
+      reviewed.map((g) => asPlayed(g)),
       x.kept,
       dueSlips(slips(x.items, x.me), loadBook("slips")).length,
     );
@@ -225,7 +225,11 @@ export function focus(
       list.map((g) => g.s),
       x.me,
     ).map((s) => s.id),
-    tip = advice(list.map(asPlayed), x.kept, only.length);
+    tip = advice(
+      list.map((g) => asPlayed(g)),
+      x.kept,
+      only.length,
+    );
   return "mode" in tip.go && tip.go.mode === "mistakes"
     ? { ...tip, go: { ...tip.go, only } }
     : tip;

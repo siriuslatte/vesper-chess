@@ -68,6 +68,8 @@ async function run(name) {
     await page.locator(".home").waitFor();
     if (start.season || start.storage) {
       const storage = {
+        // No puzzles are fetched ahead, so a check can count its requests.
+        "pc.stock": "off",
         ...(start.season && {
           me: STUDENT,
           autoReview: "off",
@@ -173,13 +175,24 @@ async function run(name) {
     server.close();
   }
 }
+// A check that fails does not keep the others from running, so one round tells
+// everything that is wrong.
+const failed = [];
 for (const name of names) {
   const from = performance.now();
-  await run(name);
+  let word = " passed in ";
+  try {
+    await run(name);
+  } catch (e) {
+    word = " FAILED after ";
+    failed.push(name);
+    console.error(e);
+  }
   console.log(
-    name +
-      " passed in " +
-      ((performance.now() - from) / 1000).toFixed(1) +
-      " s",
+    name + word + ((performance.now() - from) / 1000).toFixed(1) + " s",
   );
+}
+if (failed.length) {
+  console.error("Failed: " + failed.join(", "));
+  process.exitCode = 1;
 }

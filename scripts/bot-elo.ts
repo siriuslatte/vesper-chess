@@ -2,6 +2,10 @@
 // then fits one Elo scale to all results. Stockfish levels stay fixed at their
 // nominal rating, so the scale is Stockfish's and not an online or FIDE rating.
 // tsx scripts/bot-elo.ts [games per pairing] [parallel games] [output] [bot ids]
+// Instead of ids, "low" measures the four easiest opponents. Bram, and through
+// him the Stockfish levels, ties them to the scale:
+//   npx tsx scripts/bot-elo.ts 60 2 .tmp/bot-low.json low
+// "hangs" counts, per hundred moves, those that leave a piece to be won.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { BotSession } from "../src/bot-engine";
@@ -10,13 +14,21 @@ import {
   INITIAL_FEN,
   mainTrace,
   parseGames,
+  play,
   replay,
   terminal,
 } from "../src/game";
+import { loose } from "../src/explain";
 import { Pool, pathsAt } from "../src/engine";
 import { defaults } from "../src/shared";
-const [games = "40", parallel = "10", output = "docs/bot-elo.json", only = ""] =
-  process.argv.slice(2);
+const [
+  games = "40",
+  parallel = "10",
+  output = "docs/bot-elo.json",
+  asked = "",
+] = process.argv.slice(2);
+const low = asked === "low",
+  only = low ? rivals.slice(0, 5).map((b) => b.id) : asked.split(",");
 type Player = { id: string; target: number; fixed: boolean; bot: Rival };
 const override = JSON.parse(process.env.BOTS || "{}") as Record<
   string,
@@ -35,6 +47,7 @@ const players: Player[] = [
       // Shorter searches than in the app keep the tournament practical.
       nodes: Math.min(b.nodes, Number(process.env.NODES || 150000)),
       lines: [],
+      first: undefined,
     },
   })),
   ...[1320, 1500, 1700, 1900, 2150, 2500, 2800].map((elo) => ({
@@ -46,6 +59,7 @@ const players: Player[] = [
       id: "sf" + elo,
       elo,
       lines: [],
+      first: undefined,
       nodes: 40000,
       plain: true,
     },
@@ -69,9 +83,16 @@ const pairs: [Player, Player][] = [];
 for (const [i, a] of players.entries())
   for (const b of players.slice(i + 1)) {
     if (a.fixed && b.fixed) continue;
-    if (only && !only.split(",").some((x) => x === a.id || x === b.id))
-      continue;
-    if (Math.abs(a.target - b.target) <= 420) pairs.push([a, b]);
+    if (asked && !only.some((x) => x === a.id || x === b.id)) continue;
+    // Bram only has to meet the easy ones and Stockfish.
+    if (low && (a.id === "bear" || b.id === "bear"))
+      if (
+        ![a, b].some((x) => x.fixed || (x.id !== "bear" && only.includes(x.id)))
+      )
+        continue;
+    // Beginners are far apart in play, so they also meet over a wider gap.
+    const gap = low ? 650 : 420;
+    if (Math.abs(a.target - b.target) <= gap) pairs.push([a, b]);
   }
 type Result = { white: string; black: string; score: number; plies: number };
 const results: Result[] = [];
@@ -88,6 +109,8 @@ const paths = pathsAt(resolve("engines"));
 const model = JSON.parse(readFileSync("assets/players.json", "utf8"));
 const judge = new Pool(paths, "");
 const opening = new Map<string, string[]>();
+/** Moves of each player, and how many of them left a piece hanging. */
+const tally = new Map(players.map((p) => [p.id, { moves: 0, hung: 0 }]));
 async function worker() {
   const seats = {
     white: new BotSession(paths, model),
@@ -124,8 +147,13 @@ async function worker() {
         score = cp > 300 ? 1 : cp < -300 ? 0 : 0.5;
         break;
       }
-      const side = p.turn;
-      moves.push(await seats[side].turn(job[side].id, moves, job[side].bot));
+      const side = p.turn,
+        move = await seats[side].turn(job[side].id, moves, job[side].bot),
+        mine = tally.get(job[side].id)!;
+      moves.push(move);
+      mine.moves++;
+      play(p, move);
+      mine.hung += +loose(p, side).some((x) => x.gain >= 2);
     }
     results.push({
       white: job.white.id,
@@ -182,6 +210,10 @@ const table = players
       low: Math.round(all[1]),
       high: Math.round(all[58]),
       games: mine.length,
+      hangs: +(
+        (100 * tally.get(p.id)!.hung) /
+        Math.max(1, tally.get(p.id)!.moves)
+      ).toFixed(1),
     };
   });
 console.table(table);

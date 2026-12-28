@@ -1,0 +1,165 @@
+/* The Mistakes page of the Progress room. */
+.mistakes {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 13px;
+  min-height: 100%;
+}
+.mistakes-span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.mistakes-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 13px;
+}
+.mistakes-list {
+  display: flex;
+  flex-direction: column;
+}
+.mistakes-list > button,
+.mistakes-rest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(80px, 34%) 36px;
+  align-items: center;
+  justify-content: stretch;
+  gap: 10px;
+  flex: 1 0 25px;
+  max-height: 46px;
+  padding: 1px 8px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.mistakes-list > button[aria-pressed="true"] {
+  background: #2e3829;
+}
+.mistakes-list > * > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mistakes-list b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mistakes-rest {
+  color: var(--muted);
+}
+.train .mistakes-list em {
+  /* The columns stand under each other, with a word before them or not. */
+  grid-column: 2;
+  padding: 1px 8px;
+  font-size: 11.5px;
+}
+.mistakes-list .better {
+  background: #2e422f;
+  color: #b1d98c;
+}
+.mistakes-list .worse {
+  background: #472e2b;
+  color: #eda093;
+}
+.mistakes-slices {
+  grid-column: 3;
+  display: flex;
+  align-items: end;
+  gap: 2px;
+  height: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.mistakes-slices i {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: #c98a6b;
+}
+.mistakes-rest .mistakes-slices i {
+  background: #6b716a;
+}
+.mistakes-side {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+}
+.mistakes-one {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.train .mistakes-one h3 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
+.train .mistakes-one p {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.mistakes-boards {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  gap: 12px;
+}
+.mistakes-boards button {
+  display: grid;
+  justify-content: stretch;
+  gap: 6px;
+  padding: 0;
+  text-align: left;
+}
+.mistakes-boards button:hover {
+  background: none;
+}
+.mistakes-boards .diagram {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.mistakes-boards button > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mistakes-boards button b {
+  color: #edf1ea;
+}
+.mistakes-never > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mistakes-never span {
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+/* A tall window has room for longer columns and one large board. */
+@media (min-width: 1500px) and (min-height: 950px) {
+  .mistakes-list > button,
+  .mistakes-rest {
+    max-height: 62px;
+  }
+  .mistakes-slices {
+    height: 36px;
+  }
+  .mistakes-boards {
+    grid-template-rows: auto auto;
+  }
+  .mistakes-boards > :first-child:not(:only-child) {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+}

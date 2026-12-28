@@ -3,7 +3,6 @@ import { makeFen } from "chessops/fen";
 import type { Chess } from "chessops/chess";
 import { parseSan } from "chessops/san";
 import { courses, type Course } from "./courses";
-import { purpose, quiet, reasons, say, tones } from "./explain";
 import { INITIAL_FEN, play, position, uci } from "./game";
 import type { Node, Note } from "./online";
 import { compare, ep } from "./review";
@@ -149,10 +148,11 @@ export const covers = (c: Course, o: { name: string; sans: string[] }) =>
       (n.includes(":") && o.name.startsWith(n)),
   );
 /** The closest course for a line, whose plans the coach can repeat. */
-export const courseFor = (d: Drill) =>
+export const courseOf = (o: { name: string; sans: string[] }, side: Side) =>
   courses
-    .filter((c) => c.side === d.side && covers(c, d))
+    .filter((c) => c.side === side && covers(c, o))
     .sort((a, b) => b.root.length - a.root.length)[0];
+export const courseFor = (d: Drill) => courseOf(d, d.side);
 /** Smallest share of games along the line, so common lines come first. */
 export function reach(replies: Replies, sans: string[]) {
   const p = position(INITIAL_FEN);
@@ -194,59 +194,6 @@ export function popularity(replies: Replies, p: Chess, san: string) {
     n = node.find((r) => r[0] === clean(san))?.[1] || 0;
   return { share: n / total, total };
 }
-// The first moves of nearly every game.
-const firsts: Record<string, string> = {
-  e4: "The most popular first move in chess. The pawn takes the center, and the queen and bishop can already come out.",
-  d4: "A classic way to start. The pawn takes the center with the queen right behind it.",
-  c4: "The English. White fights for d5 from the side and keeps the center pawns in reserve.",
-  Nf3: "A flexible start. The knight stops e5 and White keeps every plan open.",
-  g3: "White plans to put the bishop on the long diagonal before doing anything else.",
-  b3: "The bishop is heading for b2, to look down the whole board at Black's kingside.",
-  f4: "The Bird. White grabs e5 early, at the cost of a slightly breezy king.",
-  "e4 e5":
-    "Black claims an equal share of the center and opens the same lines as White.",
-  "e4 e5 Nf3 Nc6":
-    "The knight defends e5 and develops at the same time. Two jobs, one move.",
-  "e4 e5 Nf3 d6":
-    "Black defends e5 with a pawn. It is solid, but the dark-squared bishop is shut in for now.",
-  "e4 e5 Nf3 Nc6 Nc3":
-    "The Three Knights. White develops calmly and protects e4 before choosing a plan.",
-  "e4 e5 Nf3 Nc6 Nc3 Nf6":
-    "All four knights are out. Nobody has committed to anything yet.",
-  "e4 e5 Nf3 Nc6 Nc3 Bc5":
-    "The bishop takes an active square and looks at f2, the softest spot near White's king.",
-  "e4 e6":
-    "The French. Black prepares d5 and accepts a cramped bishop in return for a sturdy center.",
-  "e4 c6":
-    "The Caro-Kann. Black prepares d5 with a pawn, so the bishop on c8 stays free.",
-  "e4 d5":
-    "The Scandinavian. Black hits e4 at once and does not mind bringing the queen out early.",
-  "e4 d6":
-    "Black lets White have the center for now and plans to attack it later.",
-  "e4 g6": "The bishop is going to g7, to bother White's center from far away.",
-  "e4 Nf6":
-    "The Alekhine. Black dares the e-pawn to chase the knight, hoping it goes too far.",
-  "d4 d5": "Black takes a fair share of the center and stops e4.",
-  "d4 Nf6":
-    "The knight keeps White from playing e4, and Black still hides the plan.",
-  "d4 d5 c4":
-    "The Queen's Gambit. White offers a side pawn to pull Black's pawn out of the center.",
-  "d4 Nf6 c4": "White takes more space and gets a firm hand on d5.",
-  "d4 f5":
-    "The Dutch. Black controls e4 and shows attacking intentions right away.",
-};
-const written = (side: Side) => {
-  const out = new Map(Object.entries(firsts));
-  // Texts written for this side win when two courses share a move.
-  for (const c of [...courses].sort((a) => (a.side === side ? 1 : -1)))
-    for (const [k, v] of Object.entries(c.notes))
-      out.set(k.split(" ").map(clean).join(" "), v);
-  return out;
-};
-const texts = { white: written("white"), black: written("black") };
-/** The coach's own note on an opening move, if there is one. */
-export const bookNote = (sans: string[]) =>
-  texts[sans.length % 2 ? "white" : "black"].get(sans.map(clean).join(" "));
 export type Lesson = {
   drill: Drill;
   sans: string[];
@@ -261,38 +208,6 @@ export type Lesson = {
   /** Chances of the trained side once the variation is on the board. */
   chances: number;
 };
-/** Why a move is played: the coach's own note, then Wikibooks, then the board. */
-export function reason(
-  l: Pick<Lesson, "drill" | "sans" | "ucis" | "history" | "notes">,
-  at: number,
-): { text: string; page?: string } {
-  const own = texts[l.drill.side].get(
-    l.sans
-      .slice(0, at + 1)
-      .map(clean)
-      .join(" "),
-  );
-  if (own) return { text: own };
-  const mine = (at % 2 ? "black" : "white") === l.drill.side,
-    does = purpose(l.history[at], l.ucis[at], l.sans[at - 1]),
-    // The student is "you". The other side is named by its color.
-    words = (x: string[]) =>
-      (mine ? "You " : at % 2 ? "Black " : "White ") +
-      reasons(
-        x.map((y) =>
-          say(y, mine ? tones.you : { ...tones.they, s: true, my: "the" }),
-        ),
-      ) +
-      ".",
-    board = does.length ? words(does) : "";
-  const note = l.notes[at];
-  if (note)
-    return {
-      text: (note.text.length < 90 && board ? board + " " : "") + note.text,
-      page: note.page,
-    };
-  return { text: board || words([quiet(l.history[at], l.ucis[at])]) };
-}
 export type Source = {
   moves(ucis: string[]): Promise<Node>;
   notes(sans: string[]): Promise<(Note | null)[]>;
@@ -377,6 +292,12 @@ export async function prepare(
       ucis = [...ucis, m];
       history = [...history, next];
     }
+  }
+  // What people play after the last move of the lesson.
+  if (!history.at(-1)!.isEnd() && !nodes[ucis.length]) {
+    const node = await ask(ucis);
+    if (!live()) return;
+    if (node) nodes[ucis.length] = node;
   }
   const notes: (Note | null)[] = offline
     ? []

@@ -139,6 +139,20 @@ test("abort, restart after death, disk cache, history keys and constrained searc
     pool.close();
   }
 });
+test("engine processes go when nobody needs them, and come back", async () => {
+  const pool = new Pool(paths, "", 300);
+  try {
+    const first = await pool.search(q, c);
+    assert.equal(pool.running, 1);
+    await new Promise((ok) => setTimeout(ok, 1500));
+    assert.equal(pool.running, 0);
+    const second = await pool.search(q, c);
+    assert.deepEqual(second.lines, first.lines);
+    assert.deepEqual(second.info, first.info);
+  } finally {
+    pool.close();
+  }
+});
 test("reviews repeat exactly with any number of parallel searches", async () => {
   const raw =
     "1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 *";

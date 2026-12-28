@@ -186,6 +186,13 @@ export function parseGames(source: string) {
   }
   return games;
 }
+/** A tag of a game, read without looking at its moves. "?" says nothing. */
+export function tagIn(pgn: string, name: string) {
+  const v = pgn.match(
+    new RegExp("\\[" + name + '\\s+"((?:[^"\\\\\\n]|\\\\.)*)"'),
+  )?.[1];
+  return v && v !== "?" ? v.replace(/\\(.)/g, "$1") : "";
+}
 export function trace(g: RecordGame, path: number[]) {
   const fen = fenOf(g),
     p = position(fen),

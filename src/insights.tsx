@@ -1,6 +1,8 @@
 // The Progress room: what all the student's games say together.
 import { useMemo, useState } from "react";
+import { DuelPage } from "./duel-page";
 import { mine, type PageProps } from "./games";
+import { MistakePage } from "./mistake-page";
 import { OpeningReport } from "./opening-report";
 import type { InsightTab } from "./progress";
 import { TimeReport } from "./time-report";
@@ -9,6 +11,8 @@ import { WeekPage } from "./week-page";
 import "./insights.css";
 const pages: [InsightTab, string, (p: PageProps) => React.ReactNode][] = [
   ["trends", "Overview", TrendPage],
+  ["mistakes", "Mistakes", MistakePage],
+  ["duel", "Opponents", DuelPage],
   ["openings", "Openings", OpeningReport],
   ["time", "Time", TimeReport],
   ["week", "Week", WeekPage],

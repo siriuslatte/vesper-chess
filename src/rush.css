@@ -285,7 +285,8 @@
   flex: none;
 }
 .rush-clock.black .piece {
-  filter: drop-shadow(0 0 0.7px #f4f3ea) drop-shadow(0 0 0.7px #f4f3ea);
+  filter: var(--vivid) drop-shadow(0 0 0.7px #f4f3ea)
+    drop-shadow(0 0 0.7px #f4f3ea);
 }
 .rush-clock b {
   flex: 1;

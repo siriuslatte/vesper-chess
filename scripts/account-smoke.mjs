@@ -150,6 +150,9 @@ try {
   const page = await app.firstWindow();
   page.on("pageerror", (e) => errors.push(String(e)));
   page.setDefaultTimeout(moment);
+  // No puzzles are fetched ahead, so the requests here are the ones asked for.
+  await page.locator(".home").waitFor();
+  await page.evaluate(() => localStorage.setItem("pc.stock", "off"));
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const toast = (text) => page.locator(".toast").getByText(text).waitFor();
@@ -317,6 +320,11 @@ try {
   await toast("2 new games imported");
   await button("Import 20 older games").click();
   await toast("No older games");
+  // The rest of the history: nothing is left, and that is said.
+  await button("Import all games").click();
+  await toast("All games of Arden are here");
+  await box.getByText("All games are here").waitFor();
+  assert.equal(await button("Import 20 older games").count(), 0);
   await button("Bullet").click();
   months["2026/12"].push(
     game("g-fast2", "2026-12-21T09:00:00Z", "Arden", "Quick", {

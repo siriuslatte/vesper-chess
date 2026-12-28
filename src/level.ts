@@ -206,7 +206,31 @@ function linear(
   out: Float32Array,
   to: number,
 ) {
-  for (let r = 0; r < b.length; r++) {
+  let r = 0;
+  // Four rows at a time are several times faster than one. Each row still adds
+  // up in the same order, so the result is the same to the last digit.
+  for (; r + 4 <= b.length; r += 4) {
+    let s0 = b[r],
+      s1 = b[r + 1],
+      s2 = b[r + 2],
+      s3 = b[r + 3];
+    const k0 = r * width,
+      k1 = k0 + width,
+      k2 = k1 + width,
+      k3 = k2 + width;
+    for (let c = 0; c < width; c++) {
+      const v = x[at + c];
+      s0 += w[k0 + c] * v;
+      s1 += w[k1 + c] * v;
+      s2 += w[k2 + c] * v;
+      s3 += w[k3 + c] * v;
+    }
+    out[to + r] = s0;
+    out[to + r + 1] = s1;
+    out[to + r + 2] = s2;
+    out[to + r + 3] = s3;
+  }
+  for (; r < b.length; r++) {
     let s = b[r];
     for (let c = 0, k = r * width; c < width; c++) s += w[k + c] * x[at + c];
     out[to + r] = s;

@@ -2,8 +2,8 @@
 // before it, and where the points are lost.
 import type { Mine } from "./games";
 import { speeds, type Speed } from "./online";
-import { byPhase, phases, type Played } from "./progress";
-import { labels, type Row } from "./review";
+import { byPhase, lasted, phases, type Played } from "./progress";
+import { labels, sideAccuracy, type Row } from "./review";
 import { siteName, speedName } from "./sync";
 /** An average of fewer games than this says nothing. */
 export const few = 3;
@@ -193,30 +193,37 @@ export function frame(list: Mine[], range: Range, now = Date.now()) {
   // Games of one evening do not fill the whole width.
   return { from: Math.min(list[0]?.date ?? to, to - 4 * 86400000), to };
 }
-const kept = new WeakMap<Row[], (number | undefined)[]>();
-/** One game as progress.ts reads it. */
-export const asPlayed = (g: Mine): Played => ({
+/** One game as progress.ts reads it, from the other side when asked. */
+export const asPlayed = (g: Mine, white = g.white): Played => ({
   id: g.id,
   date: g.date,
-  white: g.white,
-  accuracy: g.accuracy!,
+  white,
+  // Worked out when it is read, like everywhere else.
+  get accuracy() {
+    return white === g.white ? g.accuracy! : sideAccuracy(g.rows, white);
+  },
   score: g.score,
   rows: g.rows,
+  fen: g.standard ? undefined : g.s.pgn.match(/\[FEN "([^"]+)"\]/)?.[1],
 });
-/** Accuracy in each phase of a game that lasted long enough in it. */
-function phased(g: Mine) {
-  let marks = kept.get(g.rows);
-  if (!marks) {
-    marks = byPhase([asPlayed(g)], 1).map((p) => p.accuracy);
-    kept.set(g.rows, marks);
-  }
-  return marks;
+const kept = new WeakMap<Row[], (number | undefined)[][]>();
+/** Accuracy of a side in each phase of a game that lasted long enough in it. */
+export function phased(g: Mine, white = g.white) {
+  const both = kept.get(g.rows) || [];
+  kept.set(g.rows, both);
+  return (both[+white] ??= byPhase([asPlayed(g, white)], 1).map(
+    (p) => p.accuracy,
+  ));
 }
 export type Part = { id: string; name: string; games: number; value?: number };
-/** Accuracy by phase, color and speed. Each only when there are two or more. */
-export function parts(games: Mine[]): Part[][] {
+/**
+ * Accuracy by phase, color and speed. Each only when there are two or more.
+ * The phases take most of the time, so they can come a moment later: until
+ * then their bars have no value.
+ */
+export function parts(games: Mine[], whole = true): Part[][] {
   const done = games.filter(has),
-    marks = done.map(phased);
+    marks = whole ? done.map((g) => phased(g)) : [];
   const by = (id: string, name: string, list: number[]): Part => ({
     id,
     name,
@@ -232,7 +239,11 @@ export function parts(games: Mine[]): Part[][] {
       ),
     );
   return [
-    phases.map((name, i) => by(name, name, known(marks.map((m) => m[i])))),
+    phases.map((name, i) =>
+      whole
+        ? by(name, name, known(marks.map((m) => m[i])))
+        : { id: name, name, games: done.filter((g) => lasted(g, name)).length },
+    ),
     group(
       [
         ["white", "White"],

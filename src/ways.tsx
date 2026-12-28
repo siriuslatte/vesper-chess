@@ -12,6 +12,7 @@ import { ahead, places } from "./moments";
 import type { Row } from "./review";
 import { display, type Line } from "./shared";
 import type { Mood } from "./voice";
+import { written } from "./notation";
 import "./ways.css";
 type Look = { theme: Theme; flip: boolean };
 type Browse = (label: string, moves: string[], offset?: number) => void;
@@ -74,22 +75,22 @@ export function Ways({
   return (
     <div className="review-ways">
       {ways.map(([badge, name, line, pv]) => {
-        const [first, ...rest] = sans(p, pv),
+        const moves = sans(p, pv),
           to = ahead(p, pv);
         return (
           <button
             key={name}
-            aria-label={name + ", " + first + " " + display(line, r.white)}
+            aria-label={name + ", " + moves[0] + " " + display(line, r.white)}
             aria-current={pv.join() === playing?.join() || undefined}
             onClick={() => browse(name, pv)}
           >
             <Diagram {...look} p={to.p} last={to.last} />
             <span>
               {badge && <Badge name={badge} />}
-              <b>{first}</b>
+              <b>{moves[0]}</b>
               <i>{display(line, r.white)}</i>
             </span>
-            <em>{rest.slice(0, to.count - 1).join(" ") || "\u00a0"}</em>
+            <em>{written(p, moves.slice(0, to.count), 1) || "\u00a0"}</em>
           </button>
         );
       })}
@@ -130,7 +131,7 @@ export function Suggestions({
   return (
     <div className="review-ideas">
       {ideas.map((l, i) => {
-        const [first, ...rest] = sans(p, l.pv).slice(0, 10),
+        const line = sans(p, l.pv).slice(0, 10),
           to = ahead(p, l.pv);
         return (
           <button
@@ -142,10 +143,10 @@ export function Suggestions({
           >
             <Diagram {...look} p={to.p} last={to.last} />
             <span>
-              <b>{display(l, white)}</b> <strong>{first}</strong>
+              <b>{display(l, white)}</b> <strong>{line[0]}</strong>
               <em>
-                <span>{rest.slice(0, to.count - 1).join(" ")}</span>{" "}
-                {rest.slice(to.count - 1).join(" ")}
+                <span>{written(p, line.slice(0, to.count), 1)}</span>{" "}
+                {written(p, line, to.count)}
               </em>
             </span>
           </button>

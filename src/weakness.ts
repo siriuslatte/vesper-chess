@@ -345,8 +345,12 @@ export function cause(p: Chess, r: Row): Found | undefined {
     return { kind: "won", theme: "middlegame", marks: at, late: true };
 }
 const seen = new WeakMap<Row[], { white: boolean; list: Case[] }>();
+/** A game as far as this file needs it. */
+export type Seen = Pick<Played, "id" | "white" | "rows" | "fen">;
+/** Whether the causes of a game are known already, so asking costs nothing. */
+export const looked = (g: Seen) => seen.get(g.rows)?.white === g.white;
 /** The student's costly moves in one game that have a cause to name. */
-export function cases(g: Played): Case[] {
+export function cases(g: Seen): Case[] {
   const old = seen.get(g.rows);
   // Another name for the student can turn the sides around.
   if (old?.white === g.white) return old.list;
@@ -405,6 +409,13 @@ function trendOf(counts: number[]): Weakness["trend"] {
   if ((now - before) ** 2 <= now + before) return;
   return now < before ? "better" : "worse";
 }
+/** The puzzle theme that fits most of these. */
+export function usual(list: Case[]) {
+  const often = (t: string) => list.filter((c) => c.theme === t).length;
+  return [...new Set(list.map((c) => c.theme))].sort(
+    (a, b) => often(b) - often(a),
+  )[0];
+}
 /**
  * The problems of the student's latest games, the one that costs the most
  * points first. It takes three cases in two games to call it a problem.
@@ -417,16 +428,13 @@ export function weaknesses(games: Played[], last = 20): Weakness[] {
     const counts = all.map((c) => c.filter((x) => x.kind === kind).length),
       list = all.flat().filter((c) => c.kind === kind);
     if (list.length < 3 || counts.filter(Boolean).length < 2) return [];
-    const often = (t: string) => list.filter((c) => c.theme === t).length;
     const found: Weakness = {
       kind,
       name: kinds[kind],
       cases: list.reverse(),
       counts,
       trend: trendOf(counts),
-      theme: [...new Set(list.map((c) => c.theme))].sort(
-        (a, b) => often(b) - often(a),
-      )[0],
+      theme: usual(list),
     };
     return [found];
   });
@@ -468,7 +476,7 @@ export function training(w: Weakness): {
     go: { room: "puzzles", theme: w.theme },
   };
 }
-const said: Record<Kind, string> = {
+export const said: Record<Kind, string> = {
   hung: "left a piece hanging",
   trade: "gave up more than you got back",
   mated: "walked into a mate",

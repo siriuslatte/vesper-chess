@@ -82,6 +82,30 @@
   font-size: 14px;
   line-height: 1.38;
 }
+/* When the coach has a lot to say the face stays at the top of the words. */
+.talk.told {
+  align-items: start;
+  margin-bottom: 12px;
+}
+.report.overview .talk.told {
+  grid-template-columns: 50px minmax(0, 1fr);
+  gap: 14px;
+}
+.report.overview .told .guide {
+  width: 50px;
+  height: 50px;
+}
+.told .bubble:before {
+  top: 24px;
+  bottom: auto;
+}
+.told .bubble {
+  padding-bottom: 12px;
+}
+.review-workspace .told .bubble p {
+  font-size: 14.5px;
+  line-height: 1.5;
+}
 .bubble .badge {
   width: 27px;
   height: 27px;
@@ -247,25 +271,20 @@
   background: #2e3829;
 }
 
-/* Only moves worth a look carry an icon in the move list. */
-.move-card .move .badge {
-  width: 18px;
-  height: 18px;
-  margin: 0 2px 0 0;
-}
-/* The others keep its place free, so that all moves start in one line. A long
-   move may use some of it. */
-.move-card .move .slot {
-  flex: 0 1 18px;
-  margin-right: 2px;
-}
-.move-card .move {
-  font-weight: 600;
-}
 .coach-actions .primary {
   flex: 1.3;
 }
 
+/* The labels nobody got make room for the words of the coach. */
+@media (max-height: 960px) {
+  .sheet > button:disabled {
+    display: none;
+  }
+  .sheet > button {
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+}
 @media (max-height: 860px) {
   .sheet .badge {
     width: 17px;
@@ -276,7 +295,7 @@
   }
 }
 /* In a low window the report fits without scrolling: it is packed tighter and
-   leaves out the labels nobody got. */
+   leaves out what matters least. */
 @media (max-height: 800px) {
   .report.overview .content {
     padding-block: 10px 6px;
@@ -294,16 +313,20 @@
     margin-top: 0;
   }
   .brief .bubble {
-    padding-block: 7px 8px;
+    padding: 7px 12px 8px;
+  }
+  .report.overview .talk.told {
+    margin-bottom: 7px;
+  }
+  .review-workspace .report.overview .told .bubble p {
+    font-size: 13.8px;
+    line-height: 1.36;
   }
   .sheet {
     margin-bottom: 0;
   }
   .sheet > *:not(button) {
     padding: 3px 0;
-  }
-  .sheet > button:disabled {
-    display: none;
   }
 }
 @media (max-width: 1180px), (max-height: 800px) {
@@ -341,6 +364,9 @@
   .talk.brief {
     grid-template-columns: minmax(0, 1fr);
     margin-bottom: 7px;
+  }
+  .report.overview .talk.told {
+    grid-template-columns: minmax(0, 1fr);
   }
   .talk.brief .guide,
   .brief .bubble:before {
@@ -403,7 +429,4 @@
   .guide .blink {
     animation: none;
   }
-}
-.move-card .moves .move.on {
-  color: #f2f6ec !important;
 }

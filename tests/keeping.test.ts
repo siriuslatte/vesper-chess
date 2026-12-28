@@ -79,28 +79,20 @@ test("a game reviews itself when it is opened, if that makes sense", () => {
   const s = game(),
     c = { ...s.report!.config, preset: "Max" } as Config,
     bare = { ...s, report: undefined };
-  assert.equal(onOpening(s, c, true), undefined);
-  assert.equal(onOpening(bare, c, false), c);
+  assert.equal(onOpening(s, c), undefined);
+  assert.equal(onOpening(bare, c), c);
   const pasted = study("1. e4 e5 *");
-  assert.equal(onOpening(pasted, c, false), c);
+  assert.equal(onOpening(pasted, c), c);
   // A line the student is recording is left alone.
-  assert.equal(
-    onOpening({ ...pasted, pgn: "1. e4 e5 2. d4 *" }, c, false),
-    undefined,
-  );
-  // An older review is made again as it was made then.
-  const last = old(like(s.report!, {}, { mode: "sf", preset: "Deep" }));
-  assert.deepEqual(onOpening({ ...s, report: last }, c, false), {
-    ...c,
-    mode: "sf",
-    preset: "Deep",
-  });
-  // One by Leela only where there is a Leela.
-  for (const mode of ["lc", "hybrid"] as const) {
-    const report = like(last, {}, { mode });
-    assert.equal(onOpening({ ...s, report }, c, false), undefined);
-    assert.equal(onOpening({ ...s, report }, c, true)!.mode, mode);
-  }
+  assert.equal(onOpening({ ...pasted, pgn: "1. e4 e5 2. d4 *" }, c), undefined);
+  // A finished review stays, whoever made it: a new one is minutes of work.
+  for (const mode of ["sf", "lc", "hybrid"] as const)
+    assert.equal(
+      onOpening({ ...s, report: old(like(s.report!, {}, { mode })) }, c),
+      undefined,
+    );
+  // One that was stopped waits for the student as well.
+  assert.equal(onOpening({ ...s, report: begun(s.report!) }, c), undefined);
 });
 test("a review that an unfinished one had replaced comes back", () => {
   const s = game(),
@@ -112,8 +104,8 @@ test("a review that an unfinished one had replaced comes back", () => {
   assert.deepEqual(back, { ...s, report: whole, others: [other] });
   assert.equal(played([back], STUDENT).length, 1);
   assert.equal(mended(back), undefined);
-  // And it is made again when the game is opened.
-  assert.ok(onOpening(back, whole.config, false));
+  // And it is not made again when the game is opened.
+  assert.equal(onOpening(back, whole.config), undefined);
   assert.notEqual(whole.model, model);
   // One that could not start had left the same review behind twice.
   const twice = { ...s, report: whole, others: [whole, other] };

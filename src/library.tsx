@@ -221,6 +221,7 @@ export function Library({
           <span className="game-tags">
             {c.outcome && <i className={c.outcome}>{c.outcome}</i>}
             <i>{sources[c.from]}</i>
+            {s.match?.coach && <i>With coach</i>}
             {c.speed && <i>{speedName[c.speed]}</i>}
           </span>
           <span className="game-foot">

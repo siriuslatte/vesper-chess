@@ -5,15 +5,25 @@ import type { Chess } from "chessops/chess";
 import type { Color as Side, Role } from "chessops/types";
 import { attacks } from "chessops/attacks";
 import { parseSquare } from "chessops/util";
-import { exchange, material } from "./explain";
+import { exchange, material, upper } from "./explain";
 import { chance } from "./human";
 import { turn, viewMatch, type Match } from "./match";
-import { rivals, type Rival } from "./rivals";
+import { isMirror, kin, rivals, type Rival } from "./rivals";
 import type { Mood } from "./shared";
 import { common, own, type Kind } from "./lines";
+import { count } from "./sense";
 
 /** An earlier game against this opponent, from the player's side. */
 export type Past = "won" | "lost" | "drawn";
+/** What it remembers of the game before this one. */
+export type Meeting = {
+  result: Past;
+  /** How it ended, in the words of match.ts. */
+  how: string;
+  /** The number of the last move. */
+  moves: number;
+  opening?: string;
+};
 export type Memory = {
   /** Lines used in this game, oldest first. */
   said: string[];
@@ -43,6 +53,7 @@ export type Memory = {
 export type About = {
   /** Earlier results against this opponent, oldest first. */
   past?: Past[];
+  last?: Meeting;
   /** The name of the opening after these moves. */
   title?: (sans: string[]) => string | undefined;
 };
@@ -52,6 +63,7 @@ type Fill = {
   opening?: string;
   next?: string;
   family?: string;
+  n?: string;
 };
 
 const other = (c: Side): Side => (c === "white" ? "black" : "white");
@@ -91,7 +103,7 @@ export function remember(m: Match): Memory {
 }
 /** The four lines in the roster count as the opponent's own. */
 function mine(bot: Rival, kind: Kind) {
-  const voice = own[bot.id] || {};
+  const voice = own[kin(bot.id)] || {};
   const extra =
     kind === "hello"
       ? // An introduction that reacts to a move is no greeting.
@@ -137,15 +149,60 @@ function speak(
   const text = pool[Math.floor(hash(key) * pool.length)];
   memory.said.push(text);
   memory.spoke = m.moves.length;
-  return text.replace(/\{(\w+)\}/g, (_, k: string) =>
+  const words = text.replace(/\{(\w+)\}/g, (_, k: string) =>
     // Names from the opening list come with straight apostrophes.
     (fill[k as keyof Fill] ?? "").replaceAll("'", "’"),
   );
+  return upper(words);
+}
+/** How many games in a row ended the same way, up to the last one. */
+function run(past: Past[]) {
+  const last = past.at(-1),
+    other = past.findLastIndex((x) => x !== last);
+  return past.length - 1 - other;
+}
+/** Something it still knows of the games before this one. */
+function recall(
+  bot: Rival,
+  m: Match,
+  memory: Memory,
+  past: Past[],
+  last?: Meeting,
+) {
+  const row = run(past);
+  if (row >= 3 && past.at(-1) !== "drawn" && hash(m.id + "|row") < 0.6)
+    return speak(
+      bot,
+      past.at(-1) === "won" ? "streakYou" : "streakMe",
+      m,
+      memory,
+      { n: count(row) },
+    );
+  const kind: Kind | undefined =
+    last?.how === "Checkmate"
+      ? last.result === "won"
+        ? "youMated"
+        : "iMated"
+      : last?.how === "Resignation" && last.result === "lost"
+        ? "youResigned"
+        : undefined;
+  if (kind && hash(m.id + "|recall") < 0.6)
+    return speak(bot, kind, m, memory, { n: String(last!.moves) });
 }
 
 /** The first thing an opponent says when the board comes up. */
-export function greet(bot: Rival, m: Match, memory: Memory, past: Past[] = []) {
+export function greet(
+  bot: Rival,
+  m: Match,
+  memory: Memory,
+  past: Past[] = [],
+  before?: Meeting,
+) {
   const last = past.at(-1);
+  if (!m.moves.length && last) {
+    const known = recall(bot, m, memory, past, before);
+    if (known) return known;
+  }
   const kind: Kind =
     m.moves.length === (m.from ?? m.book)
       ? "here"
@@ -173,7 +230,9 @@ function farewell(bot: Rival, m: Match, memory: Memory, past: Past[]) {
     kind =
       end.reason !== "Stalemate"
         ? end.reason === "Draw agreed"
-          ? "agree"
+          ? m.asked === m.moves.length
+            ? "agreed"
+            : "agree"
           : "draw"
         : viewMatch(m).p.turn === sideOf(m)
           ? "stalemateLucky"
@@ -183,7 +242,9 @@ function farewell(bot: Rival, m: Match, memory: Memory, past: Past[]) {
       end.reason === "Resignation" ? "wonResign" : late ? "wonTime" : "won";
   else {
     const wins = past.filter((x) => x === "won").length,
-      next = rivals[rivals.indexOf(bot) + 1];
+      // Nobody is waiting behind the one at the student's own level.
+      next = isMirror(bot.id) ? undefined : rivals[rivals.indexOf(bot) + 1];
+    if (end.reason === "Resignation") return speak(bot, "resigns", m, memory);
     kind = late
       ? "lostTime"
       : !wins
@@ -192,7 +253,7 @@ function farewell(bot: Rival, m: Match, memory: Memory, past: Past[]) {
           ? "moveUp"
           : "lost";
     if (kind === "moveUp")
-      return speak(bot, kind, m, memory, { next: next.name });
+      return speak(bot, kind, m, memory, { next: next!.name });
   }
   return speak(bot, kind, m, memory);
 }
@@ -260,7 +321,7 @@ const order: Kind[][] = [
   ["queensOff"],
   ["ahead", "behind", "backIn", "slipped"],
   ["fork"],
-  ["favorite", "gambit", "opening"],
+  ["sameOpening", "favorite", "gambit", "opening"],
   ["endgame"],
   ["checked", "check"],
   ["castle", "youCastle"],
@@ -316,7 +377,7 @@ export function react(
     if (!pass(kind, tier)) continue;
     const text = speak(bot, kind, now, memory, fill);
     if (!text) continue;
-    if (["mate", "doomed", "endgame", "favorite"].includes(kind))
+    if (["mate", "doomed", "endgame", "favorite", "sameOpening"].includes(kind))
       memory.once.add(kind);
     if (fill?.family) memory.opening = fill.family;
     if (kind === "check") memory.checks++;
@@ -469,11 +530,19 @@ export function notice(
           k = Math.min(sans.length, notation.length);
         return k >= 3 && sans.slice(0, k).every((x, i) => x === notation[i]);
       });
+    const again =
+      family === about.last?.opening && !memory.once.has("sameOpening");
     if (family !== memory.opening && !/Pawn (Game|Opening)/.test(family))
       add(
-        liked ? "favorite" : wild ? "gambit" : "opening",
+        again
+          ? "sameOpening"
+          : liked
+            ? "favorite"
+            : wild
+              ? "gambit"
+              : "opening",
         memory.opening ? 3 : 1,
-        { opening: (!liked && wild) || family, family },
+        { opening: (!liked && !again && wild) || family, family },
       );
   }
   if (!memory.once.has("endgame") && heavy(p) <= 26) add("endgame", 1);
@@ -488,10 +557,10 @@ export function notice(
   return found.sort((x, y) => rank(x[0]) - rank(y[0]));
 }
 
-/** What an opponent says when it would rather play on than take a draw. */
-export const decline = (
+/** What an opponent says about a draw: it would rather play on, or offers one. */
+export const onDraw = (
   bot: Rival,
-  kind: "refuse" | "playOn" | "tooSoon",
+  kind: "refuse" | "playOn" | "tooSoon" | "offer",
   m: Match,
   memory: Memory,
 ) => speak(bot, kind, m, memory);

@@ -84,8 +84,3 @@ export function places(keys: Row[], length: number, most = 6) {
 /** "+3", "−1" or "0". */
 export const signed = (n: number) =>
   (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n);
-/** The number before the move at this place of a line, where one belongs. */
-export function numberAt(p: Chess, i: number) {
-  const ply = p.fullmoves * 2 + (p.turn === "white" ? 0 : 1) + i;
-  return ply % 2 ? (i ? "" : (ply - 1) / 2 + "...") : ply / 2 + ".";
-}

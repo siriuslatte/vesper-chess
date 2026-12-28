@@ -192,7 +192,7 @@ export function sideAccuracy<T extends Move>(game: T[], white: boolean) {
 export const average = <T extends Move>(game: T[], pick: Pick<T>) =>
   game.some(pick) ? accuracy(game, pick).toFixed(1) : "—";
 /** The game rating needs the moves too. The played one opens its line. */
-type Moved = Move & { actual: Score & { pv: string[] } };
+type Moved = Move & { actual: Score & { pv: string[] }; gap?: number };
 /** The rule behind the game rating, and what stands in for missing ratings. */
 export type Rule = {
   base: number;
@@ -223,7 +223,13 @@ export const hints = (own: number, other: number, accuracy: number) => [
   (own - other) / 1000,
   accuracy / 100,
 ];
-const kept = new WeakMap<object, [number, number] | null>();
+type Shown = {
+  /** For White and Black, before rounding. */
+  reached: [number, number];
+  /** The ratings the game itself states. */
+  stated: (number | undefined)[];
+};
+const kept = new WeakMap<object, Shown | null>();
 /**
  * The game rating of White and Black, before rounding.
  *
@@ -231,9 +237,10 @@ const kept = new WeakMap<object, [number, number] | null>();
  * one the game has to say it: the network of level.ts knows how strong the
  * players of such games usually are, from millions of public games.
  */
-function shown<T extends Moved>(game: T[], terms: Terms) {
+function shown<T extends Moved>(game: T[], terms: Terms): Shown | null {
   const reached = [true, false].map((white) => sideAccuracy(game, white)),
-    stated = [0, 1].map((side) => terms.ratings?.[side]);
+    named = [0, 1].map((side) => terms.ratings?.[side]),
+    stated = named.slice();
   if (!stated[0] || !stated[1]) {
     const kinds = kindsOf(
       terms.fen,
@@ -256,11 +263,40 @@ function shown<T extends Moved>(game: T[], terms: Terms) {
         ),
       );
   }
-  return [0, 1].map((side) =>
-    byRatings(scale.rule, stated[side]!, stated[1 - side]!, reached[side]),
-  ) as [number, number];
+  return {
+    reached: [0, 1].map((side) =>
+      byRatings(scale.rule, stated[side]!, stated[1 - side]!, reached[side]),
+    ) as [number, number],
+    stated: named,
+  };
 }
-/** The rating a player played at in one game, or nothing after a few moves. */
+/** So many decisions tell as much as the games the rule was fitted to. */
+const ENOUGH = 9;
+/**
+ * How far a side's moves can be trusted to show a level, from 0 to 1. In a
+ * balanced position where a second move is as good, nearly everybody plays
+ * well, so such a move counts half. In a worse position it counts half as well
+ * when the number is to go up, or a mistake would make the good moves after it
+ * worth more.
+ */
+export function weight<T extends Moved>(own: T[], up: boolean) {
+  const told = own.reduce((sum, r) => sum + (quiet(r, up) ? 0.5 : 1), 0);
+  return Math.min(1, told / ENOUGH) ** 3;
+}
+function quiet(r: Moved, up: boolean) {
+  const before = win(flat(r.best));
+  return before < 0.6 && (up || before > 0.4) && !((r.gap || 0) > 0.05);
+}
+/** A game in which nothing was at stake and nothing was given away. */
+const calm = <T extends Moved>(own: T[]) =>
+  own.every(
+    (r) => quiet(r, false) && win(flat(r.best)) - win(flat(r.actual)) <= 0.02,
+  );
+/**
+ * The rating a player played at in one game, or nothing after a few moves. A
+ * short or quiet game says little, so its number stays near the rating the
+ * player has, and there is none when the game does not state that.
+ */
 export function rated<T extends Moved>(
   game: T[],
   white: boolean,
@@ -269,11 +305,16 @@ export function rated<T extends Moved>(
   // Moves from the book are known, not found, and say nothing about a level.
   const own = game.filter(
     (r) => r.white === white && !r.forced && r.label !== "Book",
-  ).length;
-  if (own < 5) return;
+  );
+  if (own.length < 5) return;
   let both = kept.get(game);
   if (both === undefined) kept.set(game, (both = shown(game, terms())));
   if (!both) return;
-  const value = both[white ? 0 : 1];
+  const side = white ? 0 : 1,
+    reached = both.reached[side],
+    usual = both.stated[side],
+    trust = weight(own, !usual || reached > usual);
+  if (!usual && (trust < 1 || calm(own))) return;
+  const value = trust < 1 ? usual! + trust * (reached - usual!) : reached;
   return Math.max(100, Math.min(3600, Math.round(value / 50) * 50));
 }

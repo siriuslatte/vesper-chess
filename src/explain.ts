@@ -2,11 +2,11 @@
 // or follows an engine line, so the coach never claims what it cannot show.
 import type { Chess } from "chessops/chess";
 import type { Color, Role, Square } from "chessops/types";
-import { attacks } from "chessops/attacks";
+import { attacks, between } from "chessops/attacks";
 import { makeSquare, parseSquare } from "chessops/util";
 import { legal, play, sans } from "./game";
 import { ep, given, type Row } from "./review";
-const worth: Record<Role, number> = {
+export const worth: Record<Role, number> = {
   pawn: 1,
   knight: 3,
   bishop: 3,
@@ -17,15 +17,15 @@ const worth: Record<Role, number> = {
 const other = (c: Color): Color => (c === "white" ? "black" : "white");
 const name = (c: Color) => (c === "white" ? "White" : "Black");
 const at = (s: string): Square => parseSquare(s)!;
-const list = (a: string[]) =>
+export const list = (a: string[]) =>
   a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
-const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
+export const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** Joins two things a move does. */
 export const reasons = (a: string[]) =>
   a.length < 2
     ? a.join("")
     : a[0] + (a[0].includes(" and ") ? ", and " : " and ") + a[1];
-const points = (n: number) =>
+export const points = (n: number) =>
   n >= 8.5
     ? "a queen"
     : n >= 4.5
@@ -46,19 +46,21 @@ export function material(p: Chess, side: Color) {
 export function exchange(p: Chess, s: Square): number {
   const victim = p.board.get(s);
   if (!victim || victim.color === p.turn) return 0;
-  const taker = legal(p)
-    .filter((m) => at(m.slice(2, 4)) === s && !/[rbn]$/.test(m.slice(4)))
-    .sort(
-      (a, b) =>
-        worth[p.board.getRole(at(a.slice(0, 2)))!] -
-        worth[p.board.getRole(at(b.slice(0, 2)))!],
-    )[0];
-  if (!taker) return 0;
-  const next = p.clone();
-  play(next, taker);
+  // Only pieces that see the square are asked whether they may take.
+  const near = [...p.kingAttackers(s, p.turn, p.board.occupied)].sort(
+    (a, b) => worth[p.board.getRole(a)!] - worth[p.board.getRole(b)!],
+  );
+  if (!near.length) return 0;
+  const ctx = p.ctx(),
+    from = near.find((x) => p.dests(x, ctx).has(s));
+  if (from === undefined) return 0;
+  const next = p.clone(),
+    last = p.board.getRole(from) === "pawn" && (s < 8 || s >= 56);
+  next.play({ from, to: s, promotion: last ? "queen" : undefined });
   return worth[victim.role] - Math.max(0, exchange(next, s));
 }
-function passTurn(p: Chess) {
+/** The same position with the other side to move. */
+export function passTurn(p: Chess) {
   const q = p.clone();
   q.turn = other(p.turn);
   q.epSquare = undefined;
@@ -122,9 +124,17 @@ export function say(phrase: string, t: Tone) {
 }
 /**
  * What a move does, strongest first, as phrases for say(). Works from the
- * board alone, so it also serves the opening trainer.
+ * board alone, so it also serves the opening trainer. In full it names the
+ * squares and goes on for a third thing.
  */
-export function purpose(p: Chess, m: string, last?: string): string[] {
+export function purpose(
+  p: Chess,
+  m: string,
+  last?: string,
+  full = false,
+  /** The engine's line shows that the piece is safe where it goes. */
+  sure = false,
+): string[] {
   const side = p.turn,
     foe = other(side),
     from = at(m.slice(0, 2)),
@@ -133,6 +143,7 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
     taken = p.board.getRole(to),
     q = p.clone(),
     san = play(q, m),
+    on = (s: Square) => (full ? " on " + makeSquare(s) : ""),
     why: string[] = [];
   if (q.isCheckmate()) return ["deliver{s} checkmate"];
   const rank = (s: Square) => (side === "white" ? s >> 3 : 7 - (s >> 3));
@@ -144,7 +155,8 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
   else if (taken) {
     const gain = exchange(p, to),
       prize = taken === "pawn" ? "a pawn" : "{op} " + taken;
-    if (last?.includes("x" + makeSquare(to))) why.push("take{s} back");
+    if (last?.includes("x" + makeSquare(to)))
+      why.push("take{s} back" + (full ? " with {my} " + role : ""));
     else if (gain >= worth[taken]) why.push("win{s} " + prize);
     else if (gain > 0 && worth[taken] > worth[role])
       why.push("win{s} " + prize + " for {my} " + role);
@@ -160,8 +172,22 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
           ? "trade{s} " + taken + "s"
           : "trade{s} {my} " + role + " for {op} " + taken,
       );
+    else if (full) why.push("take{s} " + prize);
   }
   if (san.startsWith("O-")) return ["castle{s}"];
+  // Whoever is in check has one thing to do before anything else.
+  if (full && p.isCheck() && !taken)
+    why.push(
+      role === "king"
+        ? "step{s} out of check"
+        : "block{s} the check" +
+            // From the back rank a bishop or a knight comes out as well.
+            (p.fullmoves <= 12 &&
+            (role === "knight" || role === "bishop") &&
+            rank(from) === 0
+              ? " and develop{s} {my} " + role
+              : ""),
+    );
   if (m.length === 5)
     why.push(
       "promote{s} to a " +
@@ -169,7 +195,7 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
     );
   const moved = q.board.get(to)!,
     hits = attacks(moved, to, q.board.occupied),
-    safe = exchange(q, to) <= 0,
+    safe = sure || exchange(q, to) <= 0,
     view = passTurn(q);
   const targets = [...hits.intersect(q.board[foe])].filter((s) => {
     const r = q.board.getRole(s)!;
@@ -178,18 +204,34 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
   });
   // The king first, then by value: "your king and rook".
   const rankOf = ["king", "queen", "rook", "bishop", "knight", "pawn"];
-  const roles = targets
-    .map((s) => q.board.getRole(s)!)
-    .sort((a, b) => rankOf.indexOf(a) - rankOf.indexOf(b));
-  if (targets.length > 1 && safe && moved.role !== "king")
+  targets.sort(
+    (a, b) =>
+      rankOf.indexOf(q.board.getRole(a)!) - rankOf.indexOf(q.board.getRole(b)!),
+  );
+  const roles = targets.map((s) => q.board.getRole(s)!);
+  if (targets.length > 1 && safe && full && roles.includes("pawn"))
+    // Nobody calls it a fork when one of the two is a pawn.
+    why.push(
+      "attack{s} " +
+        list(targets.slice(0, 2).map((s, n) => "{op} " + roles[n] + on(s))),
+    );
+  else if (targets.length > 1 && safe && moved.role !== "king")
     why.push(
       "fork{s} " +
         (new Set(roles).size === 1
           ? "both {op} " + roles[0] + "s"
-          : "{op} " + list([...new Set(roles)])),
+          : "{op} " +
+            list(
+              full
+                ? targets.map((s, n) => roles[n] + (n ? on(s) : ""))
+                : [...new Set(roles)],
+            )),
     );
   else if (san.endsWith("+")) why.push("give{s} check");
-  else if (targets.length === 1 && safe) why.push("attack{s} {op} " + roles[0]);
+  else if (full && safe && offers(p, q, from, to))
+    why.push("offer{s} to trade " + role + "s");
+  else if (targets.length === 1 && safe)
+    why.push("attack{s} {op} " + roles[0] + on(targets[0]));
   for (const s of q.board[side]) {
     const r = q.board.getRole(s)!;
     if (s === to || !["bishop", "rook", "queen"].includes(r)) continue;
@@ -197,23 +239,65 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
       .intersect(q.board[foe])
       .diff(attacks(q.board.get(s)!, s, p.board.occupied));
     const big = [...fresh].find(
-      (t) => t !== to && worth[q.board.getRole(t)!] > worth[r],
+      (t) =>
+        t !== to &&
+        worth[q.board.getRole(t)!] > worth[r] &&
+        // One piece that is hit twice is still one target.
+        !(full && targets.includes(t) && q.board.getRole(t) !== "king"),
     );
     if (big !== undefined)
-      why.push("uncover{s} an attack on {op} " + q.board.getRole(big));
+      why.push(
+        "uncover{s} an attack on {op} " + q.board.getRole(big) + on(big),
+      );
   }
   const after = loose(q, side);
-  if (threatened && safe && !taken) why.push("save{s} {my} " + role);
+  if (threatened && safe && !taken) {
+    const by =
+      full &&
+      [...p.kingAttackers(from, foe, p.board.occupied)].sort(
+        (a, b) => worth[p.board.getRole(a)!] - worth[p.board.getRole(b)!],
+      )[0];
+    why.push(
+      "save{s} {my} " +
+        role +
+        // Everybody saw the piece that has just attacked it.
+        (typeof by === "number" &&
+        role !== "pawn" &&
+        !last?.includes(makeSquare(by))
+          ? " from {op} " + p.board.getRole(by)
+          : ""),
+    );
+  }
   const saved = before.find(
     (x) => x.s !== from && q.board.get(x.s) && !after.some((y) => y.s === x.s),
   );
-  if (saved && !p.isCheck())
-    why.push(
-      "defend{s} {my} " +
-        (saved.role === "pawn" ? makeSquare(saved.s) + " pawn" : saved.role),
-    );
+  if (saved && !p.isCheck()) {
+    const what =
+        "{my} " +
+        (saved.role === "pawn"
+          ? makeSquare(saved.s) + " pawn"
+          : saved.role + on(saved.s)),
+      hunters = p.kingAttackers(saved.s, foe, p.board.occupied);
+    // It guards the square, takes the attacker away, or stands in its way. A
+    // check only puts the capture off, and that is no defense.
+    if (
+      !full ||
+      (hits.has(saved.s) &&
+        !attacks(p.board.get(from)!, from, p.board.occupied).has(saved.s))
+    )
+      why.push("defend{s} " + what);
+    else if (taken && hunters.has(to))
+      why.push("ease{s} the pressure on " + what);
+    else if ([...hunters].some((h) => between(h, saved.s).has(to)))
+      why.push("shut{s} the line to " + what);
+  }
   const opening = p.fullmoves <= 12;
-  if ((role === "knight" || role === "bishop") && rank(from) === 0 && !taken) {
+  if (
+    (role === "knight" || role === "bishop") &&
+    rank(from) === 0 &&
+    !taken &&
+    !(full && (p.isCheck() || !opening))
+  ) {
     const long = role === "bishop" && [1, 6].includes(to % 8) && rank(to) === 1;
     why.push(
       long
@@ -224,7 +308,7 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
   if (role === "pawn" && !taken && m.length === 4) {
     const touches = [...hits].filter((s) => center.has(s)),
       against = touches.filter((s) => q.board.pieces(foe, "pawn").has(s));
-    if (opening && against.some((s) => !targets.includes(s)))
+    if ((opening || full) && against.some((s) => !targets.includes(s)))
       why.push(
         against.length === 1
           ? "challenge{s} {op} " + makeSquare(against[0]) + " pawn"
@@ -232,7 +316,12 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
       );
     if (opening && center.has(to)) why.push("take{s} space in the center");
     else if (opening && !against.length) {
-      if (touches.length) why.push("support{s} {my} center");
+      const own = touches.filter((s) => q.board.pieces(side, "pawn").has(s)),
+        open = touches.filter((s) => !q.board[side].has(s));
+      if (touches.length && (!full || own.length))
+        why.push("support{s} {my} center");
+      else if (open.length)
+        why.push("take{s} control of " + list(open.map(makeSquare)));
       else if ([1, 6].includes(to % 8) && rank(to) === 2)
         why.push("make{s} room for {my} bishop on the long diagonal");
       else if ([0, 7].includes(to % 8) && rank(to) === 2)
@@ -244,13 +333,30 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
     const blocked = [...q.board.pieces(foe, "pawn")].some(
       (s) => Math.abs((s % 8) - (to % 8)) <= 1 && rank(s) > rank(to),
     );
-    if (!blocked && rank(to) >= 4) why.push("push{es} {my} passed pawn");
+    if (!blocked && rank(to) >= (full && p.fullmoves > 25 ? 2 : 4))
+      why.push("push{es} {my} passed pawn");
+    if (full && !why.length && storms(q, to, side))
+      why.push("send{s} {my} " + m[2] + "-pawn at {op} king");
   }
   if (role === "rook" && !taken) {
     const file = [...q.board.pawn].filter((s) => s % 8 === to % 8);
-    if (rank(to) === 6) why.push("put{s} {my} rook on the seventh rank");
-    else if (!file.length) why.push("take{s} the open file");
-    else if (!file.some((s) => q.board[side].has(s)))
+    const other = [...q.board.pieces(side, "rook")].find(
+        (s) => s !== to && s % 8 === to % 8 && hits.has(s),
+      ),
+      moves = from % 8 !== to % 8;
+    if (rank(to) === 6 && rank(from) !== 6)
+      why.push("put{s} {my} rook on the seventh rank");
+    else if (full && !moves) {
+      // It stood on the file before.
+    } else if (full && other !== undefined)
+      why.push("double{s} {my} rooks on the " + m[2] + "-file");
+    else if (!file.length) {
+      // Where every file is open, taking one is nothing.
+      const open = [...Array(8).keys()].filter(
+        (f) => ![...q.board.pawn].some((s) => s % 8 === f),
+      );
+      if (!full || open.length <= 2) why.push("take{s} the open file");
+    } else if (!file.some((s) => q.board[side].has(s)))
       why.push("put{s} {my} rook on a half-open file");
   }
   if (role === "king" && !p.isCheck() && q.board.occupied.size() <= 12)
@@ -259,11 +365,49 @@ export function purpose(p: Chess, m: string, last?: string): string[] {
     why.push(role === "king" ? "step{s} out of check" : "block{s} the check");
   if (role === "queen" && !why.length && rank(from) === 0 && opening)
     why.push("bring{s} {my} queen out");
+  // Two checks at once, or one from the piece behind, have names of their own.
+  const behind = why.findIndex((x) => /^uncover.* king/.test(x));
+  if (full && behind >= 0) {
+    why.splice(behind, 1);
+    const direct = hits.has(q.board.kingOf(foe)!),
+      check = why.indexOf("give{s} check");
+    const text = direct
+      ? "give{s} a double check"
+      : "give{s} a discovered check";
+    if (check >= 0) why[check] = text;
+    else why.push(text);
+  }
   // Guarding a pawn already says why its square matters.
   const guard = why.some((x) => /^defend.* pawn$/.test(x));
   return [...new Set(why)]
     .filter((x) => !(guard && x.startsWith("support")))
-    .slice(0, 2);
+    .slice(0, full ? 3 : 2);
+}
+/** Whether a queen or a rook now faces its counterpart, and both are guarded. */
+function offers(p: Chess, q: Chess, from: Square, to: Square) {
+  const x = q.board.get(to)!;
+  if (x.role !== "queen" && x.role !== "rook") return false;
+  const twins = q.board.pieces(other(x.color), x.role);
+  return (
+    // Without a guard it is no trade.
+    exchange(q, to) < 1 &&
+    attacks(x, to, q.board.occupied).intersects(twins) &&
+    !attacks(x, from, p.board.occupied).intersects(twins)
+  );
+}
+/** Whether a pawn runs at a castled king, with its own king out of the way. */
+function storms(q: Chess, to: Square, side: Color) {
+  const rank = (s: Square) => (side === "white" ? s >> 3 : 7 - (s >> 3)),
+    k = q.board.kingOf(other(side))!,
+    own = q.board.kingOf(side)!;
+  return (
+    rank(to) >= 3 &&
+    rank(k) === 7 &&
+    !q.board.queen.isEmpty() &&
+    [0, 1, 2, 6, 7].includes(k % 8) &&
+    Math.abs((to % 8) - (k % 8)) <= 1 &&
+    Math.abs((to % 8) - (own % 8)) > 2
+  );
 }
 /** Something true about a move that attacks, guards and develops nothing. */
 export function quiet(p: Chess, m: string) {
@@ -277,7 +421,9 @@ export function quiet(p: Chess, m: string) {
         ? "on the kingside"
         : "in the center";
   return role === "pawn"
-    ? (far >= 4 ? "gain{s} space " : "gain{s} a little space ") + wing
+    ? far >= 4
+      ? "gain{s} space " + wing
+      : "move{s} {my} " + m[2] + "-pawn up"
     : role === "rook"
       ? "move{s} {my} rook to the " + m[2] + "-file"
       : "improve{s} {my} " + role;
@@ -301,7 +447,7 @@ export function standing(x: number) {
                   ? "losing"
                   : "completely lost";
 }
-function after(p: Chess, m: string) {
+export function after(p: Chess, m: string) {
   const q = p.clone();
   play(q, m);
   return q;
@@ -310,7 +456,7 @@ function after(p: Chess, m: string) {
  * One side, as the coach speaks of it. With a student, the coach says "you"
  * and "they". Without one it names the colors, as a book would.
  */
-type Party = {
+export type Party = {
   /** The one who made the move: "You", "They", or the move itself, "This". */
   act: string;
   /** Inside a sentence: "you", "they", "White". */
@@ -324,7 +470,7 @@ type Party = {
   have: string;
   tone: Tone;
 };
-const YOU: Party = {
+export const YOU: Party = {
   act: "You",
   low: "you",
   obj: "you",
@@ -333,7 +479,7 @@ const YOU: Party = {
   have: "have",
   tone: tones.you,
 };
-const THEY: Party = {
+export const THEY: Party = {
   act: "They",
   low: "they",
   obj: "them",
@@ -342,7 +488,7 @@ const THEY: Party = {
   have: "have",
   tone: tones.they,
 };
-const color = (c: Color): Party => ({
+export const color = (c: Color): Party => ({
   act: "This",
   low: name(c),
   obj: name(c),
@@ -352,7 +498,7 @@ const color = (c: Color): Party => ({
   tone: tones.it,
 });
 /** Winning, better, equal, worse or losing, as a number from 4 to 0. */
-const level = (x: number) =>
+export const level = (x: number) =>
   x >= 0.705 ? 4 : x >= 0.54 ? 3 : x > 0.46 ? 2 : x > 0.295 ? 1 : 0;
 /** What a slip did to the game, in plain words. */
 function drift(b: number, a: number, me: Party, foe: Party) {
@@ -474,7 +620,7 @@ function problem(p: Chess, r: Row, me: Party, foe: Party) {
   if (left) return "This leaves " + mine(left.s) + " hanging";
   return what;
 }
-const loud =
+export const loud =
   /^(deliver|win|fork|attack|give|save|defend|take\{s\} (back|en)|trade|uncover|promote|push|come)/;
 /** Next to a capture or a threat, "and supports the center" is only noise. */
 const quieter = (does: string[]) =>

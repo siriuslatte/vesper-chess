@@ -9,8 +9,25 @@ export type Tree = { [san: string]: Tree };
  * strong players reach often (assets/theory.json).
  */
 export function knownPositions(named: string, often: Tree) {
-  const root: Tree = structuredClone(often),
-    known = new Set<string>();
+  const known = new Set<string>();
+  for (const epd of positions(named, often)) known.add(epd);
+  return known;
+}
+/** The same in small parts. `breathe` is waited for between them. */
+export async function knownInParts(
+  named: string,
+  often: Tree,
+  breathe: () => Promise<void>,
+) {
+  const known = new Set<string>();
+  for (const epd of positions(named, often)) {
+    known.add(epd);
+    if (known.size % 32 === 0) await breathe();
+  }
+  return known;
+}
+function* positions(named: string, often: Tree) {
+  const root: Tree = structuredClone(often);
   for (const row of named.trim().split("\n")) {
     const line = row.split("\t")[2];
     if (!line?.startsWith("1.")) continue;
@@ -22,17 +39,16 @@ export function knownPositions(named: string, often: Tree) {
       at = at[san] ||= {};
   }
   const start = position(INITIAL_FEN);
-  (function walk(tree: Tree, before: typeof start) {
+  yield* (function* walk(tree: Tree, before: typeof start): Generator<string> {
     for (const san in tree) {
       const move = parseSan(before, san);
       if (!move) continue;
       const p = before.clone();
       p.play(move);
-      known.add(makeFen(p.toSetup(), { epd: true }));
-      walk(tree[san], p);
+      yield makeFen(p.toSetup(), { epd: true });
+      yield* walk(tree[san], p);
     }
   })(root, start);
-  return known;
 }
 /** Half-moves after which nothing is book any more. */
 export const LIMIT = 40;

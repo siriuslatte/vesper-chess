@@ -6,6 +6,7 @@ import { readFile, writeFile, rename } from "node:fs/promises";
 import { join, dirname, basename } from "node:path";
 import { cpus, constants, setPriority } from "node:os";
 import { legal, replay, terminal, INITIAL_FEN, sans } from "./game";
+import { Idle } from "./idle";
 import type {
   Ask,
   Query,
@@ -28,18 +29,24 @@ const cudaOptions = {
 };
 const digest = (x: unknown) =>
   createHash("sha256").update(JSON.stringify(x)).digest("hex");
-const hashes = new Map<string, string>();
+const hashes = new Map<string, Promise<string>>();
+async function hash(file: string) {
+  const h = createHash("sha256");
+  for await (const b of createReadStream(file)) h.update(b);
+  return h.digest("hex");
+}
 async function fingerprint(file: string) {
   if (!file) return "";
   const st = statSync(file),
     key = [file, st.mtimeMs, st.size].join("/");
   if (st.isDirectory()) return key;
-  if (!hashes.has(key)) {
-    const h = createHash("sha256");
-    for await (const b of createReadStream(file)) h.update(b);
-    hashes.set(key, h.digest("hex"));
+  let known = hashes.get(key);
+  if (!known) {
+    // The promise is kept, so searches that start together read it once.
+    hashes.set(key, (known = hash(file)));
+    known.catch(() => hashes.delete(key));
   }
-  return hashes.get(key);
+  return known;
 }
 export const pathsAt = (base: string): Paths => ({
   sf: join(base, "sf", "stockfish", "stockfish-windows-x86-64-universal.exe"),
@@ -340,15 +347,28 @@ export class Pool {
     lc: new SearchQueue(),
   };
   private stopped = false;
+  // A process holds its memory for as long as it lives, and there are up to
+  // nine. The next search starts a new one, with the same result.
+  private idle: Idle;
   constructor(
     public paths: Paths,
     public dir: string,
+    rest = 90000,
   ) {
+    this.idle = new Idle(rest, (name) => {
+      this.instances.get(name)?.close();
+      this.instances.delete(name);
+    });
     if (dir) mkdirSync(dir, { recursive: true });
   }
   close() {
     this.stopped = true;
+    this.idle.stop();
     for (const u of this.instances.values()) u.close();
+  }
+  /** Engine processes that are running now. */
+  get running() {
+    return [...this.instances.values()].filter((u) => !u.closed).length;
   }
   /** What a result depends on besides the question: the engine and its setup. */
   private async setup(engine: Engine, c: Config) {
@@ -390,7 +410,9 @@ export class Pool {
   ) {
     return new Promise<T>((resolve, reject) => {
       const lane = engine === "sf" && interactive ? "front" : engine,
-        width = engine === "sf" ? parallel(c.threads) : 1;
+        // Quiet work leaves most of the processor alone.
+        most = gentle ? Math.max(1, Math.floor(cpus().length / 3)) : Infinity,
+        width = engine === "sf" ? Math.min(parallel(c.threads), most) : 1;
       this.lanes[lane].add(interactive, width, async (slot) => {
         const stop = () => {
           if (this.stopped || signal?.aborted) throw Error("Canceled");
@@ -398,6 +420,7 @@ export class Pool {
         const name = lane + slot;
         let used: Uci | undefined;
         const abort = () => used?.close("Canceled");
+        this.idle.hold(name);
         try {
           stop();
           const { exe, gpu, tuned, key } = await this.setup(engine, c);
@@ -436,6 +459,7 @@ export class Pool {
           reject(e);
         } finally {
           signal?.removeEventListener("abort", abort);
+          if (!this.stopped) this.idle.free(name);
         }
       });
     });

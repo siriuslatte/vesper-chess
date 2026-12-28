@@ -126,18 +126,14 @@
 }
 /* The moves of a line, with their numbers. */
 .wrap.review-moves {
-  gap: 2px;
+  gap: 2px 9px;
+}
+.review-moves .pair {
+  gap: 1px;
 }
 .review-moves button {
   gap: 5px;
   padding: 7px 9px;
-}
-.review-moves small:empty {
-  display: none;
-}
-.review-moves small {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 .variation.review-idea {
   display: grid;
@@ -193,15 +189,6 @@
     background: var(--surface);
   }
 }
-/* An empty line of the score sheet, with room for both moves. */
-.moves > .review-blank {
-  grid-column: 1 / -1;
-  padding: 5px;
-  border-bottom: 1px solid var(--line);
-  color: #7f877b;
-  font-size: 13px;
-  line-height: 1.5;
-}
 .review-finish {
   display: grid;
   justify-items: center;
@@ -217,7 +204,8 @@
 .review-finish .piece {
   width: clamp(76px, 14vh, 130px);
   height: clamp(76px, 14vh, 130px);
-  filter: drop-shadow(0 0 0.8px #f4f3ea) drop-shadow(0 6px 10px #0006);
+  filter: var(--vivid) drop-shadow(0 0 0.8px #f4f3ea)
+    drop-shadow(0 6px 10px #0006);
 }
 .review-finish strong {
   color: var(--green);
@@ -278,8 +266,55 @@
     opacity: 0.25;
   }
 }
+@media (max-height: 960px) {
+  .report.coach {
+    --boards: 192px;
+    --label: 76px;
+  }
+  /* The words come first. The boards take the room that is left, and when
+     there is too little for them only their labels stay. */
+  .report.coach .content {
+    display: flex;
+    flex-direction: column;
+  }
+  .report.coach .content > * {
+    flex: none;
+  }
+  .report.coach .content > :is(.review-ways, .coach-memory) {
+    flex: 0 1 var(--boards);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 34px;
+    container-type: size;
+  }
+  .report.coach :is(.review-ways, .coach-memory) button {
+    align-content: center;
+    min-height: 0;
+    padding-block: min(9px, 5cqh) 0;
+  }
+  .report.coach :is(.review-ways, .coach-memory) .diagram {
+    justify-self: center;
+    width: min(100%, 100cqh - var(--label));
+  }
+  /* A comment that is too long for the room, see useFit in panels.tsx. */
+  .report.coach .talk[data-fit="1"] .bubble p {
+    font-size: 13px;
+    line-height: 1.36;
+  }
+  .report.coach .talk[data-fit="2"] ~ :is(.review-ways, .coach-memory) {
+    flex-shrink: 0;
+  }
+  @container (max-height: 88px) {
+    .report.coach :is(.review-ways, .coach-memory) .diagram {
+      display: none;
+    }
+  }
+}
 /* In a small window the coach, the better move and both boards fit at once. */
 @media (max-height: 800px) {
+  .report.coach {
+    --boards: calc(14.5vh + 52px);
+    --label: 45px;
+  }
   /* Every second place still covers the whole game. */
   .review-stations.many > button:nth-child(odd) {
     display: none;
