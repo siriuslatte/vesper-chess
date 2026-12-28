@@ -86,6 +86,9 @@ try {
   const page = await app.firstWindow();
   page.on("pageerror", (e) => errors.push(String(e)));
   page.setDefaultTimeout(moment);
+  // No puzzles are fetched ahead, so the requests here are the ones asked for.
+  await page.locator(".home").waitFor();
+  await page.evaluate(() => localStorage.setItem("pc.stock", "off"));
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const square = (s) => page.locator("[data-square=" + s + "]");

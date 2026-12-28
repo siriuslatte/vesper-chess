@@ -84,6 +84,7 @@ export default async function check(t) {
   assert.equal(await page.locator(".toast").count(), 0);
   assert.equal(await paste(".home .hello", "nothing like a game"), false);
   await toast("Check PGN");
+  await page.locator(".toast").click();
 
   // The account: the newest games, then all of them.
   await page.locator(".home").getByLabel("User name").fill("blake");

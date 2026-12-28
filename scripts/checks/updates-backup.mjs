@@ -86,7 +86,8 @@ export default async function check(t) {
       );
       return [games.length, text, { ...localStorage }];
     });
-    const { bot, ...rest } = values;
+    // The puzzles kept for later belong to one PC and are not in a backup.
+    const { bot, "pc.stock": stock, ...rest } = values;
     return {
       games,
       values: rest,

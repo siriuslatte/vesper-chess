@@ -297,7 +297,7 @@ function Past({
       (past.came === 1 ? " older game" : " older games"),
     to = reached(a);
   return (
-    <div className="past" role="status">
+    <div className="import-past" role="status">
       <b>{past.done ? "All games are here" : games}</b>
       <span>{past.done ? past.came > 0 && games : to && "back to " + to}</span>
       {!past.done && (

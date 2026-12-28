@@ -391,10 +391,11 @@ export default async function check(t) {
     });
     db.close();
   });
-  // No key moves: no card and no icons, and the coach offers places to go.
+  // No key moves: nothing to step through and no icons. The two lists stay, so
+  // another label or side can still be chosen, and the coach offers places to go.
   await open("quiet");
   await page.locator(".strip-eval strong").waitFor();
-  assert.equal(await page.locator(".moments-card").count(), 0);
+  assert.equal(await page.locator(".moment-nav").count(), 0);
   assert.equal(await pins.count(), 0);
   await tab("Coach");
   await page.getByTitle("Start", { exact: true }).click();
