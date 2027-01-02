@@ -37,7 +37,9 @@ type Kind = Speed | "all";
 /** The rows of the page. What they say is beside them on the board. */
 type Topic = "left" | "phase" | "pace" | "low" | "rush" | "long";
 /** What was looked at last, so a visit to a game does not lose the place. */
-const place: { speed?: Kind; topic?: Topic; at?: number } = {};
+const place: { speed?: Kind; topic?: Topic; at?: number; move?: string } = {};
+/** One move of one game. A review that ends puts the lists in another order. */
+const idOf = (m: Think | Low) => m.g.id + ":" + m.i;
 const names = { ...speedName, all: "All" };
 const paceNames = { fast: "Fast", normal: "Normal", slow: "Slow" };
 /** The labels of a move that cost something. */
@@ -116,7 +118,7 @@ export function TimeReport(props: PageProps) {
                   ] as const,
               )}
               choose={(k) => {
-                place.at = undefined;
+                place.at = place.move = undefined;
                 pick((place.speed = k));
               }}
             />
@@ -180,8 +182,13 @@ function Report({
     // With other games a row can lose its answer.
     topic = there[chosen] ? chosen : first,
     [at, look] = useState(place.at),
+    [held, hold] = useState(place.move),
     [all, showAll] = useState(false);
-  const pick = (i?: number) => look((place.at = i)),
+  const pick = (i?: number) => {
+      const m = moments[i ?? -1];
+      hold((place.move = m && idOf(m)));
+      look((place.at = i));
+    },
     show = (t: Topic) => {
       turn((place.topic = t));
       pick();
@@ -200,7 +207,8 @@ function Report({
           : topic === "low" && missing > 0
             ? x.lows
             : [],
-    i = moments[at ?? 0] ? (at ?? 0) : 0,
+    found = moments.findIndex((m) => idOf(m) === held),
+    i = found >= 0 ? found : moments[at ?? 0] ? (at ?? 0) : 0,
     moment: Think | Low | undefined = moments[i],
     think = moment && "spent" in moment ? moment : undefined,
     low = moment && "share" in moment ? moment : undefined;
@@ -460,7 +468,7 @@ function Report({
           </>
         ) : (
           <Board
-            key={topic + i}
+            key={topic + (moment ? idOf(moment) : "")}
             grid={shown.p.board}
             pos={shown.p}
             theme={theme}

@@ -15,7 +15,7 @@ import { Columns } from "./chart";
 import { Guide } from "./coach";
 import { Man } from "./figures";
 import { play, position, sans } from "./game";
-import { Row, Rows, Say, Seg, Stage, useKeys } from "./kit";
+import { Go, Row, Rows, Say, Seg, Stage, useKeys } from "./kit";
 import type { Puzzle } from "./online";
 import { note } from "./progress";
 import { ideasOf } from "./puzzle-side";
@@ -259,11 +259,7 @@ export function Rush({ skin, leave, modes, kept, keep, retry }: Props) {
         <button title="End the run" onClick={() => stop("left")}>
           Stop
         </button>
-        {lost && (
-          <button className="go" onClick={() => void next()}>
-            Try again
-          </button>
-        )}
+        {lost && <Go press={() => void next()}>Try again</Go>}
       </div>
     </Stage>
   );

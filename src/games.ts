@@ -52,7 +52,14 @@ export type Mine = {
 };
 const kept = new Map<
   string,
-  { s: Study; pgn: string; rows?: Row[]; me: string; game: Mine }
+  {
+    s: Study;
+    pgn: string;
+    rows?: Row[];
+    me: string;
+    own: Study["own"];
+    game: Mine;
+  }
 >();
 /** Seconds on a clock as games write it, "0:03:00" or "1:02.5". */
 export function seconds(clk: string) {
@@ -203,7 +210,8 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
       old.s === s &&
       old.pgn === s.pgn &&
       old.rows === rows &&
-      old.me === me
+      old.me === me &&
+      old.own === s.own
     ) {
       out.push(old.game);
       continue;
@@ -211,7 +219,7 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
     try {
       const game = read(s, me, book, rows, seen.get(s.id));
       if (!game) continue;
-      kept.set(s.id, { s, pgn: s.pgn, rows, me, game });
+      kept.set(s.id, { s, pgn: s.pgn, rows, me, own: s.own, game });
       out.push(game);
     } catch {}
   }

@@ -130,6 +130,25 @@ test("quiet positions are quiet, and tactics win something", () => {
   }
   for (const x of sharp) assert.match(verdict(x), /^[A-Z].+\.$/i);
 });
+test("the coach does not say the same twice", () => {
+  const said = (fen: string, moves: string[], themes: string[] = []) =>
+    verdict({
+      id: "x",
+      puzzle: { id: "x", fen, moves, rating: 1000, themes },
+      tactic: true,
+      set: true,
+    });
+  assert.equal(
+    said("1r4k1/5ppp/8/8/8/8/5PPP/4R1K1 b - - 0 1", ["b8b2", "e1e8"]),
+    "Re8# delivers checkmate.",
+  );
+  const pawn = said(
+    "6k1/2p2ppp/8/8/5B2/8/5PPP/6K1 b - - 0 1",
+    ["g7g6", "f4c7"],
+    ["hangingPiece"],
+  );
+  assert.match(pawn, /^Bxc7 wins a pawn\. Hanging piece: /);
+});
 const set: Puzzle[] = Array.from({ length: 9 }, (_, i) => ({
   id: "set" + i,
   fen: "2q5/kp4p1/p6p/P1b5/3n2P1/8/3BQP1P/R5K1 w - - 0 29",

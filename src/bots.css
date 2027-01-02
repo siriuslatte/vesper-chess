@@ -100,6 +100,10 @@
 .match .holds > :is(span:not(.taken), b) {
   flex: none;
 }
+/* The lead and a word are two things. */
+.match .holds > b + b {
+  margin-left: 0.375rem;
+}
 @container panel (width < 30rem) {
   .match .holds {
     gap: 0.25rem;

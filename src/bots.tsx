@@ -231,10 +231,9 @@ export function BotRoom(props: Props) {
   const [coach, seat] = useState(
     () => match?.coach ?? localStorage.getItem("bot.coach") === "1",
   );
-  const [side, choose] = useState<Color | "Random">(
-    () => match?.side || usualSide(),
-  );
-  const [tc, setTc] = useState(() => match?.clock ?? usualClock());
+  // A game that began somewhere else does not change what is chosen here.
+  const [side, choose] = useState<Color | "Random">(usualSide);
+  const [tc, setTc] = useState(usualClock);
   const mine = record(props.items, bot.id);
   const all = useMemo(
     () => rivals.map((b) => record(props.items, b.id)),
@@ -252,8 +251,8 @@ export function BotRoom(props: Props) {
     if (!isMirror(b.id)) pick(b);
     localStorage.setItem("bot.choice", b.id);
   };
-  const launch = (color: Color | "Random", helped = coach) =>
-    begin(setUp(bot.id, color, tc, helped));
+  const launch = (color: Color | "Random", helped = coach, clock = tc) =>
+    begin(setUp(bot.id, color, clock, helped));
   if (match)
     return (
       <BoardMatch
@@ -263,7 +262,7 @@ export function BotRoom(props: Props) {
         back={() => start(undefined)}
         rematch={() =>
           match.from === undefined
-            ? launch(match.side, !!match.coach)
+            ? launch(match.side, !!match.coach, match.clock)
             : // The same position again.
               begin(
                 matchFrom(
@@ -518,12 +517,17 @@ function BoardMatch({
   /** The game goes on as `next`. A line given here is said in any case. */
   function apply(next: Match, line?: string) {
     if (latest.current !== m || m.end) return;
+    // A game that ends without a move keeps the time that was on the clock.
+    const spent =
+      next.end && next.moves === m.moves && !pausedForError.current
+        ? elapsed()
+        : 0;
     restart();
     held.current = undefined;
     setDoubt(undefined);
     latest.current = next;
     pausedForError.current = false;
-    refresh(0);
+    refresh(spent);
     fail("");
     // A question stays open while the opponent moves.
     if (next.end || turn(next) !== next.side) confirm("");
@@ -531,6 +535,7 @@ function BoardMatch({
       lineUp([]);
       setOffer(false);
       setLook(undefined);
+      turnDown(undefined);
     }
     set(next);
     try {
@@ -666,7 +671,7 @@ function BoardMatch({
     return () => watch.disconnect();
   }, [look, total]);
   const show = (at: number) =>
-    setLook(at >= total ? undefined : Math.max(0, at));
+    setLook(!total || at >= total ? undefined : Math.max(0, at));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (

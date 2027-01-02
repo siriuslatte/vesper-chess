@@ -186,12 +186,14 @@
   > :first-child:nth-last-child(2) {
   flex: 1;
 }
-/* In a lesson the moves keep their place, and the coach has the rest. */
+/* In a lesson the moves keep their place, and the coach has the rest. They only
+   give way to him when he has a lot to say. */
 .openings.drill .panel > .say {
   flex-grow: 1;
 }
 .openings.drill .rest {
-  flex: 0 0 calc(var(--half) * 4);
+  flex: 0 1 calc(var(--half) * 4);
+  min-height: 0;
   padding-top: calc(var(--half) / 6);
 }
 @container panel (width < 40rem) {

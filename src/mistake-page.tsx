@@ -102,7 +102,9 @@ export function MistakePage({ games, theme, go, open, topics }: PageProps) {
       />
     </>
   );
-  const waiting = games.findLast((g) => !g.rows.length),
+  const { from } = stretch(range),
+    // Only a game of this stretch can change what the page says.
+    waiting = games.findLast((g) => !g.rows.length && g.date >= from),
     days =
       x &&
       "from " + kept(day(x.games[0])) + " to " + kept(day(x.games.at(-1)!));

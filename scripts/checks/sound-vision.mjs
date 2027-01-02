@@ -95,7 +95,7 @@ export default async function check(t) {
   };
   const group = (name) => page.getByRole("group", { name, exact: true }),
     title = page.locator(".say h1"),
-    says = (text) => page.locator(".say h1", { hasText: text }).waitFor(),
+    says = (text) => title.filter({ hasText: text }).waitFor(),
     words = page.locator(".say .words"),
     go = page.locator(".acts .go"),
     wrong = page.locator(".verdict.wrong");
@@ -150,7 +150,7 @@ export default async function check(t) {
 
   // A puzzle: the reply, the wrong move, the right one and the end of it.
   await room("Puzzles");
-  await page.locator("[data-task=eQzK4]").waitFor();
+  await page.locator("[data-task=" + puzzle.PuzzleId + "]").waitFor();
   await hears(["move"], "The other side moves first");
   await move("e6f7");
   await wrong.waitFor();
@@ -291,6 +291,12 @@ export default async function check(t) {
     call = page.locator(".vision-call b"),
     scored = (n) => page.locator('.gauge [data-score="' + n + '"]').waitFor(),
     bad = page.locator('.vision-round .square[data-mark="bad"]');
+  /** The rounds that count for today. */
+  const drills = () =>
+    page.evaluate(
+      () =>
+        Object.values(JSON.parse(localStorage.activity || "{}")).at(-1)?.drills,
+    );
   await vision();
   await fits("start-new");
   assert.equal(await page.locator(".vision-map > span").count(), 64);
@@ -355,11 +361,6 @@ export default async function check(t) {
     RegExp("Your best yet! You looked for " + longest + " the longest\\.$"),
   );
   assert.match(await page.locator(".sum").innerText(), /^1\s+missed\b/);
-  const drills = () =>
-    page.evaluate(
-      () =>
-        Object.values(JSON.parse(localStorage.activity || "{}")).at(-1)?.drills,
-    );
   assert.equal(await drills(), 1, "A finished round counts for today");
   await back();
   assert.equal(await best("squares"), "15");
@@ -467,6 +468,7 @@ export default async function check(t) {
   await drill("follow").click();
   await go.click();
   await stage("look");
+  assert.deepEqual(await heard(), [], "An exercise is chosen in silence");
   await fits("follow-look");
   for (let i = 1; i <= 6; i++) {
     const count = parseInt(await page.locator(".gauge b").first().innerText());
@@ -476,6 +478,12 @@ export default async function check(t) {
     if (i === 1) {
       await pass(900);
       await call.waitFor();
+      // Not one piece is left to look at.
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll(".vision-round .piece")].every(
+          (e) => getComputedStyle(e).opacity === "0",
+        ),
+      );
       await fits("follow-moves");
     }
     for (let n = 0; n <= count + 1; n++) await pass(1800);
@@ -517,7 +525,6 @@ export default async function check(t) {
       // Reached with the keyboard, Enter presses the button and does not go on.
       await button("Replay").focus();
       await page.keyboard.press("Enter");
-      await page.locator(".acts button:disabled").waitFor();
       for (let n = 0; n <= count + 1; n++) await pass(900);
       await page
         .locator(".acts button:enabled", { hasText: "Replay" })

@@ -146,7 +146,7 @@ export function Over({
       if (e.key === "Enter") {
         // Its yellow thing, unless something else has the focus.
         const go = box.current!.querySelector<HTMLElement>(
-            ":scope > :is(.acts, .panel > .acts) > .go:enabled",
+            ".acts > .go:enabled",
           ),
           // After a click the page itself has it.
           free = e.target === box.current || e.target === document.body;

@@ -36,8 +36,9 @@ and the pieces are the only pictures.
 3. **Three sizes of letters:** 1.375rem bold for a title, a number that counts
    or the yellow field, 1.0625rem for everything else, 0.875rem below a picture
    or on a chart. Only the clocks of a running game are larger, about as high
-   as a square. Weight does the rest. One font, no italics, no capitals for
-   emphasis.
+   as a square, and so are the clock, the score and the called square of an
+   exercise against the clock. Weight does the rest. One font, no italics, no
+   capitals for emphasis.
 4. **Color means something.** Green is good, red is bad, and they are words or
    whole fields, never decoration. An opponent of the app brings its own colors
    for the squares. No gradients, no shadows, no glow, no round corners, no

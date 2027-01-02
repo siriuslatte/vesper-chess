@@ -281,7 +281,8 @@ function SolvedToday({ kept }: { kept: Kept }) {
 }
 /** What is behind the rating. */
 export function Numbers({ kept, climb }: { kept: Kept; climb: number[] }) {
-  const curve = [...levels(kept), ...climb],
+  // All days that are kept, not only those the small curve shows.
+  const curve = [...levels(kept, Infinity), ...climb],
     [low, high] = [Math.min(...curve), Math.max(...curve)];
   return (
     <>

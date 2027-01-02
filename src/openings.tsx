@@ -179,7 +179,7 @@ const many = (n: number, one: string) =>
 const without = (name: string) =>
   name
     .slice(familyOf(name).length)
-    .replace(/^[:,] /, "")
+    .replace(/^(?:[:,]| ·) /, "")
     .replace(/^with /, "With ");
 /** What stands large for a line, and the opening behind it. */
 function titled(name: string) {
@@ -309,8 +309,13 @@ export function Openings({
   // the student plays most.
   const first = due.find((d) => d.side === side && courseFor(d)),
     usual = own[0] && courseOf(own[0].usual, side),
+    // A course of the other side is no choice, nor is a list without games.
+    fits =
+      picked === "played"
+        ? own.length > 0
+        : !courses.some((c) => c.id === picked && c.side !== side),
     tile =
-      picked ||
+      (fits && picked) ||
       (
         (first && courseFor(first)) ||
         usual ||
@@ -435,7 +440,11 @@ export function Openings({
     },
     begin = (shelf: Shelf, drill: Drill) => {
       open(shelf, drill);
-      start({ drill, learn: !saved.progress[drill.id] });
+      // A learned line is played the way it was learned.
+      start({
+        drill: saved.extra[drill.id] || drill,
+        learn: !saved.progress[drill.id],
+      });
     },
     review = () => start({ drill: due[0], learn: false });
   const listed = !!shelf && !!(view.full || family),
@@ -1493,7 +1502,9 @@ function Session({
     [note, say] = useState<Word>(),
     [checking, check] = useState(false),
     [result, done] = useState<Progress>();
-  const alive = useRef(true);
+  const alive = useRef(true),
+    // A restart leaves a check that still runs without a question.
+    round = useRef(0);
   const total = line.ucis.length,
     end = ply >= total,
     first = drill.side === "white" ? 0 : 1,
@@ -1530,7 +1541,8 @@ function Session({
       go(ply + 1);
       return;
     }
-    const played = write(p, [m])[0];
+    const played = write(p, [m])[0],
+      now = round.current;
     check(true);
     let word: Word;
     try {
@@ -1586,7 +1598,7 @@ function Session({
         text: "isn’t the move of this line.",
       };
     }
-    if (!alive.current) return;
+    if (!alive.current || now !== round.current) return;
     check(false);
     say(word);
     if (!word.good) {
@@ -1788,6 +1800,8 @@ function Session({
             {back}
             <button
               onClick={() => {
+                round.current++;
+                check(false);
                 go(0);
                 miss([]);
                 setTries(0);

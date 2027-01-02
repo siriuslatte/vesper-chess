@@ -33,7 +33,7 @@ import { reviewed } from "./keeping";
 import { Looks, Over, useFrame } from "./kit";
 import { echoFor } from "./ladder";
 import { Library } from "./library";
-import { owner, usualRating } from "./mistakes";
+import { owner, sideOf, usualRating } from "./mistakes";
 import { written } from "./notation";
 import { Openings, type Entry } from "./openings";
 import type { Target } from "./progress";
@@ -98,12 +98,12 @@ async function wholeBook() {
   return out.join("\n");
 }
 /** The opening of a game for the trainer, if it began where games begin. */
-function entryOf(s: Study): Entry | undefined {
+function entryOf(s: Study, me: string): Entry | undefined {
   const { root, nodes } = mainTrace(parseGames(s.pgn)[0]);
   if (root.fen !== INITIAL_FEN || nodes.length < 3) return;
   return {
     sans: nodes.map((n) => n.data.san),
-    side: s.own === "Black" ? "black" : "white",
+    side: sideOf(s, me) || "white",
   };
 }
 function App({ initial, env, restored, first }: Start) {
@@ -507,6 +507,7 @@ function App({ initial, env, restored, first }: Start) {
   /** The last room behind "Learn", which the name opens again. */
   const learn = useRef<Room>("openings");
   if (room === "openings" || room === "endgames") learn.current = room;
+  const [round, renew] = useState(0);
   /** Opens a room from the bar. A second click begins it anew. */
   function enterFrom(to: Room) {
     setAim(undefined);
@@ -514,6 +515,8 @@ function App({ initial, env, restored, first }: Start) {
     setVisit(visit + 1);
     // New reviews first, when there are some.
     if (to === "library") setShelfTab(news.length ? "new" : "all");
+    // A finished game makes room for the next one. One that goes on stays.
+    if (to === "bots" && !localStorage.getItem("bot.live")) renew((n) => n + 1);
     destination(to);
     if (news.length) was.current = undefined;
   }
@@ -641,6 +644,7 @@ function App({ initial, env, restored, first }: Start) {
             <main aria-busy="true" />
           ) : room === "bots" ? (
             <BotRoom
+              key={round}
               {...{ theme, items, me, tell }}
               book={environment.book}
               train={(next) => {
@@ -739,9 +743,9 @@ function App({ initial, env, restored, first }: Start) {
             <StudyView
               library={() => destination("library")}
               train={
-                entryOf(s) &&
+                entryOf(s, me) &&
                 (() => {
-                  setEntry(entryOf(s));
+                  setEntry(entryOf(s, me));
                   destination("openings");
                 })
               }

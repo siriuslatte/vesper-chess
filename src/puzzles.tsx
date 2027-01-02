@@ -254,17 +254,19 @@ export function Puzzles({
   if (run.mode === "rush")
     return (
       <Rush
+        key={run.n}
         {...{ skin, leave, kept, modes }}
         keep={save}
         retry={(list) => begin({ mode: "missed", list })}
       />
     );
-  if (run.mode === "vision") return <Vision {...{ skin, leave, modes }} />;
+  if (run.mode === "vision") return <Vision key={run.n} {...{ skin, leave }} />;
   if (run.mode === "hangs")
-    return <Hangs {...{ skin, items, me, leave, watch, modes }} />;
+    return <Hangs key={run.n} {...{ skin, items, me, leave, watch, modes }} />;
   if (run.mode === "tactic")
     return (
       <Tactics
+        key={run.n}
         {...{ skin, items, me, leave, watch, kept, modes }}
         keep={save}
       />
@@ -641,6 +643,8 @@ function Solve({
     reported = useRef(false),
     alive = useRef(true),
     tries = useRef(0),
+    // Goes up when an answer that is still on its way would come too late.
+    asked = useRef(0),
     // The result of this exercise joins the marks while it is still shown.
     before = useRef(marks.length).current;
   useEffect(() => {
@@ -776,6 +780,7 @@ function Solve({
     const san = write(start, [m])[0];
     if (puzzle && line) {
       if (right(start, expected, m)) {
+        asked.current++;
         say(undefined);
         setHelp(0);
         if (m !== expected) {
@@ -795,7 +800,8 @@ function Solve({
       miss();
       sound("wrong");
       say({ good: false, text: "Not " + san + "." });
-      const n = ++tries.current;
+      tries.current++;
+      const n = ++asked.current;
       try {
         const w = await weigh(
           { fen: puzzle.fen, moves: puzzle.moves.slice(0, step) },
@@ -803,7 +809,7 @@ function Solve({
           m,
           line.sans[step - 1],
         );
-        if (alive.current && n === tries.current)
+        if (alive.current && n === asked.current)
           say({ good: false, text: "Not " + san + ". " + w.text });
       } catch {}
       return;
@@ -853,6 +859,7 @@ function Solve({
     }
   }
   function reveal() {
+    asked.current++;
     miss();
     tell(true);
     say(undefined);
@@ -868,6 +875,7 @@ function Solve({
   function restart() {
     clean.current = true;
     tries.current++;
+    asked.current++;
     again(turn + 1);
     visit(undefined);
     tell(false);

@@ -220,6 +220,8 @@ export const themeOf = (id: string) => themes.find((t) => t.id === id);
 export type Again = Puzzle & { progress: Progress };
 export type Kept = {
   rating: number;
+  /** Where somebody began who told the coach a level. */
+  start?: number;
   played: number;
   /** Day → rating at the end of it, puzzles solved, puzzles failed. */
   days: Record<string, [number, number, number]>;
@@ -264,6 +266,7 @@ export function read(text: string | null): Kept {
     const s = JSON.parse(text || "{}");
     if (Number.isFinite(s.rating))
       k.rating = Math.max(400, Math.min(3400, Math.round(s.rating)));
+    if (Number.isFinite(s.start)) k.start = s.start;
     if (Number.isInteger(s.played) && s.played > 0) k.played = s.played;
     if (Number.isInteger(s.run) && s.run > 0) k.run = s.run;
     if (Number.isInteger(s.longest)) k.longest = Math.max(k.run, s.longest);
@@ -414,6 +417,7 @@ export function record(
   const run = solved ? k.run + 1 : 0;
   return {
     rating,
+    ...(k.start !== undefined && { start: k.start }),
     played: k.played + 1,
     days: counted(k, solved, rating, now),
     themes: marked(k.themes, p, solved),
@@ -516,7 +520,8 @@ export function today(k: Kept, now = Date.now()) {
   return {
     solved: line[1],
     missed: line[2],
-    change: line[0] - (before ? k.days[before][0] : fresh().rating),
+    change:
+      line[0] - (before ? k.days[before][0] : (k.start ?? fresh().rating)),
   };
 }
 /** The last days, today at the end. */

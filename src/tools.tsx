@@ -77,18 +77,6 @@ export function Settings(props: SettingsProps) {
     from.current = sub;
     if (at === all || at === document.body) (row || all).focus();
   }, [page, sub, found, work?.name]);
-  // Enter does what the yellow field says as long as nothing has the focus.
-  useEffect(() => {
-    const all = over(),
-      key = (e: KeyboardEvent) => {
-        if (e.key !== "Enter" || e.repeat || e.target !== all) return;
-        // The button that gets the focus back must not hear it.
-        e.preventDefault();
-        all.querySelector<HTMLElement>(".go")?.click();
-      };
-    all.addEventListener("keydown", key);
-    return () => all.removeEventListener("keydown", key);
-  }, []);
   const skin = { skin: theme, set: (theme: Theme) => apply({ theme }) },
     engine = { c, edit: (config: Config) => apply({ config }) };
   return (

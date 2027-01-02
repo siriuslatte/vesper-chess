@@ -48,6 +48,8 @@ try {
       .getByRole("progressbar", { name: "Review" })
       .waitFor({ state: "detached", timeout: patience });
   };
+  // The line over the summary and the sign over the moves lead to the same.
+  const details = () => page.getByTitle("Game details").first().click();
   const add = async (pgn) => {
     await click("Games");
     await click("Add games");
@@ -93,12 +95,12 @@ try {
   await click("Back");
   console.log("Import, graph, moves, review and retry passed");
   // A second review with other settings is kept next to the first.
-  await click("Game details");
+  await details();
   await row("Review again").click();
   await row("Balanced").click();
   await click("Start review");
   await reviewed();
-  await click("Game details");
+  await details();
   const versions = page
     .getByRole("group", { name: "Reviews of this game" })
     .getByRole("button");
@@ -107,8 +109,8 @@ try {
     ["Stockfish · Balanced", "Stockfish · Max"],
   );
   await versions.nth(1).click();
-  await click("Game details");
-  assert.equal(await versions.nth(1).getAttribute("aria-pressed"), "true");
+  await details();
+  assert.equal(await versions.nth(1).getAttribute("aria-current"), "true");
   await click("Close");
   await go.click();
   await moves.nth(2).click();
@@ -168,7 +170,7 @@ try {
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
   }, dest);
-  await click("Game details");
+  await details();
   await click("Save with the review");
   await page.locator(".toast", { hasText: "saved" }).click();
   const saved = readFileSync(dest, "utf8");

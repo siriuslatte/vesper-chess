@@ -110,6 +110,7 @@ try {
   await room("Learn");
   const everything = page.locator(".courses > [data-tile=all]");
   await everything.click();
+  await families.first().waitFor();
   // 13 courses, and the square with every opening.
   assert.equal(await page.locator(".courses > button").count(), 14);
   assert.ok((await families.count()) > 120);
@@ -205,8 +206,8 @@ try {
     assert.ok(!text.includes("Zebras gallop"), "Lesson text left in " + e.name);
   }
   console.log("Nothing of the lesson stays on disk");
-  // The game waits while the student is somewhere else. The example game is
-  // reviewed on its first visit.
+  // The bar leads out of the bot game. The example game is reviewed on its
+  // first visit.
   await room("Games");
   await page.locator(".game[aria-current] .name").click();
   await page
@@ -223,10 +224,11 @@ try {
   await button("All openings").click();
   await everything.click();
   await families.first().click();
-  // One search for every move of the line.
+  // The variations stand in groups, and a group is closed until it is clicked.
   const list = page.locator(".variations > button");
-  await list.first().click();
+  await list.and(page.locator("[aria-expanded=false]")).first().click();
   await list.and(page.locator(".variation")).first().click();
+  // One search for every move of the line.
   await page
     .getByText(/Stockfish picked the next moves/)
     .waitFor({ timeout: patience });

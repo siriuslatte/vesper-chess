@@ -154,10 +154,15 @@ export function DuelPage({ games, theme, go, open, topics }: PageProps) {
   const offered = useMemo(() => options(games).foe, [games]),
     range = view.range || fitting(games),
     foe = offered.some(([v]) => v === view.foe) ? view.foe : "";
-  const { d, won, lost } = useMemo(() => {
+  const { d, won, lost, waiting } = useMemo(() => {
     const { from } = stretch(range),
       list = narrow(games, { ...whole, foe }).filter((g) => g.date >= from);
-    return { d: duel(list), ...turns(list) };
+    return {
+      d: duel(list),
+      ...turns(list),
+      // Only a game of this stretch can change what the page says.
+      waiting: list.findLast((g) => !g.rows.length),
+    };
   }, [games, range, foe]);
   // Habits take all the games there are, or there would never be enough.
   const habits = useMemo(() => rhythm(games), [games]);
@@ -230,7 +235,6 @@ export function DuelPage({ games, theme, go, open, topics }: PageProps) {
       }).p,
     [pick],
   );
-  const waiting = games.findLast((g) => !g.rows.length);
   /** The picture of the chosen row, the coach's words and the line below. */
   function show(): {
     field: ReactNode;

@@ -162,14 +162,13 @@ async function run(name) {
   assert.equal(await version(page), base);
   publish(next(1));
   await way.look(page);
-  await page.getByRole("button", { name: "Restart to update" }).waitFor();
+  // It stands in the bar, whatever page is open.
+  const update = page.getByRole("button", { name: "Update", exact: true });
+  await update.waitFor();
   await page.screenshot({ path: ".tmp/v-update-" + name + ".png" });
   const first = running();
   assert.equal(first.length, 1);
-  await page
-    .getByRole("button", { name: "Restart to update" })
-    .click()
-    .catch(() => {});
+  await update.click().catch(() => {});
   await until("restart", () => {
     const now = running();
     return now.length && !now.some((p) => first.includes(p));

@@ -224,7 +224,7 @@ function Repertoire({
   }, [list, book]);
   // What is picked belongs to one opening. Another one begins anew.
   const key = family.name + ":" + chosen.name,
-    [picked, pick] = useState<{ of: string; who: Who; at?: number }>(),
+    [picked, pick] = useState<{ of: string; who: Who; at?: string }>(),
     here = picked?.of === key ? picked : undefined,
     who =
       here?.who ??
@@ -234,8 +234,11 @@ function Repertoire({
         : "foe"),
     /** The moves on which the book ended are counted instead of one shown. */
     counts = !!here && here.at === undefined && x.left[who] > 0,
-    // A review that ends meanwhile can make the list shorter.
-    at = x[who][here?.at ?? 0] ? (here?.at ?? 0) : 0,
+    // A review that ends meanwhile can put the list in another order.
+    at = Math.max(
+      0,
+      x[who].findIndex((e) => e.epd === here?.at),
+    ),
     // Games that ended inside the known moves were left by nobody.
     now: Turn | undefined = x[who][at],
     { g, ply } = now || { g: list.at(-1)!.g, ply: list.at(-1)!.known },
@@ -329,7 +332,7 @@ function Repertoire({
                 (e.games > 1 ? ", " + share(e.times, e.games) : "")
               }
               aria-pressed={!counts && w === who && i === at}
-              onClick={() => pick({ of: key, who: w, at: i })}
+              onClick={() => pick({ of: key, who: w, at: e.epd })}
             >
               {e.row && <Badge name={e.row.label} />}
               <span>

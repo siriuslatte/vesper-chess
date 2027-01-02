@@ -323,11 +323,17 @@ export function verdict(c: Case): string {
       " are about equally good."
     );
   const stops = walk(c.puzzle),
-    [key, last] = [stops[1], stops.at(-1)];
+    [key, last] = [stops[1], stops.at(-1)],
+    // What the move itself already says is not said again.
+    sum = last?.text.replace(
+      /^(?:That wins|And that is) ([^.]+)\. ?/,
+      (all, what) =>
+        RegExp("(wins|delivers) " + what + "\\b").test(key?.text) ? "" : all,
+    );
   return [
     key?.text,
     // One move of a game is no whole line, so there is no sum to give.
-    c.set && last !== key ? last?.text : "",
+    c.set && last !== key ? sum : "",
   ]
     .filter(Boolean)
     .join(" ");

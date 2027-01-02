@@ -204,6 +204,10 @@
 }
 .library .chosen {
   gap: 0;
+  margin-top: auto;
+}
+.library .chosen + .acts {
+  margin-top: 0;
 }
 .library .chosen > b:has(+ button) {
   flex: 1;

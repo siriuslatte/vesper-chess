@@ -27,7 +27,7 @@
     var(--tile2) 0
   );
   color: var(--page);
-  font-size: calc(var(--half) * 1.1);
+  font-size: min(calc(var(--half) * 1.1), (100cqi - var(--first)) * 0.15);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: var(--rank);

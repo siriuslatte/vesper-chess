@@ -382,7 +382,11 @@ export function Library({
   const chosen = list.filter((c) => picked.has(c.s.id)),
     // What the buttons are about: the selected games, or the one on the board.
     some = chosen.length ? chosen : now ? [now] : [],
-    ids = some.map((c) => c.s.id);
+    ids = some.map((c) => c.s.id),
+    about = ids.join();
+  // A review that ends in the background may take a game out of this list. The
+  // question was about that game, and never goes on to the next one.
+  useLayoutEffect(() => ask(false), [about]);
   // A filter that is set does not hide.
   const held = (["side", "from", "state", "sort"] as const).some(
     (k) => view[k] !== everything[k],
@@ -657,6 +661,18 @@ export function Library({
             short(o.name),
             o.games,
           ]),
+          // The chosen one stays, also when the other filters leave none of it.
+          ...(view.opening === "any" ||
+          sum.openings.some((o) => o.name === view.opening)
+            ? []
+            : [
+                [
+                  view.opening,
+                  spelled(view.opening),
+                  short(view.opening),
+                  0,
+                ] as Options<string>[0],
+              ]),
         ])}
         {filter("speed", "Time", [
           ["any", "Any speed", "Speed"],
@@ -717,17 +733,23 @@ export function Library({
             {head}
             {games}
           </div>
-          <Say
-            title={title}
-            news={now?.s.id}
-            foot={!few && now && <Course c={now} />}
-          >
-            {says}
-          </Say>
-          {few && connect && (
-            <Rows>
-              <Row press={connect}>Connect an account</Row>
-            </Rows>
+          {/* A question or a selection takes the place of the coach. There is
+              no room for both above the buttons. */}
+          {!asking && !chosen.length && (
+            <>
+              <Say
+                title={title}
+                news={now?.s.id}
+                foot={!few && now && <Course c={now} />}
+              >
+                {says}
+              </Say>
+              {few && connect && (
+                <Rows>
+                  <Row press={connect}>Connect an account</Row>
+                </Rows>
+              )}
+            </>
           )}
         </>
       ) : (

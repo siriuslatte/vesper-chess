@@ -174,7 +174,8 @@ export function TrendPage({
       before: rated(list) && rated(old) ? level(old) : undefined,
       played: cut((l) => l.length),
       blunders: cut((l) => {
-        const done = l.filter((g) => g.rows.length);
+        // A game too short to judge is no game without a blunder.
+        const done = l.filter((g) => g.accuracy !== undefined);
         return done.reduce((s, g) => s + blundersIn(g), 0) / done.length;
       }),
       labels: labelled(list),
@@ -236,20 +237,32 @@ export function TrendPage({
     known.length && there.length,
     (i) => set({ topic: there[i] }),
   );
+  // A game that has its review already would show nothing new here.
+  const unread = games.findLast((g) => !g.rows.length);
   if (!games.length || !known.length)
     return (
       <Stage name="trends" field={<Someday />}>
         {topics}
-        <Say title={games.length ? "Your games are here" : "No games yet"}>
-          {games.length
+        <Say
+          title={
+            unread
+              ? "Your games are here"
+              : games.length
+                ? "Only short games so far"
+                : "No games yet"
+          }
+        >
+          {unread
             ? "Let’s look at one together."
-            : "Play me a game and I’ll start drawing your curve."}
+            : games.length
+              ? "Give me a longer one."
+              : "Play me a game and I’ll start drawing your curve."}
         </Say>
         <div className="acts">
           <button onClick={() => go({ room: "library", tab: "all" })}>
             Open the library
           </button>
-          <Onward waiting={games.at(-1)} go={go} />
+          <Onward waiting={unread} go={go} />
         </div>
       </Stage>
     );

@@ -61,14 +61,20 @@ export function speedOf(control: string): Speed | undefined {
 }
 const kept = new Map<
   string,
-  { pgn: string; rows?: Row[]; me: string; card: Card }
+  { pgn: string; rows?: Row[]; me: string; own: Study["own"]; card: Card }
 >();
-/** Reads a game once, and again only when it or its review has changed. */
+/** Reads a game once, and again only when it, its review or its side changed. */
 export function describe(s: Study, book: string, me: string): Card {
   const rows = s.report?.rows,
     own = rows && ownRows(s, rows),
     old = kept.get(s.id);
-  if (old && old.pgn === s.pgn && old.rows === rows && old.me === me) {
+  if (
+    old &&
+    old.pgn === s.pgn &&
+    old.rows === rows &&
+    old.me === me &&
+    old.own === s.own
+  ) {
     old.card.s = s;
     return old.card;
   }
@@ -126,7 +132,7 @@ export function describe(s: Study, book: string, me: string): Card {
       .join(" ")
       .toLowerCase(),
   };
-  kept.set(s.id, { pgn: s.pgn, rows, me, card });
+  kept.set(s.id, { pgn: s.pgn, rows, me, own: s.own, card });
   return card;
 }
 export type View = {
