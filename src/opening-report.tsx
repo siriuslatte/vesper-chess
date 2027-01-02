@@ -1,16 +1,26 @@
 // The Openings page of the Progress room: what the student plays, how it goes,
 // where the known moves end, and the positions that keep costing points.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import replyData from "../assets/replies.json";
 import often from "../assets/theory.json";
-import { Icon, Piece, type Theme } from "./art";
 import { Badge } from "./badge";
-import { Arrow, Board, Diagram } from "./board";
+import { Board } from "./board";
+import { Columns } from "./chart";
 import { Guide } from "./coach";
 import { courses } from "./courses";
-import { exercisesIn, type Mine, type PageProps } from "./games";
+import { exercisesIn, type PageProps } from "./games";
+import { Rest, Say, Seg, Stage, Switch, Wall } from "./kit";
+import { Scene } from "./lesson-art";
 import {
   better,
+  branchOf,
   depths,
   exits,
   families,
@@ -23,13 +33,14 @@ import {
   type Family,
   type Group,
   type Look,
-  type Spot,
-  type Tally,
+  type Other,
 } from "./repertoire";
-import { knownPositions, type Tree } from "./theory";
-import { walk, type Replies, type Side } from "./training";
 import { MoveLine } from "./score";
-import "./opening-report.css";
+import { knownPositions, type Tree } from "./theory";
+import { below } from "./scales";
+import { spelled, walk, type Replies, type Side } from "./training";
+import { moodOf } from "./voice";
+import "./reports.css";
 const replies = replyData as unknown as Replies;
 /** The labels of a move that cost something. */
 const wrong = ["Inaccuracy", "Mistake", "Miss", "Blunder"];
@@ -40,10 +51,24 @@ function positions(book: string) {
     shelf = { book, all: knownPositions(book, often as Tree) };
   return shelf.all;
 }
+type Who = "you" | "foe";
 /** What was looked at last, so a visit to a game does not lose the place. */
-const place: { side?: Side; family?: string; branch?: string } = {};
+const place: {
+  side?: Side;
+  family?: string;
+  branch?: string;
+  /** The weak spots: whether they are shown, of which games, and which one. */
+  weak?: boolean;
+  only?: boolean;
+  spot?: string;
+} = {};
+type Shared = PageProps & {
+  side: Side;
+  /** What every view has on top: the other pages and the two colors. */
+  head: ReactNode;
+};
 export function OpeningReport(props: PageProps) {
-  const { games, theme, book, go, train } = props;
+  const { games, book, topics } = props;
   const count = useMemo(() => {
     const mine = games.filter(opened),
       white = mine.filter((g) => g.white).length;
@@ -56,119 +81,117 @@ export function OpeningReport(props: PageProps) {
     () => looks(games, side, positions(book)),
     [games, side, book],
   );
-  const exercises = useMemo(() => exercisesIn(games), [games]);
-  const sides = (
-    <div className="sides">
-      {(["white", "black"] as const).map((s) => (
-        <button
-          key={s}
-          aria-pressed={s === side}
-          onClick={() => {
-            if (s === side) return;
-            Object.assign(place, {
-              side: s,
-              family: undefined,
-              branch: undefined,
-            });
-            setSide(s);
-          }}
-        >
-          <Piece k={s === "white" ? "K" : "k"} />
-          {s === "white" ? "White" : "Black"}
-          {!!count[s] && <small>{count[s]}</small>}
-        </button>
-      ))}
-    </div>
+  const head = (
+    <>
+      {topics}
+      <Seg
+        label="Color"
+        value={side}
+        options={(["white", "black"] as const).map(
+          (s) =>
+            [
+              s,
+              <>
+                {s === "white" ? "White" : "Black"}
+                {!!count[s] && <i>{count[s]}</i>}
+              </>,
+            ] as const,
+        )}
+        choose={(s) => {
+          if (s === side) return;
+          for (const k of ["family", "branch", "only", "spot"] as const)
+            delete place[k];
+          setSide((place.side = s));
+        }}
+      />
+    </>
   );
   return list.length ? (
-    <Report key={side} {...{ ...props, side, sides, list, exercises }} />
+    <Report key={side} {...{ ...props, side, head, list }} />
   ) : (
-    <Nothing {...{ side, sides, theme, go, train }} />
+    <Nothing {...{ ...props, side, head }} />
   );
 }
 /** Before the first game: a way to get one, and openings to begin with. */
-function Nothing({
-  side,
-  sides,
-  theme,
-  go,
-  train,
-}: Pick<PageProps, "theme" | "go" | "train"> & {
-  side: Side;
-  sides: React.ReactNode;
-}) {
-  return (
-    <div className="repertoire-none">
-      {sides}
-      <div className="card repertoire-hello">
-        <Guide />
-        <b>
-          Play a game with {side === "white" ? "White" : "Black"}. Then we’ll
-          look at how you open.
-        </b>
-        <button className="primary" onClick={() => go({ room: "bots" })}>
-          Play a bot <Icon name="arrow" />
-        </button>
-      </div>
-      <div className="courses">
+const Nothing = ({ side, head, go, train }: Shared) => (
+  <Stage
+    name="reports repertoire"
+    field={
+      <Wall across={4} label="Openings to begin with">
         {courses
           .filter((c) => c.side === side)
-          .map((c) => {
-            const sans = c.root.split(" ");
-            return (
-              <button key={c.id} onClick={() => train({ sans, side })}>
-                <Diagram
-                  p={walk(sans).history.at(-1)!}
-                  theme={theme}
-                  flip={side === "black"}
-                />
-                <span>
-                  <b>{c.name}</b>
-                </span>
-              </button>
-            );
-          })}
-      </div>
+          .map((c) => (
+            <button
+              key={c.id}
+              onClick={() => train({ sans: c.root.split(" "), side })}
+            >
+              <Scene id={c.id} />
+              <span className="name">
+                <b>{spelled(c.name)}</b>
+              </span>
+            </button>
+          ))}
+      </Wall>
+    }
+  >
+    {head}
+    <Say title={"Play a game with " + (side === "white" ? "White" : "Black")}>
+      Then we’ll look at how you open.
+    </Say>
+    <div className="acts">
+      <button className="go" onClick={() => go({ room: "bots" })}>
+        Play a bot
+      </button>
     </div>
-  );
-}
-function Report({
-  side,
-  sides,
-  list,
-  exercises,
-  theme,
-  book,
-  go,
-  open,
-  train,
-}: PageProps & {
-  side: Side;
-  sides: React.ReactNode;
-  list: Look[];
-  exercises: Set<string>;
-}) {
-  const all = useMemo(() => families(list), [list]);
-  const [name, setName] = useState(place.family),
+  </Stage>
+);
+function Report(props: Shared & { list: Look[] }) {
+  const all = useMemo(() => families(props.list), [props.list]),
+    [name, setName] = useState(place.family),
     [branch, setBranch] = useState(place.branch),
-    [wide, expand] = useState(true);
+    [weak, turn] = useState(!!place.weak);
   const found = all.find((f) => f.name === name),
     family = found || all[0],
-    chosen: Group = found?.branches.find((b) => b.name === branch) || family,
-    // "Main line" says nothing without the opening it belongs to.
-    title =
-      chosen.name === "Main line"
-        ? family.name + ": " + chosen.name
-        : chosen.name;
-  function choose(f: Family, b?: Group) {
-    // A second click on an opening closes it.
-    expand(f !== family || !!b || chosen !== family || !wide);
-    setName(f.name);
-    setBranch(b?.name);
-    Object.assign(place, { family: f.name, branch: b?.name });
-  }
-  const top = all[0].games;
-  const rows = useRef<HTMLDivElement>(null);
+    chosen: Group = found?.branches.find((b) => b.name === branch) || family;
+  return weak ? (
+    <Spots
+      {...{ ...props, family, chosen }}
+      back={() => turn((place.weak = false))}
+    />
+  ) : (
+    <Repertoire
+      {...{ ...props, all, family, chosen }}
+      choose={(f, b) => {
+        setName((place.family = f.name));
+        setBranch((place.branch = b?.name));
+      }}
+      spots={() => turn((place.weak = true))}
+    />
+  );
+}
+type Chosen = Shared & { family: Family; chosen: Group };
+/** A turn at which the known moves ended, and what to play there instead. */
+type Turn = Exit & { other?: Other };
+/** The openings of one color, and where the chosen one leaves the book. */
+function Repertoire({
+  side,
+  head,
+  all,
+  family,
+  chosen,
+  choose,
+  spots,
+  theme,
+  book,
+  open,
+  train,
+}: Chosen & {
+  all: Family[];
+  choose: (f: Family, b?: Group) => void;
+  spots: () => void;
+}) {
+  const [wide, expand] = useState(true),
+    rows = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = rows.current!;
     // After a visit to a game the opening may be far down the list.
@@ -176,497 +199,485 @@ function Report({
     // The variations of an opening must not push the other openings away.
     if (chosen === family && box.scrollHeight > box.clientHeight) expand(false);
   }, []);
-  return (
-    <div className="repertoire">
-      <div className="card repertoire-list">
-        {sides}
-        <div className="repertoire-columns" aria-hidden>
-          <small>Games</small>
-          <small>Score</small>
-          <small>Accuracy</small>
-        </div>
-        <div className="repertoire-rows" ref={rows}>
-          {all.map((f) => {
-            const on = f === family;
-            return (
-              <div key={f.name}>
-                <Line
-                  x={f}
-                  top={top}
-                  on={chosen === f}
-                  wide={on && wide}
-                  click={() => choose(f)}
-                />
-                {on &&
-                  wide &&
-                  f.branches.map((b) => (
-                    <Line
-                      key={b.name}
-                      x={b}
-                      top={top}
-                      on={chosen === b}
-                      click={() => choose(f, b)}
-                    />
-                  ))}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      <Leaving
-        key={family.name + ":" + chosen.name}
-        title={chosen.name === "Main line" ? family.name : chosen.name}
-        list={chosen.list}
-        {...{ side, theme, book, open, train }}
-      />
-      <Spots
-        list={list}
-        name={title}
-        chosen={chosen.list}
-        {...{ side, theme, exercises, go, open, train }}
-      />
-    </div>
-  );
-}
-const percent = (n?: number) => (n === undefined ? "" : Math.round(n) + "%");
-/** One opening, or without a chevron one variation of it. */
-function Line({
-  x,
-  top,
-  on,
-  wide,
-  click,
-}: {
-  x: Group;
-  /** Games of the most played opening, whose bar is the longest. */
-  top: number;
-  on: boolean;
-  wide?: boolean;
-  click: () => void;
-}) {
-  return (
-    <button
-      className={"repertoire-line" + (wide === undefined ? " part" : "")}
-      aria-expanded={wide}
-      aria-current={on || undefined}
-      onClick={click}
-    >
-      {wide !== undefined && <Icon name="down" size={16} />}
-      <span>
-        <b title={x.name}>{x.name}</b>
-        <Results x={x} top={top} />
-      </span>
-      <b title="Games">{x.games}</b>
-      <span title="Score">
-        {x.score !== undefined && (
-          <em className={x.score < 45 ? "low" : x.score < 55 ? "mid" : "high"}>
-            {percent(x.score)}
-          </em>
-        )}
-      </span>
-      {x.accuracy === undefined ? (
-        <b />
-      ) : (
-        <b title={"Accuracy in " + x.judged + " reviewed games"}>
-          {x.accuracy.toFixed(1)}
-        </b>
-      )}
-    </button>
-  );
-}
-/**
- * Wins, draws and losses. The bar is as long as the opening is popular. Games
- * without a result are missing from it.
- */
-function Results({ x, top }: { x: Tally; top: number }) {
-  const parts = (["won", "drawn", "lost"] as const).filter((k) => x[k]),
-    text = parts.map((k) => x[k] + " " + k).join(", "),
-    ended = x.won + x.drawn + x.lost;
-  if (!parts.length) return null;
-  return (
-    <i
-      className="repertoire-bar"
-      role="img"
-      aria-label={text}
-      title={text}
-      style={{ width: Math.max(8, (100 * ended) / top) + "%" }}
-    >
-      {parts.map((k) => (
-        <i key={k} className={k} style={{ flexGrow: x[k] }} />
-      ))}
-    </i>
-  );
-}
-/** Where the known moves of an opening end, on the board. */
-function Leaving({
-  title,
-  list,
-  side,
-  theme,
-  book,
-  open,
-  train,
-}: {
-  title: string;
-  list: Look[];
-  side: Side;
-} & Pick<PageProps, "theme" | "book" | "open" | "train">) {
+  const { list } = chosen;
   const x = useMemo(() => {
-    const top = (who: "you" | "foe") =>
-      exits(list, who)
-        .slice(0, 4)
-        .map((e) => ({
-          ...e,
-          // A good move needs no better one beside it.
-          other:
-            e.row && !wrong.includes(e.row.label)
-              ? undefined
-              : instead(e, book, replies),
-        }));
+    const top = (who: Who): Turn[] =>
+        exits(list, who)
+          .slice(0, 4)
+          .map((e) => ({
+            ...e,
+            // A good move needs no better one beside it.
+            other:
+              e.row && !wrong.includes(e.row.label)
+                ? undefined
+                : instead(e, book, replies),
+          })),
+      left = (who: Who) => list.filter((l) => l.left === who).length;
     return {
       you: top("you"),
       foe: top("foe"),
-      depth: depths(list),
-      left: (who: string) => list.filter((l) => l.left === who).length,
+      left: { you: left("you"), foe: left("foe") },
+      depth: depths(list, 8),
+      /** Whether the last column stands for more than its own move. */
+      later: list.some((l) => l.left && l.known >> 1 > 7),
     };
   }, [list, book]);
-  const [who, setWho] = useState<"you" | "foe">(
+  // What is picked belongs to one opening. Another one begins anew.
+  const key = family.name + ":" + chosen.name,
+    [picked, pick] = useState<{ of: string; who: Who; at?: number }>(),
+    here = picked?.of === key ? picked : undefined,
+    who =
+      here?.who ??
       // An opponent who left and never saw an answer leaves nothing to show.
-      x.you.length && (x.left("you") >= x.left("foe") || !x.foe.length)
+      (x.you.length && (x.left.you >= x.left.foe || !x.foe.length)
         ? "you"
-        : "foe",
-    ),
-    [picked, pick] = useState(0);
-  const rows = x[who],
+        : "foe"),
+    /** The moves on which the book ended are counted instead of one shown. */
+    counts = !!here && here.at === undefined,
     // A review that ends meanwhile can make the list shorter.
-    at = rows[picked] ? picked : 0,
+    at = x[who][here?.at ?? 0] ? (here?.at ?? 0) : 0,
     // Games that ended inside the known moves were left by nobody.
-    now: ((typeof rows)[number] & Exit) | undefined = rows[at],
+    now: Turn | undefined = x[who][at],
     { g, ply } = now || { g: list.at(-1)!.g, ply: list.at(-1)!.known },
     line = useMemo(() => walk(g.sans.slice(0, ply)), [g, ply]),
     p = line.history.at(-1)!,
     own = g.ucis[ply],
-    used = x.depth.findLastIndex((d) => d.you || d.foe) + 1,
-    depth = x.depth.slice(0, Math.max(8, used)),
-    most = Math.max(1, ...depth.map((d) => d.you + d.foe));
+    // Without a review the accuracy takes no room.
+    judged = all.some((f) => f.accuracy !== undefined);
   return (
-    <div className="card repertoire-leaving">
-      <div className="repertoire-board">
+    <Stage
+      name="reports repertoire"
+      field={
+        counts ? (
+          <Columns
+            name="Moves on which the book ended"
+            // A game is a square high as long as there are few.
+            most={Math.max(7, below(x.depth.map((d) => d[who])))}
+            list={x.depth.map((d) => ({
+              name: "Move " + d.move + (d.move === 8 && x.later ? "+" : ""),
+              value: d[who] || undefined,
+              title: `Move ${d.move}: you ${d.you}, opponent ${d.foe}`,
+            }))}
+          />
+        ) : (
+          <Board
+            key={key}
+            grid={p.board}
+            pos={p}
+            theme={theme}
+            flip={side === "black"}
+            last={line.ucis.at(-1)}
+            arrows={
+              now ? [now.other?.uci || own, ...(now.other ? [own] : [])] : []
+            }
+          />
+        )
+      }
+    >
+      {head}
+      <Say
+        who={
+          <Guide mood={now?.row && !counts ? moodOf(now.row.label) : "calm"} />
+        }
+        title={spelled(chosen.name === "Main line" ? family.name : chosen.name)}
+        least={4}
+        news={key + who + at + counts}
+      >
+        {!counts && (
+          <MoveLine
+            className="strip soft"
+            first={{ turn: "white", fullmoves: 1 }}
+            count={line.sans.length}
+            cell={(i) =>
+              now && who === "foe" && i === ply - 1 ? (
+                <b>{line.sans[i]}</b>
+              ) : (
+                <span>{line.sans[i]}</span>
+              )
+            }
+          />
+        )}
+        <p>
+          {counts
+            ? counted(who, x.depth, x.later)
+            : now
+              ? told(who, now, line.sans.at(-1)!)
+              : x.left.foe
+                ? "They left book and the game was over."
+                : (list.length > 1 ? "These games" : "This game") +
+                  " never left book."}
+        </p>
+      </Say>
+      {(["you", "foe"] as const).map((w) => (
+        <div key={w} className="choice exits" role="group">
+          <button
+            title={(w === "you" ? "You" : "They") + " left book"}
+            aria-pressed={counts && w === who}
+            disabled={!x.left[w]}
+            onClick={() => pick({ of: key, who: w })}
+          >
+            {w === "you" ? "You" : "They"}
+            <i>{x.left[w]}</i>
+          </button>
+          {x[w].map((e, i) => (
+            <button
+              key={e.epd}
+              title={
+                numbered(e.ply, e.played) +
+                (e.other ? `, ${e.other.kind} ${e.other.san}` : "") +
+                (e.games > 1 ? ", " + share(e.times, e.games) : "")
+              }
+              aria-pressed={!counts && w === who && i === at}
+              onClick={() => pick({ of: key, who: w, at: i })}
+            >
+              {e.row && <Badge name={e.row.label} />}
+              <span>
+                <i>{numbered(e.ply, "")}</i>
+                {e.played}
+              </span>
+              {e.games > 1 && <small>{share(e.times, e.games)}</small>}
+            </button>
+          ))}
+        </div>
+      ))}
+      <Rest ref={rows} label="Openings">
+        {all.flatMap((f) => [
+          <Line
+            key={f.name}
+            x={f}
+            judged={judged}
+            on={chosen === f}
+            wide={f === family && wide}
+            press={() => {
+              // A second click on an opening closes it.
+              expand(f !== family || chosen !== family || !wide);
+              choose(f);
+            }}
+          />,
+          ...(f === family && wide ? f.branches : []).map((b) => (
+            <Line
+              key={f.name + ":" + b.name}
+              x={b}
+              judged={judged}
+              on={chosen === b}
+              press={() => choose(f, b)}
+            />
+          )),
+        ])}
+      </Rest>
+      <div className="acts">
+        <button
+          disabled={counts}
+          onClick={() => open(g.id, now ? ply + 1 : ply)}
+        >
+          Open game
+        </button>
+        <button onClick={spots}>Weak spots</button>
+        <button
+          className="go"
+          onClick={() =>
+            train({
+              sans: [...line.sans, ...(now?.other ? [now.other.san] : [])],
+              side,
+            })
+          }
+        >
+          Train line
+        </button>
+      </div>
+    </Stage>
+  );
+}
+/** "2 of 3", or "3 times" for every time. */
+const share = (n: number, all: number) =>
+  n < all ? n + " of " + all : all + " times";
+/** One turn at which the book ended, in words. */
+function told(
+  who: Who,
+  { games, times, ply, played, other, row }: Turn,
+  theirs: string,
+) {
+  const move = <b className="kept">{numbered(ply, played)}</b>;
+  return (
+    <>
+      {who === "foe" ? (
+        <>
+          They left book {games > 1 && games + " times "}with{" "}
+          <b className="kept">{numbered(ply - 1, theirs)}</b>, and you played{" "}
+          {move}
+          {times < games && " in " + times + " of them"}.
+        </>
+      ) : times < games ? (
+        <>
+          You left book here {games} times, {times} of them with {move}.
+        </>
+      ) : (
+        <>
+          You left book {games > 1 && games + " times "}with {move}.
+        </>
+      )}{" "}
+      {other ? (
+        <>
+          <b>{other.san}</b> is{" "}
+          {other.kind === "better" ? "better" : "the usual move"}.
+        </>
+      ) : (
+        row && !wrong.includes(row.label) && "Nothing wrong with it."
+      )}
+    </>
+  );
+}
+/** On which moves it ended, in words. */
+function counted(who: Who, depth: ReturnType<typeof depths>, later: boolean) {
+  const there = depth.filter((d) => d[who]),
+    all = there.reduce((s, d) => s + d[who], 0),
+    most = Math.max(...there.map((d) => d[who])),
+    [usual, second] = there.filter((d) => d[who] === most),
+    last = there.at(-1)!.move;
+  return (
+    (who === "you" ? "You" : "They") +
+    " left book " +
+    (all > 1 ? all + " times" : "once") +
+    (!second
+      ? (there.length > 1 ? ", most often" : ",") +
+        " on move " +
+        usual.move +
+        (usual.move === 8 && later ? " or later" : "")
+      : ", between moves " + there[0].move + " and " + last) +
+    "."
+  );
+}
+/** One opening, or without `wide` one variation of it. */
+function Line({
+  x,
+  judged,
+  on,
+  wide,
+  press,
+}: {
+  x: Group;
+  judged: boolean;
+  on: boolean;
+  wide?: boolean;
+  press: () => void;
+}) {
+  const ends = (["won", "drawn", "lost"] as const).filter((k) => x[k]),
+    results = ends.map((k) => x[k] + " " + k).join(", ");
+  return (
+    <button
+      className={"entry" + (wide === undefined ? " part" : "")}
+      aria-expanded={wide}
+      aria-current={on || undefined}
+      onClick={press}
+    >
+      {x.score !== undefined && (
+        <span className="lead" title={results}>
+          {ends.map((k) => (
+            <i key={k} className={k} style={{ flexGrow: x[k] }} />
+          ))}
+          <b>{Math.round(x.score)}%</b>
+        </span>
+      )}
+      <b>{spelled(x.name)}</b>
+      <span className="note">
+        {/* One or two games are told by how they ended. */}
+        {x.score === undefined && x.won + x.drawn + x.lost === x.games
+          ? results
+          : x.games + (x.games > 1 ? " games" : " game")}
+        {judged && (
+          <b
+            title={
+              x.accuracy === undefined
+                ? undefined
+                : "Accuracy in " + x.judged + " reviewed games"
+            }
+          >
+            {x.accuracy?.toFixed(1)}
+          </b>
+        )}
+      </span>
+    </button>
+  );
+}
+const PAGE = 12;
+/** The positions that cost the most points, one of them on the board. */
+function Spots({
+  games,
+  list,
+  side,
+  head,
+  family,
+  chosen,
+  theme,
+  go,
+  open,
+  train,
+  back,
+}: Chosen & { list: Look[]; back: () => void }) {
+  const exercises = useMemo(() => exercisesIn(games), [games]),
+    [only, setOnly] = useState(!!place.only),
+    [spot, pick] = useState(place.spot),
+    [shown, show] = useState(PAGE);
+  const from = only ? chosen.list : list,
+    spots = useMemo(() => weakSpots(from, exercises), [from, exercises]),
+    // One session of the mistake room holds forty exercises.
+    ids = spots.flatMap((x) => x.exercise || []).slice(0, 40),
+    x = spots.find((s) => s.epd === spot) || spots[0];
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector(".modal")) back();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  const end = chosen.list.at(-1)!,
+    { g, ply } = x || { g: end.g, ply: end.known },
+    line = useMemo(() => walk(g.sans.slice(0, ply)), [g, ply]),
+    p = line.history.at(-1)!,
+    best = useMemo(() => x && better(x), [x]),
+    learn = () => train({ sans: [...line.sans, best!], side }),
+    practice = (only: string[]) => () =>
+      go({ room: "puzzles", mode: "mistakes", only });
+  // No review yet, or nothing in it to work on.
+  const next = from.findLast(({ g }) => !g.rows.length)?.g,
+    reviewed = from.some(({ g }) => g.rows.length);
+  return (
+    <Stage
+      name="reports repertoire"
+      field={
         <Board
+          key={x?.epd}
           grid={p.board}
           pos={p}
           theme={theme}
           flip={side === "black"}
           last={line.ucis.at(-1)}
-          arrows={
-            now ? [now.other?.uci || own, ...(now.other ? [own] : [])] : []
+          arrows={x ? [x.row.best.pv[0], g.ucis[ply]] : []}
+        />
+      }
+    >
+      {head}
+      {x ? (
+        <Say
+          who={<Guide mood={moodOf(x.row.label)} />}
+          badge={x.row.label}
+          title={
+            <>
+              {numbered(ply, x.played)} <small>{spelled(g.family)}</small>
+            </>
           }
-        />
-      </div>
-      <div className="repertoire-side">
-        <h3 title={title}>{title}</h3>
-        <MoveLine
-          className="repertoire-moves"
-          first={{ turn: "white", fullmoves: 1 }}
-          count={line.sans.length}
-          cell={(i) => (
-            <span
-              className={who === "foe" && i === ply - 1 && now ? "left" : ""}
-            >
-              {line.sans[i]}
-            </span>
-          )}
-        />
-        <div className="sides repertoire-who">
-          {(["you", "foe"] as const).map((w) => (
-            <button
-              key={w}
-              title={(w === "you" ? "You" : "They") + " left book"}
-              aria-pressed={w === who && !!now}
-              disabled={!x[w].length}
-              onClick={() => {
-                setWho(w);
-                pick(0);
-              }}
-            >
-              <i className={w} />
-              <span>
-                {w === "you" ? "You" : "They"} left<span> book</span>
-              </span>
-              <b>{x.left(w)}</b>
-            </button>
-          ))}
-        </div>
-        <div className="repertoire-exits">
-          {rows.map((e, i) => (
-            <button key={e.epd} aria-pressed={i === at} onClick={() => pick(i)}>
-              <span className={e.other ? "played" : "other"}>
-                {e.row && <Badge name={e.row.label} />}
-                {numbered(e.ply, e.played)}
-              </span>
-              <span className="other">
-                {e.other && (
-                  <>
-                    <Badge name={e.other.kind === "better" ? "Best" : "Book"} />
-                    {e.other.san}
-                  </>
-                )}
-              </span>
-              <b>
-                {e.games > 1 &&
-                  (e.times < e.games
-                    ? e.times + " of " + e.games
-                    : e.games + "×")}
-              </b>
-            </button>
-          ))}
-        </div>
-        <div className="repertoire-depth" hidden={!used}>
-          {depth.map((d) => (
-            <div
-              key={d.move}
-              title={
-                "Move " + d.move + ": you " + d.you + ", opponent " + d.foe
-              }
-            >
-              <span>
-                {(["foe", "you"] as const).map(
-                  (w) =>
-                    !!d[w] && (
-                      <i
-                        key={w}
-                        className={w}
-                        style={{ height: (100 * d[w]) / most + "%" }}
-                      />
-                    ),
-                )}
-              </span>
-              <small>{d.move}</small>
+          least={4}
+          news={x.epd}
+          foot={
+            <div className="steps">
+              <button onClick={learn}>Train line</button>
+              {x.exercise && (
+                <button onClick={practice([x.exercise])}>
+                  Practice this one
+                </button>
+              )}
             </div>
-          ))}
-        </div>
-        <div className="repertoire-actions">
-          <button
-            className="primary"
-            onClick={() =>
-              train({
-                sans: [...line.sans, ...(now?.other ? [now.other.san] : [])],
-                side,
-              })
-            }
-          >
-            Train line
-          </button>
-          <button
-            className="outline"
-            onClick={() => open(g.id, now ? ply + 1 : ply)}
-          >
-            Open game
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-const PAGE = 12;
-/** The positions that cost the most points. */
-function Spots({
-  list,
-  name,
-  chosen,
-  side,
-  theme,
-  exercises,
-  go,
-  open,
-  train,
-}: {
-  list: Look[];
-  /** The opening chosen in the list, and its games. */
-  name: string;
-  chosen: Look[];
-  side: Side;
-  exercises: Set<string>;
-} & Pick<PageProps, "theme" | "go" | "open" | "train">) {
-  const [only, setOnly] = useState(false),
-    [shown, show] = useState(PAGE);
-  const from = only ? chosen : list,
-    spots = useMemo(() => weakSpots(from, exercises), [from, exercises]),
-    // One session of the mistake room holds forty exercises.
-    ids = spots.flatMap((x) => x.exercise || []).slice(0, 40);
-  return (
-    <section className="repertoire-weak">
-      <div className="repertoire-weak-head">
-        <h2>Weak spots</h2>
-        <div className="sides" hidden={!list.some((x) => x.turns.length)}>
-          {[false, true].map((o) => (
-            <button
-              key={String(o)}
-              aria-pressed={o === only}
-              onClick={() => {
-                setOnly(o);
-                show(PAGE);
-              }}
-            >
-              {o ? name : "All openings"}
+          }
+        >
+          <p>
+            <b>{best}</b> is better.
+            {x.reached > 1 &&
+              " You went wrong here in " +
+                (x.wrong < x.reached
+                  ? x.wrong + " of " + x.reached
+                  : "all " + x.reached) +
+                " games."}
+          </p>
+        </Say>
+      ) : (
+        <Say
+          who={<Guide mood={reviewed ? "happy" : "calm"} />}
+          title="Weak spots"
+        >
+          {reviewed
+            ? "Your opening moves hold up well here."
+            : "Let’s review one of these games and see where your opening goes wrong."}
+        </Say>
+      )}
+      {(x || only) && (
+        <Switch
+          on={only}
+          turn={(on) => {
+            setOnly((place.only = on));
+            show(PAGE);
+          }}
+        >
+          Only{" "}
+          {spelled(
+            // "Main line" says nothing without its opening.
+            chosen.name === "Main line"
+              ? family.name + ": " + chosen.name
+              : chosen.name,
+          )}
+        </Switch>
+      )}
+      {x && (
+        <Rest label="Weak spots">
+          {spots.slice(0, shown).map((s) => {
+            const played = numbered(s.ply, s.played);
+            return (
+              <button
+                key={s.epd}
+                className="entry"
+                aria-label={played + ", better " + better(s)}
+                aria-current={s === x || undefined}
+                onClick={() => pick((place.spot = s.epd))}
+              >
+                <span className="lead">
+                  <Badge name={s.row.label} />
+                </span>
+                <b>{played}</b>
+                <span className="flow">
+                  {spelled(
+                    !only
+                      ? s.g.family
+                      : chosen === family
+                        ? branchOf(s.g.opening)
+                        : "",
+                  )}
+                </span>
+                {s.reached > 1 && (
+                  <span className="note">{share(s.wrong, s.reached)}</span>
+                )}
+              </button>
+            );
+          })}
+          {spots.length > shown && (
+            <button className="entry" onClick={() => show(shown + PAGE)}>
+              <b>Show more</b>
             </button>
-          ))}
-        </div>
-        <div className="spacer" />
-        {!!ids.length && (
-          <button
-            className="primary"
-            onClick={() => go({ room: "puzzles", mode: "mistakes", only: ids })}
-          >
-            <Icon name="target" />
+          )}
+        </Rest>
+      )}
+      <div className="acts">
+        {x && <button onClick={() => open(g.id, ply + 1)}>Open game</button>}
+        <button onClick={back}>Openings</button>
+        {ids.length ? (
+          <button className="go" onClick={practice(ids)}>
             Practice {ids.length}
           </button>
-        )}
-      </div>
-      {spots.length ? (
-        <div className="repertoire-spots">
-          {spots.slice(0, shown).map((x) => (
-            <Weak
-              key={x.epd}
-              x={x}
-              {...{ side, theme }}
-              look={() => open(x.g.id, x.ply + 1)}
-              practice={
-                x.exercise
-                  ? () =>
-                      go({
-                        room: "puzzles",
-                        mode: "mistakes",
-                        only: [x.exercise!],
-                      })
-                  : undefined
-              }
-              train={train}
-            />
-          ))}
-        </div>
-      ) : (
-        <NoSpots games={from.map((x) => x.g)} go={go} />
-      )}
-      {spots.length > shown && (
-        <button
-          className="outline repertoire-more"
-          onClick={() => show(shown + PAGE)}
-        >
-          Show more <Icon name="down" />
-        </button>
-      )}
-    </section>
-  );
-}
-/** No review yet, or nothing in it to work on. */
-function NoSpots({ games, go }: { games: Mine[] } & Pick<PageProps, "go">) {
-  const next = games.findLast((g) => !g.rows.length),
-    reviewed = games.some((g) => g.rows.length);
-  return (
-    <div className="card repertoire-hello">
-      <Guide mood={reviewed ? "happy" : "calm"} />
-      <b>
-        {reviewed
-          ? "Your opening moves hold up well here."
-          : "Let’s review one of these games and see where your opening goes wrong."}
-      </b>
-      {next ? (
-        <button
-          className="primary"
-          onClick={() => go({ room: "review", id: next.id })}
-        >
-          Review a game <Icon name="arrow" />
-        </button>
-      ) : (
-        <button className="primary" onClick={() => go({ room: "openings" })}>
-          Learn a line <Icon name="arrow" />
-        </button>
-      )}
-    </div>
-  );
-}
-/** The middle of a square on a board seen from one side. */
-const middle = (s: string, side: Side): [number, number] => {
-  const x = s.charCodeAt(0) - 96.5,
-    y = +s[1] - 0.5;
-  return side === "white" ? [x, 8 - y] : [8 - x, y];
-};
-function Weak({
-  x,
-  side,
-  theme,
-  look,
-  practice,
-  train,
-}: {
-  x: Spot;
-  side: Side;
-  theme: Theme;
-  look: () => void;
-  practice?: () => void;
-} & Pick<PageProps, "train">) {
-  const line = useMemo(() => walk(x.g.sans.slice(0, x.ply)), [x]),
-    best = useMemo(() => better(x), [x]),
-    played = numbered(x.ply, x.played);
-  return (
-    <article className="repertoire-spot">
-      <button
-        className="repertoire-look"
-        aria-label={played + ", better " + best + ", open the game"}
-        onClick={look}
-      >
-        <span className="repertoire-mini">
-          <Diagram
-            p={line.history.at(-1)!}
-            theme={theme}
-            flip={side === "black"}
-            last={line.ucis.at(-1)}
-          />
-          <svg viewBox="0 0 8 8" aria-hidden>
-            {[x.row.best.pv[0], x.g.ucis[x.ply]].map((m, i) => (
-              <Arrow
-                key={i}
-                tone={i ? "threat" : "best"}
-                from={middle(m.slice(0, 2), side)}
-                to={middle(m.slice(2, 4), side)}
-              />
-            ))}
-          </svg>
-        </span>
-        <span className="repertoire-facts">
-          <small>{x.g.family}</small>
-          <span className="played">
-            <Badge name={x.row.label} />
-            {played}
-          </span>
-          <span className="other">
-            <Badge name="Best" />
-            {best}
-          </span>
-          {x.reached > 1 && (
-            <small className="often">
-              {x.wrong < x.reached && x.wrong + " of "}
-              {x.reached} games
-            </small>
-          )}
-        </span>
-      </button>
-      <div className="repertoire-do">
-        {practice && (
-          <button className="outline" onClick={practice}>
-            <Icon name="target" size={16} />
-            Practice
+        ) : x ? (
+          <button className="go" onClick={learn}>
+            Train line
+          </button>
+        ) : next ? (
+          <button
+            className="go"
+            onClick={() => go({ room: "review", id: next.id })}
+          >
+            Review a game
+          </button>
+        ) : (
+          <button className="go" onClick={() => go({ room: "openings" })}>
+            Learn a line
           </button>
         )}
-        <button
-          className="outline"
-          onClick={() => train({ sans: [...line.sans, best], side })}
-        >
-          <Icon name="books" size={16} />
-          Train line
-        </button>
       </div>
-    </article>
+    </Stage>
   );
 }

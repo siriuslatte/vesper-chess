@@ -1,6 +1,6 @@
 {
   "name": "vesper-chess",
-  "version": "1.11.0",
+  "version": "2.0.0",
   "main": "dist/boot.cjs",
   "directories": {
     "doc": "docs",
@@ -30,6 +30,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/special-gothic": "^6.0.1",
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

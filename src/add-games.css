@@ -1,0 +1,21 @@
+.paste {
+  flex: 1;
+  margin: 0 var(--pad) 1rem calc(var(--first) + 0.5rem);
+  outline: 0;
+  resize: none;
+  user-select: text;
+}
+.over > progress {
+  appearance: none;
+  flex: none;
+  width: 100%;
+  height: var(--half);
+  background: var(--tile2);
+}
+.over > progress::-webkit-progress-bar {
+  background: var(--tile2);
+}
+.over > progress::-webkit-progress-value {
+  background: var(--ink);
+  transition: width 0.2s;
+}

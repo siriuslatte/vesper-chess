@@ -1,331 +1,244 @@
-.library {
-  height: calc(100dvh - 62px);
-  padding: clamp(12px, 2vh, 22px) clamp(14px, 2.4vw, 40px) 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 1500px;
-  margin: auto;
-}
-.library .sides button {
-  gap: 8px;
-  padding: 8px 13px;
-}
-.library .sides small {
-  padding: 1px 7px;
-  border-radius: 20px;
-  background: var(--surface);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.games {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(370px, 1fr));
-  align-content: start;
-  gap: 12px;
-  overflow: auto;
-  padding: 3px 5px 20px 2px;
-}
-.game {
-  display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
-  justify-content: stretch;
-  align-items: stretch;
-  gap: 15px;
-  padding: 11px;
-  text-align: left;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  /* The border does not fade in: many cards pass under a still pointer while
-     the list scrolls, and each would be drawn again in every frame. */
-  transition: transform 0.16s;
-}
-.game:hover {
-  transform: translateY(-2px);
-  border-color: var(--green);
-}
-.game .diagram {
-  border-radius: 6px;
-  overflow: hidden;
-  align-self: start;
-}
-.game-text {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.game .player {
+/* The student's games. */
+.library .find > label {
+  justify-content: flex-start;
+  gap: 0.5rem;
   padding: 0;
-  margin: 0;
-  height: auto;
-  min-height: 24px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-}
-.game .player b {
-  color: #eef1eb;
-  font-size: inherit;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.player.won b {
-  font-weight: 750;
-}
-.game .player strong {
-  margin-left: auto;
-  font-size: 14px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--surface);
-  font-variant-numeric: tabular-nums;
-}
-.game-more {
-  color: var(--muted);
   font-weight: 400;
-  font-size: 13.5px;
-  white-space: nowrap;
+}
+.library .find > :last-child {
+  flex: 0 0 35%;
+}
+.library .find > label + button:not(:last-child) {
+  flex: 0 0 5rem;
+}
+.library .find .sign {
+  margin: 0 calc((var(--first) - 1.375rem) / 2);
+}
+
+/* On a wide panel all filters stand in one line. A narrow one has four of
+   them there, and the others in a second line. */
+.library .filters {
+  flex-wrap: wrap;
+  height: auto;
+}
+.library .filters > * {
+  flex: 1 1 0;
+  min-width: calc-size(max-content, min(size, 12rem));
+  height: var(--half);
+}
+.library .filters span {
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-top: 2px;
 }
-.game-foot {
-  display: flex;
-  align-items: center;
+.library .filters option {
   justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  font-size: 12.5px;
+  gap: 1.5rem;
 }
-.game-foot em {
+.library .filters > ::picker-icon {
   margin: 0;
-  font-style: normal;
-  color: var(--muted);
 }
-.game-foot em.done {
-  color: var(--green);
+@container panel (width < 50rem) {
+  .library .filters > ::picker-icon {
+    display: none;
+  }
 }
-.game-foot em.part {
-  color: #edc06b;
+@container panel (width < 38rem) {
+  .library .filters::after {
+    content: "";
+    order: 1;
+    flex: 0 0 100%;
+  }
+  .library .filters > .rare {
+    order: 2;
+  }
+  .library .filters:not([data-spread]) > .rare {
+    display: none;
+  }
 }
-.library .empty {
-  margin: auto;
-  text-align: center;
+@container panel (width >= 38rem) {
+  .library .filters > .unfold {
+    display: none;
+  }
 }
-.game .disc {
-  width: 11px;
-  height: 11px;
-  border: 1px solid #8a9086;
-  border-radius: 3px;
-  background: #f5f4ed;
-  flex: none;
-}
-.game .disc.black {
-  border-color: #8a9086;
-  background: #141610;
-}
-/* How many reviews are new, filters and what can be done with several games
-   at once. */
-.library .sides .hot,
-.count {
-  background: #e6a25e;
-  color: #2b210e;
-}
-.count {
-  min-width: 19px;
-  padding: 1px 6px;
-  border-radius: 20px;
-  font-size: 11.5px;
-  font-style: normal;
-  font-weight: 800;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.shelf-filters {
+
+/* A game: the face selects it, and the rest of the row chooses it. */
+.library .game {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  height: var(--half);
 }
-.shelf-filters select {
-  padding: 8px 10px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+.library .game[data-tall] {
+  height: var(--rank);
 }
-.shelf-filters .set {
-  border-color: var(--green);
-  color: var(--green);
+.library .game:hover {
+  background: var(--tile);
 }
-.shelf-filters .clear {
-  padding: 7px 10px;
-  color: var(--muted);
-  font-size: 13px;
+.library .game[data-ink] {
+  background: var(--ink);
+  color: var(--page);
 }
-.library .due {
-  flex: none;
+.library .game[data-ink] :is(.good, .bad, .soft, .when) {
+  color: inherit;
 }
-.game {
+.library .game[data-ink] :focus-visible {
+  outline-color: var(--page);
+}
+.library .pick {
   position: relative;
-  cursor: pointer;
+  flex: 0 0 var(--first);
 }
-.game.picked {
-  border-color: var(--green);
-  background: #262e22;
+.library .pick > .face {
+  width: 100%;
+  height: 100%;
 }
-.game.fresh::after {
-  content: "";
+.library .pick > .sign {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #e6a25e;
+  inset: 0;
+  margin: auto;
+  visibility: hidden;
 }
-.game .pick {
-  position: absolute;
-  top: 7px;
-  left: 7px;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 2px solid #ffffffd9;
-  border-radius: 50%;
-  background: #101614a6;
-  opacity: 0;
-  transition: opacity 0.12s;
+.library .pick:is(:hover, :focus-visible, [aria-pressed="true"]) > .face {
+  visibility: hidden;
 }
-.game:hover .pick,
-.game:focus-within .pick,
-.games:has(.picked) .pick {
-  opacity: 1;
+.library .pick:is(:hover, :focus-visible, [aria-pressed="true"]) > .sign {
+  visibility: visible;
 }
-.game .pick[aria-pressed="true"] {
-  border-color: var(--green);
-  background: var(--green)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2324301f' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E")
-    center / 15px no-repeat;
+.library .name {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  padding: 0 var(--pad) 0 0.5rem;
+  white-space: nowrap;
 }
-.game .put {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  padding: 6px;
-  color: var(--muted);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.game:hover .put,
-.game:focus-within .put {
-  opacity: 1;
-}
-/* The date makes room for that button. */
-.game:hover .game-foot,
-.game:focus-within .game-foot {
-  padding-right: 24px;
-}
-.game .put:hover {
-  color: #edf1ea;
-}
-.game-tags {
+.library .name > span {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  gap: 0 0.625rem;
 }
-.game-tags i {
-  padding: 1px 8px;
-  border-radius: 20px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 11.5px;
-  font-style: normal;
+.library .name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.library .game :is(.good, .bad, .new),
+.library .mark {
   font-weight: 600;
 }
-.game-tags .won,
-.game-tags .lost,
-.game-tags .drawn {
-  text-transform: capitalize;
+.library .mark {
+  min-width: 2.5rem;
+  text-align: right;
 }
-.game-tags .won {
-  background: #2e422f;
-  color: #b1d98c;
+.library .games:not(.marked) .mark {
+  display: none;
 }
-.game-tags .lost {
-  background: #472e2b;
-  color: #eda093;
+.library .when {
+  color: var(--soft);
+  text-align: right;
 }
-.game-tags .drawn {
-  background: #3b3e39;
-  color: #d6d9d0;
+.library .new {
+  color: var(--bad);
 }
-.games .rest {
-  grid-column: 1 / -1;
-  justify-self: center;
-}
-.library .empty .guide {
-  width: 84px;
-}
-.chosen {
+/* What has no room in its row is left out. Two names come before two numbers. */
+.library :is(.fits, .two) {
   display: flex;
-  align-items: center;
-  gap: 9px;
+  flex-wrap: wrap;
+  height: 1.5rem;
+  overflow: hidden;
+  /* For the tests: there may be more of it than one sees. */
+  text-overflow: ellipsis;
+}
+.library .fits {
+  flex: 1;
+  white-space: pre;
+}
+.library .fits::before {
+  content: "";
+  height: 100%;
+}
+.library .fits ~ * {
   flex: none;
-  margin-bottom: 16px;
-  padding: 9px 10px 9px 17px;
-  border: 1px solid #4e5f3d;
-  border-radius: 13px;
-  background: #2a3326;
 }
-.chosen > button:not(.outline) {
-  color: var(--muted);
+.library .two > b {
+  max-width: calc(100% - 4rem);
 }
-.danger {
-  color: #eda093;
+/* The course of a game has room in its row on a wide panel, and beside the
+   coach on a narrow one. */
+.library .course > path {
+  stroke: var(--soft);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
-.outline.danger:hover {
-  background: #472e2b;
+.library .foot > .course {
+  width: 100%;
+  height: 70%;
 }
-.shell > header nav .count {
-  margin-left: -2px;
-  font-size: 11.5px;
+.library .game .course {
+  height: 1.25rem;
+  margin-top: 0.25rem;
 }
-.more-news {
-  gap: 8px;
-  padding: 8px 12px;
-  font-size: 13.5px;
-}
-@media (min-width: 1700px) {
-  .library {
-    max-width: 1680px;
-  }
-  .games:not(.roomy, .large) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .games:not(.roomy, .large) .game {
-    grid-template-columns: 172px minmax(0, 1fr);
-  }
-  .game .player {
-    font-size: 17px;
-  }
-  .game-more {
-    font-size: 14px;
-  }
-  .game-foot,
-  .game-foot small {
-    font-size: 13.5px;
-  }
-  .game-tags i {
-    font-size: 12.5px;
+@container panel (width < 38rem) {
+  .library .game .course {
+    display: none;
   }
 }
-@media (max-height: 800px) {
-  .library {
-    gap: 11px;
+@container panel (width >= 38rem) {
+  .library .foot > .course {
+    display: none;
+  }
+}
+
+/* What the games add up to, and the lines between the months. */
+.library .band {
+  gap: 0.625rem;
+}
+.library .shelf-date {
+  font-weight: 400;
+}
+@container panel (width < 30rem) {
+  .library .long {
+    display: none;
+  }
+}
+.library .fits > .spark {
+  flex: 1 0 4rem;
+  max-width: 9rem;
+  margin-left: auto;
+  padding-left: 0.75rem;
+}
+.library .chosen {
+  gap: 0;
+}
+.library .chosen > b:has(+ button) {
+  flex: 1;
+}
+.library .chosen:has(> .soft) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  height: var(--rank);
+}
+/* A button in a row is a field at its end. */
+.library .entry > button {
+  align-self: stretch;
+  padding: 0 1rem;
+  background: var(--tile);
+  font-weight: 600;
+}
+.library .entry > button:last-child {
+  margin-right: calc(-1 * var(--pad));
+  padding-right: var(--pad);
+  background: var(--tile2);
+}
+.library .entry > button:enabled:hover {
+  background: var(--hover);
+}
+/* On a wide panel the days of a long list have a column of their own. */
+.library .when:not(.new) {
+  display: none;
+}
+@container panel (width >= 38rem) {
+  .library .dated .when {
+    display: block;
+    width: 6rem;
+  }
+  .library .dated .band > .mark {
+    margin-right: 6.625rem;
   }
 }

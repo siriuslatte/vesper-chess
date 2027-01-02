@@ -1,21 +1,32 @@
 // The overview of the Progress room: accuracy and rating from game to game,
-// and where the points of a stretch of games went.
-import { useDeferredValue, useMemo, useState } from "react";
-import { Icon, Piece } from "./art";
-import { Badge, colorOf } from "./badge";
-import { Spark } from "./bits";
-import { Diagram } from "./board";
-import { Chart, Columns, Delta, Tally, type Dot } from "./chart";
+// and where the points of a stretch of games went. The list has the numbers,
+// and the chosen one is drawn on the squares beside it.
+import {
+  Fragment,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { Icon } from "./art";
+import { Beginning, Diagram } from "./board";
+import { Chart, Columns, Delta, Squares, type Dot } from "./chart";
 import { Guide } from "./coach";
 import type { Mine, PageProps } from "./games";
-import { steady } from "./scales";
+import { Row, Rows, Say, Seg, Stage } from "./kit";
+import { below, steady } from "./scales";
 import { describe } from "./shelf";
 import { speedName } from "./sync";
+import { spelled } from "./training";
 import {
   compared,
+  enough,
+  few,
   fitting,
   frame,
   labelled,
+  levelOf,
   measured,
   narrow,
   options,
@@ -26,16 +37,27 @@ import {
   settle,
   slices,
   spots,
+  stretch,
+  sum as summed,
   whole,
   type Choice,
   type Metric,
   type Part,
   type Range,
+  type Spot,
 } from "./trends";
 import "./trends.css";
-type View = { range?: Range; metric: Metric; choice: Choice; pool?: string };
+/** What a row of the list shows on the left. */
+type Topic = Metric | "score" | "games" | "blunders" | "moves";
+type View = {
+  range?: Range;
+  topic?: Topic;
+  /** Which of its pictures each of them shows, when it has several. */
+  look: Partial<Record<Topic, string>>;
+  choice: Choice;
+};
 // Kept while the app runs, so a look at a game leads back to the same view.
-let last: View = { metric: "accuracy", choice: whole };
+let last: View = { look: {}, choice: whole };
 /** No games yet, for the first picture of the page. */
 const none: Mine[] = [];
 const date = (at: number, year = false) =>
@@ -46,25 +68,78 @@ const date = (at: number, year = false) =>
   });
 const word = (g: Mine) =>
   g.score === 1 ? "won" : g.score === 0 ? "lost" : g.score ? "drawn" : "";
+export const one = (n: number) => n.toFixed(1);
 const shown = (metric: Metric, value: number) =>
-  metric === "accuracy" ? value.toFixed(1) : String(Math.round(value));
+  metric === "accuracy" ? one(value) : String(Math.round(value));
+/** A move or a day in a sentence, which stays on one line. */
+export const kept = (words: string) => words.replace(" ", "\u00a0");
+/** How often something comes up in a game, as short as it can be said. */
+export const each = (n: number) =>
+  n >= 9.95 || !n ? String(Math.round(n)) : n < 0.05 ? "<0.1" : one(n);
+/** "since October", or with the year when that is another one. */
+function since(at: number) {
+  const then = new Date(at),
+    now = new Date(),
+    months =
+      12 * (now.getFullYear() - then.getFullYear()) +
+      now.getMonth() -
+      then.getMonth();
+  return months < 1
+    ? "this month"
+    : "since " +
+        then.toLocaleDateString("en", {
+          month: "long",
+          year: months > 11 ? "numeric" : undefined,
+        });
+}
+/**
+ * The last game of each thirtieth of the time. A line through all of many games
+ * is a scribble, and through these it still goes from one rating to another.
+ */
+function thinned(list: Spot[]) {
+  const from = list[0].at,
+    span = list.at(-1)!.at - from || 1;
+  return [
+    ...new Map(
+      list.map((p) => [Math.ceil((30 * (p.at - from)) / span), p]),
+    ).values(),
+  ];
+}
 const filters: [keyof Choice, string, string][] = [
   ["side", "Color", "Both colors"],
   ["speed", "Speed", "Any speed"],
   ["family", "Opening", "Any opening"],
   ["foe", "Opponent", "People and bots"],
 ];
-export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
+/** What the games, or each of them, are divided into. */
+const division = ([p]: Part[]) =>
+  p.id === "white" ? "Colors" : p.id in speedName ? "Speeds" : "Phases";
+const blundersIn = (g: Mine) =>
+  g.rows.filter((r) => r.white === g.white && r.label === "Blunder").length;
+export function TrendPage({
+  games,
+  theme,
+  book,
+  me,
+  go,
+  open,
+  topics,
+}: PageProps) {
   const [view, setView] = useState(last),
     set = (patch: Partial<View>) => {
       last = { ...view, ...patch };
       setView(last);
     };
   const offered = useMemo(() => options(games), [games]),
-    known = useMemo(() => measured(games), [games]),
+    known = useMemo(() => measured(games).reverse(), [games]),
     choice = settle(view.choice, offered),
     range = view.range || fitting(games),
-    metric = known.includes(view.metric) ? view.metric : known[0];
+    there: Topic[] = [
+      ...known,
+      "score",
+      "games",
+      ...(known.includes("accuracy") ? (["blunders", "moves"] as const) : []),
+    ];
   const picked = useMemo(
     () => narrow(games, choice),
     [games, choice.side, choice.speed, choice.family, choice.foe],
@@ -73,40 +148,62 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
     const now = Date.now(),
       { list, sum, was } = compared(picked, range, now, games[0]?.date),
       { from, to } = frame(list, range, now),
-      cut = (value: (l: Mine[]) => number) => slices(list, from, to, 12, value);
+      { from: start, before = start } = stretch(range, now),
+      old = picked.filter((g) => g.date >= before && g.date < start),
+      // Single games lie hundreds of points apart, so it takes twice as many.
+      rated = (l: Mine[]) =>
+        l.filter((g) => g.rating !== undefined).length >= 2 * enough,
+      // No game is measured closer than to ten points.
+      level = (l: Mine[]) => {
+        const n = levelOf(l);
+        return n && Math.round(n / 10) * 10;
+      };
+    /** One number for each eighth of the time. */
+    const cut = (value: (l: Mine[]) => number) =>
+      slices(list, from, to, 8, value).map((value, i) => ({
+        name: date(from + (i * (to - from)) / 8),
+        value: Number.isNaN(value) ? undefined : value,
+      }));
     return {
       list,
       sum,
       was,
       from,
       to,
+      level: level(list),
+      before: rated(list) && rated(old) ? level(old) : undefined,
       played: cut((l) => l.length),
-      marks: list.flatMap((g) => g.accuracy ?? []).slice(-15),
       blunders: cut((l) => {
         const done = l.filter((g) => g.rows.length);
-        return done.length
-          ? done.reduce(
-              (s, g) =>
-                s +
-                g.rows.filter(
-                  (r) => r.white === g.white && r.label === "Blunder",
-                ).length,
-              0,
-            ) / done.length
-          : 0;
+        return done.reduce((s, g) => s + blundersIn(g), 0) / done.length;
       }),
       labels: labelled(list),
       kinds: pools(list),
       rating: ratingName(pools(games)),
     };
   }, [games, picked, range]);
-  // The page stands before the accuracy of every phase is worked out.
-  const seen = useDeferredValue(x.list, none),
+  // Until one is chosen, it is the first curve that has a few games, or any.
+  // Without one, the last says what is missing.
+  const has = (least: number) =>
+      known.find((m) => spots(x.list, m, x.kinds[0]?.id).length >= least),
+    topic =
+      there.find((t) => t === view.topic) ??
+      has(few) ??
+      has(1) ??
+      known.at(-1) ??
+      there[0],
+    metric = known.find((m) => m === topic);
+  // Asked for only when it is shown, and the page does not wait for it.
+  const wanted = topic === "accuracy" && view.look.accuracy ? x.list : none,
+    seen = useDeferredValue(wanted, none),
     split = useMemo(() => parts(x.list, seen === x.list), [x.list, seen]);
-  const pool = x.kinds.find((p) => p.id === view.pool) || x.kinds[0];
-  const { dots, line } = useMemo(() => {
-    const list = metric ? spots(x.list, metric, pool?.id) : [];
+  const pool = x.kinds.find((p) => p.id === view.look.elo) || x.kinds[0];
+  const { dots, line, exact, drawn, top } = useMemo(() => {
+    const list: Spot[] = metric ? spots(x.list, metric, pool?.id) : [],
+      // A rating is a running average already. Single games are not.
+      exact = metric === "elo" && list.length <= 40;
     return {
+      exact,
       dots: list.map((p): Dot => ({
         id: p.g.id,
         at: p.at,
@@ -115,55 +212,231 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
         name: [
           date(p.at),
           [word(p.g), "against", p.g.foe].filter(Boolean).join(" "),
-          shown(metric, p.value),
+          shown(metric!, p.value),
         ].join(", "),
       })),
-      // A rating is a running average already. Single games are not.
-      line: metric === "elo" ? list : list.length > 5 ? steady(list) : [],
+      line: exact
+        ? list
+        : metric === "elo"
+          ? thinned(list)
+          : list.length > 5
+            ? steady(list)
+            : [],
+      /** The games in the picture. */
+      drawn: metric ? list.map((p) => p.g) : x.list,
+      top:
+        list.length > 2
+          ? list.reduce((a, b) => (b.value > a.value ? b : a))
+          : undefined,
     };
   }, [x.list, metric, pool?.id]);
+  useArrows(
+    ["ArrowUp", "ArrowDown"],
+    there.indexOf(topic),
+    known.length && there.length,
+    (i) => set({ topic: there[i] }),
+  );
   if (!games.length || !known.length)
     return (
-      <div className="trends-blank card">
-        <Someday />
-        <Guide />
-        <b>
+      <Stage name="trends" field={<Someday />}>
+        {topics}
+        <Say title={games.length ? "Your games are here" : "No games yet"}>
           {games.length
-            ? "Your games are here. Let’s look at one together."
+            ? "Let’s look at one together."
             : "Play me a game and I’ll start drawing your curve."}
-        </b>
-        <div className="row">
-          {games.length ? (
-            <button
-              className="primary"
-              onClick={() => go({ room: "review", id: games.at(-1)!.id })}
-            >
-              Review a game <Icon name="arrow" />
-            </button>
-          ) : (
-            <button className="primary" onClick={() => go({ room: "bots" })}>
-              Play a bot <Icon name="arrow" />
-            </button>
-          )}
-          <button
-            className="outline"
-            onClick={() => go({ room: "library", tab: "all" })}
-          >
+        </Say>
+        <div className="acts">
+          <button onClick={() => go({ room: "library", tab: "all" })}>
             Open the library
           </button>
+          <Onward waiting={games.at(-1)} go={go} />
         </div>
-      </div>
+      </Stage>
     );
-  const narrowed = Object.values(choice).some(Boolean),
-    names: Record<Metric, string> = {
-      accuracy: "Accuracy",
-      rating: "Game rating",
-      elo: x.rating,
-    };
-  const { sum, was } = x,
-    waiting = [...x.list].reverse().find((g) => !g.rows.length),
+  const { sum, was, labels } = x,
+    all = labels.reduce((s, l) => s + l.each, 0),
+    waiting = x.list.findLast((g) => !g.rows.length),
+    /** Nothing of the kind is known about any of these games. */
+    bare = metric
+      ? !dots.length
+      : (topic === "blunders" || topic === "moves") && !sum.reviewed,
     // These games are there, and nobody has looked at them yet.
-    unseen = !dots.length && metric !== "elo" && waiting;
+    unseen = bare && metric !== "elo" && !!waiting,
+    nothing = !sum.games
+      ? "No games of yours in here"
+      : !bare
+        ? ""
+        : metric === "elo"
+          ? "No rating in these games"
+          : unseen
+            ? "I haven’t looked at these games yet"
+            : "These games are too short to judge";
+  /** The number of every row, and the one it is held against. */
+  const figures: Record<
+    Topic,
+    {
+      name: string;
+      now?: number;
+      was?: number;
+      digits?: number;
+      unit?: string;
+      good?: "up" | "down";
+    }
+  > = {
+    accuracy: {
+      name: "Accuracy",
+      now: sum.accuracy,
+      was: was.accuracy,
+      digits: 1,
+      good: "up",
+    },
+    rating: { name: "Game rating", now: x.level, was: x.before, good: "up" },
+    elo: {
+      name: x.rating,
+      now: pool?.last,
+      was: pool?.games > 1 ? pool.first : undefined,
+      good: "up",
+    },
+    score: {
+      name: "Score",
+      now: sum.score,
+      was: was.score,
+      unit: "%",
+      good: "up",
+    },
+    games: { name: "Games", now: sum.games, was: was.games },
+    blunders: {
+      name: "Blunders per game",
+      now: sum.blunders,
+      was: was.blunders,
+      digits: 1,
+      good: "down",
+    },
+    moves: { name: "Moves per game", now: labels.length ? all : undefined },
+  };
+  const looks: [string, string][] =
+      topic === "accuracy" && labels.length
+        ? [
+            ["", "Games"],
+            ...split.map((l): [string, string] => [division(l), division(l)]),
+          ]
+        : topic === "elo"
+          ? x.kinds.map((p) => [p.id, p.name + " " + p.last])
+          : topic === "moves" && labels.length
+            ? [
+                ["", "All moves"],
+                ["bad", "Mistakes"],
+              ]
+            : [],
+    look = looks.find(([id]) => id === view.look[topic])?.[0] ?? looks[0]?.[0],
+    part = metric === "accuracy" && split.find((l) => division(l) === look);
+  /** One thing worth knowing about the picture. */
+  function remark() {
+    if (!labels.length)
+      return waiting
+        ? "Review a few of these and I’ll show you where the points go."
+        : "A few more games and I’ll show you where the points go.";
+    if (part) return compare(part);
+    if (top && metric)
+      return {
+        accuracy:
+          "The best was against " +
+          top.g.foe +
+          ", with " +
+          one(top.value) +
+          ".",
+        rating:
+          "The best was against " +
+          top.g.foe +
+          ", played like " +
+          top.value +
+          ".",
+        elo:
+          "The highest was " + top.value + ", on " + kept(date(top.at)) + ".",
+      }[metric];
+    if (topic === "score") return bySide(x.list);
+    if (topic === "blunders") return clean(x.list);
+    if (topic !== "moves") return "";
+    const share = (names: string[]) =>
+      Math.round(
+        (100 *
+          labels.reduce(
+            (s, l) => s + (names.includes(l.name) ? l.each : 0),
+            0,
+          )) /
+          all,
+      ) + "% of your moves ";
+    return look
+      ? share(["Inaccuracy", "Mistake", "Miss", "Blunder"]) +
+          "cost you something."
+      : share(["Brilliant", "Great", "Best"]) + "are the best there are.";
+  }
+  const f = figures[topic],
+    by = Number(((f.now ?? 0) - (f.was ?? f.now ?? 0)).toFixed(f.digits));
+  function picture() {
+    if (nothing || (!labels.length && ["blunders", "moves"].includes(topic)))
+      return <Beginning theme={theme} />;
+    if (part)
+      return (
+        <Columns
+          name={"Accuracy, " + look!.toLowerCase()}
+          list={part.map((p) => ({
+            name: p.name,
+            value: p.value,
+            title:
+              p.name +
+              " " +
+              (p.value === undefined ? "—" : one(p.value)) +
+              ", " +
+              p.games +
+              (p.games === 1 ? " game" : " games"),
+          }))}
+          most={100}
+          show={one}
+        />
+      );
+    if (metric)
+      return (
+        <Chart
+          {...{ dots, line, exact, tip }}
+          from={x.from}
+          to={x.to}
+          bounds={metric === "accuracy" ? [0, 100] : [0, 4000]}
+          // A rating that hardly moves fits into ranks of 25 points.
+          least={metric === "accuracy" ? 30 : 175}
+          name={f.name + " by game"}
+          open={(id) => open(id)}
+        />
+      );
+    if (topic === "score")
+      return (
+        <Columns
+          name="Score"
+          list={[
+            { name: "Won", value: sum.won, tone: "good" },
+            { name: "Drawn", value: sum.drawn, tone: "off" },
+            { name: "Lost", value: sum.lost, tone: "bad" },
+          ]}
+          most={below([sum.won, sum.drawn, sum.lost])}
+        />
+      );
+    if (topic === "moves")
+      return (
+        <Moves
+          bad={look === "bad"}
+          list={labels.map((l) => ({ name: l.name, me: l.each }))}
+        />
+      );
+    const list = topic === "games" ? x.played : x.blunders;
+    return (
+      <Columns
+        name={f.name}
+        list={list}
+        most={below(list.map((l) => l.value))}
+        show={topic === "games" ? String : each}
+      />
+    );
+  }
   function tip(id: string) {
     const g = x.list.find((g) => g.id === id)!,
       card = describe(g.s, book, me);
@@ -171,300 +444,374 @@ export function TrendPage({ games, theme, book, me, go, open }: PageProps) {
       <>
         <Diagram p={card.p} theme={theme} flip={!g.white} last={card.last} />
         <div>
-          <strong>
-            {shown(metric, metric === "elo" ? g.elo! : g[metric]!)}
-          </strong>
-          <b>
-            {word(g) && <i className={word(g)} />}
-            <span>{g.foe}</span>
-            {g.foeElo && <small>{g.foeElo}</small>}
-          </b>
-          {g.opening && <small className="opening">{g.opening}</small>}
-          <small>
+          <h2>{shown(metric!, metric === "elo" ? g.elo! : g[metric!]!)}</h2>
+          <p>
+            {word(g) && <b className={word(g)}>{said[word(g)]} </b>}
+            against {g.foe} {g.foeElo}
+          </p>
+          {g.opening && <p>{spelled(g.opening)}</p>}
+          <p>
             {date(g.date, true)}
             {g.speed && " · " + speedName[g.speed]}
-          </small>
+          </p>
         </div>
       </>
     );
   }
   return (
-    <div className="trends">
-      <div className="trends-bar">
-        <div className="trends-switch">
-          {ranges.map(([id, name]) => (
-            <button
+    <Stage name="trends" field={picture()}>
+      {topics}
+      <Seg
+        label="Range"
+        value={range}
+        options={ranges}
+        choose={(range) => set({ range })}
+      />
+      <Say
+        who={
+          <Guide
+            mood={
+              by && f.good && by > 0 === (f.good === "up") ? "happy" : "calm"
+            }
+          />
+        }
+        title={
+          nothing ||
+          (by
+            ? (by > 0 ? "Up " : "Down ") + Math.abs(by).toFixed(f.digits)
+            : drawn.length + (drawn.length === 1 ? " game" : " games")) +
+            " " +
+            (range === "all" ? since(drawn[0].date) : "in " + range + " days")
+        }
+        foot={
+          looks.length > 1 && (
+            <Views
+              label={f.name}
+              value={look}
+              options={looks}
+              choose={(id) => set({ look: { ...view.look, [topic]: id } })}
+            />
+          )
+        }
+      >
+        {!nothing && (
+          <p>
+            {((metric && !part) || topic === "games") && <Went games={drawn} />}
+            {remark()}
+          </p>
+        )}
+      </Say>
+      <Rows label="Numbers">
+        {there.map((id) => {
+          const { name, now, was, digits, unit = "", good } = figures[id];
+          return (
+            <Row
               key={id}
-              aria-pressed={id === range}
-              onClick={() => set({ range: id })}
+              data-metric={known.find((m) => m === id)}
+              data-tile={id}
+              on={id === topic}
+              lead={now === undefined ? "—" : now.toFixed(digits) + unit}
+              note={
+                <>
+                  {id === "elo" &&
+                    x.kinds.length > 1 &&
+                    pool.name.split(" · ")[0] + " "}
+                  <Delta {...{ now, was, good, digits }} />
+                </>
+              }
+              press={() => set({ topic: id })}
             >
               {name}
-            </button>
-          ))}
-        </div>
-        <div className="trends-filters">
+            </Row>
+          );
+        })}
+      </Rows>
+      {filters.some(([k]) => offered[k].length) && (
+        <div className="seg filters">
           {filters.map(
-            ([k, label, all]) =>
+            ([k, label, any]) =>
               offered[k].length > 0 && (
-                <select
+                <Select
                   key={k}
-                  aria-label={label}
-                  className={choice[k] ? "set" : ""}
+                  {...{ label, any }}
                   value={choice[k]}
-                  onChange={(e) =>
-                    set({ choice: { ...choice, [k]: e.target.value } })
-                  }
-                >
-                  <option value="">{all}</option>
-                  {offered[k].map(([value, name]) => (
-                    <option key={value} value={value}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
+                  options={offered[k]}
+                  choose={(v) => set({ choice: { ...choice, [k]: v } })}
+                />
               ),
           )}
-          {narrowed && (
-            <button className="clear" onClick={() => set({ choice: whole })}>
-              Clear
-            </button>
+          {Object.values(choice).some(Boolean) && (
+            <button onClick={() => set({ choice: whole })}>Clear</button>
           )}
         </div>
-      </div>
-      <div className="trends-tiles">
-        <div className="card" data-tile="games">
-          <small>Games</small>
-          <b>
-            {sum.games}
-            <Delta now={sum.games} was={was.games} />
-          </b>
-          <Columns values={x.played} />
-        </div>
-        <div className="card" data-tile="score">
-          <small>Score</small>
-          <b>
-            {sum.score === undefined ? "—" : Math.round(sum.score) + "%"}
-            <Delta now={sum.score} was={was.score} good="up" />
-          </b>
-          <Tally sum={sum} />
-        </div>
-        <div className="card" data-tile="accuracy">
-          <small>Accuracy</small>
-          <b>
-            {sum.accuracy === undefined ? "—" : sum.accuracy.toFixed(1)}
-            <Delta now={sum.accuracy} was={was.accuracy} good="up" digits={1} />
-          </b>
-          {sum.accuracy !== undefined && <Spark values={x.marks} />}
-        </div>
-        <div className="card" data-tile="blunders">
-          <small>Blunders per game</small>
-          <b>
-            {sum.blunders === undefined ? "—" : sum.blunders.toFixed(1)}
-            <Delta
-              now={sum.blunders}
-              was={was.blunders}
-              good="down"
-              digits={1}
-            />
-          </b>
-          {sum.blunders !== undefined && <Columns values={x.blunders} />}
-        </div>
-      </div>
-      <div className="card trends-chart">
-        <div className="trends-head">
-          <div className="trends-switch">
-            {known.map((m) => (
-              <button
-                key={m}
-                data-metric={m}
-                aria-pressed={m === metric}
-                onClick={() => set({ metric: m })}
-              >
-                {names[m]}
-              </button>
-            ))}
-          </div>
-          {metric === "elo" && (
-            <div className="trends-pools">
-              {x.kinds.map((p) => (
-                <button
-                  key={p.id}
-                  aria-pressed={p.id === pool.id}
-                  onClick={() => set({ pool: p.id })}
-                >
-                  {p.name}
-                  <b>{p.last}</b>
-                  {p.games > 1 && (
-                    <Delta now={p.last} was={p.first} good="up" />
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="trends-key">
-            <span>
-              <i className="won" />
-              Won
-            </span>
-            {sum.drawn > 0 && (
-              <span>
-                <i className="drawn" />
-                Drawn
-              </span>
-            )}
-            <span>
-              <i className="lost" />
-              Lost
-            </span>
-          </div>
-        </div>
-        {dots.length ? (
-          <Chart
-            {...{ dots, line, tip }}
-            from={x.from}
-            to={x.to}
-            exact={metric === "elo"}
-            bounds={metric === "accuracy" ? [0, 100] : [0, 4000]}
-            least={metric === "accuracy" ? 30 : 200}
-            name={names[metric] + " by game"}
-            open={(id) => open(id)}
-          />
+      )}
+      <div className="acts">
+        {nothing && !unseen ? (
+          <button
+            className="go"
+            onClick={() => set({ range: "all", choice: whole })}
+          >
+            Show all games
+          </button>
         ) : (
-          <div className="trends-none">
-            <Guide />
-            <b>
-              {!sum.games
-                ? "No games of yours in here."
-                : metric === "elo"
-                  ? "No rating in these games."
-                  : unseen
-                    ? "I haven’t looked at these games yet."
-                    : "These games are too short to judge."}
-            </b>
-            {unseen ? (
-              <button
-                className="primary"
-                onClick={() => go({ room: "review", id: unseen.id })}
-              >
-                Review a game <Icon name="arrow" />
-              </button>
-            ) : (
-              <button
-                className="outline"
-                onClick={() => set({ range: "all", choice: whole })}
-              >
-                Show all games
-              </button>
-            )}
-          </div>
+          <Onward waiting={waiting} go={go} />
         )}
       </div>
-      {x.labels.length > 0 ? (
-        <div className="trends-foot">
-          <div className="card">
-            <h2>Accuracy</h2>
-            <div className="trends-parts">
-              {split.map((list) => (
-                <div key={list[0].id}>
-                  {list.map((p) => (
-                    <PartBar key={p.id} p={p} />
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="card">
-            <h2>Moves per game</h2>
-            <Labels list={x.labels} />
-          </div>
-        </div>
-      ) : (
-        dots.length > 0 && (
-          <div className="card trends-more">
-            <Guide />
-            <b>
-              {waiting
-                ? "Review a few of these and I’ll show you where the points go."
-                : "A few more games and I’ll show you where the points go."}
+    </Stage>
+  );
+}
+const said: Record<string, string> = {
+  won: "Won",
+  drawn: "Drew",
+  lost: "Lost",
+};
+/** The part that stands out, when one is far enough from the others. */
+function compare(list: Part[]) {
+  const sure = list
+      .filter((p) => p.value !== undefined)
+      .sort((a, b) => a.value! - b.value!),
+    [low, next] = sure,
+    high = sure.at(-1);
+  if (sure.length < 2) return "";
+  if (high!.value! - low.value! < 2) return "There is little between them.";
+  const kind = division(list),
+    gap = high!.value! - sure.at(-2)!.value!;
+  if (kind === "Colors") return "You play better with " + high!.name + ".";
+  return next.value! - low.value! >= gap
+    ? kind === "Phases"
+      ? "The " + low.name.toLowerCase() + " costs you the most."
+      : "You have the most trouble in " + low.name.toLowerCase() + " games."
+    : kind === "Phases"
+      ? "The " + high!.name.toLowerCase() + " is your best part."
+      : "You play best in " + high!.name.toLowerCase() + " games.";
+}
+/** What the games with White brought, and those with Black. */
+function bySide(list: Mine[]) {
+  const [white, black] = (["white", "black"] as const).map(
+    (side) => summed(narrow(list, { ...whole, side })).score,
+  );
+  return white === undefined || black === undefined
+    ? ""
+    : Math.round(white) +
+        "% with White, " +
+        Math.round(black) +
+        "% with Black.";
+}
+function clean(list: Mine[]) {
+  const done = list.filter((g) => g.accuracy !== undefined),
+    none = done.filter((g) => !blundersIn(g)).length;
+  return none
+    ? none + " of " + done.length + " games without a single one."
+    : "There was one in every game.";
+}
+/** How the games went, in the colors of their points. */
+function Went({ games }: { games: Mine[] }) {
+  const sum = summed(games),
+    list = (
+      [
+        ["won", "good"],
+        ["drawn", "soft"],
+        ["lost", "bad"],
+      ] as const
+    ).filter(([k]) => sum[k]);
+  return (
+    list.length > 0 && (
+      <>
+        {list.map(([k, tone], i) => (
+          <Fragment key={k}>
+            {i > 0 && ", "}
+            <b className={tone}>
+              {sum[k]} {k}
             </b>
-            {waiting ? (
-              <button
-                className="primary"
-                onClick={() => go({ room: "review", id: waiting.id })}
-              >
-                Review a game <Icon name="arrow" />
-              </button>
-            ) : (
-              <button className="primary" onClick={() => go({ room: "bots" })}>
-                Play a bot <Icon name="arrow" />
-              </button>
-            )}
-          </div>
-        )
-      )}
-    </div>
+          </Fragment>
+        ))}
+        .{" "}
+      </>
+    )
   );
 }
 /** The chart as it will look one day, faint and without a number. */
 function Someday() {
+  const d =
+    "M115 640C190 620 220 560 300 580S400 660 480 620 600 500 650 400 720 250 785 130";
   return (
-    <svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden>
-      {[60, 130, 200, 270, 340].map((y) => (
-        <path key={y} d={"M0 " + y + "H1000"} />
-      ))}
-      <path
-        className="trends-dream"
-        d="M0 356C110 344 160 306 260 322S420 374 520 354 690 296 770 226 900 124 1000 64"
-      />
-    </svg>
+    <Squares>
+      <div className="plot">
+        <svg viewBox="0 0 800 800" opacity={0.45} aria-hidden>
+          <g className="trend">
+            <path d={d} />
+            <path d={d} />
+          </g>
+        </svg>
+      </div>
+    </Squares>
   );
 }
-function Meter({ value }: { value?: number }) {
+/** As many of the labels of moves are good ones. The others are mistakes. */
+export const GOOD = 7;
+/** The moves of a game by their labels, all mistakes as one or only these. */
+export function Moves({
+  list,
+  bad,
+}: {
+  list: { name: string; me: number; foe?: number }[];
+  bad: boolean;
+}) {
+  const wrong = list.slice(GOOD),
+    all = (of: "me" | "foe") => wrong.reduce((s, l) => s + (l[of] ?? NaN), 0),
+    shown = bad
+      ? wrong
+      : [
+          ...list.slice(0, GOOD),
+          { name: "Mistakes", me: all("me"), foe: all("foe") || undefined },
+        ];
   return (
-    <div className="track" aria-hidden>
-      <i style={{ width: (value || 0) + "%" }} />
+    <Columns
+      name="Moves per game"
+      list={shown.map(({ name, me, foe }, i) => ({
+        name: foe === undefined ? name : name + "\nthey " + each(foe),
+        value: me,
+        other: foe,
+        tone: bad || i === GOOD ? "bad" : undefined,
+        title:
+          foe === undefined
+            ? undefined
+            : name + ": you " + each(me) + ", opponents " + each(foe),
+      }))}
+      most={below(shown.flatMap((l) => [l.me, l.foe]))}
+      show={each}
+    />
+  );
+}
+/** The yellow field: a look at a game nobody looked at, or one more game. */
+export const Onward = ({
+  waiting,
+  go,
+}: { waiting?: Mine } & Pick<PageProps, "go">) => (
+  <button
+    className="go"
+    onClick={() =>
+      go(waiting ? { room: "review", id: waiting.id } : { room: "bots" })
+    }
+  >
+    {waiting ? "Review a game" : "Play a bot"}
+  </button>
+);
+/** What the picture can show as well, in words on the coach's line. */
+export const Views = ({
+  label,
+  value,
+  options,
+  choose,
+}: {
+  label: string;
+  value?: string;
+  options: [string, string][];
+  choose: (id: string) => void;
+}) =>
+  // The ratings of two sites do not fit on the line.
+  options.reduce((n, [, name]) => n + name.length + 2, 0) > 40 ? (
+    <Select {...{ label, value, options, choose }} />
+  ) : (
+    <div className="views" role="group" aria-label={label}>
+      {options.map(([id, name]) => (
+        <button key={id} aria-pressed={id === value} onClick={() => choose(id)}>
+          {name}
+        </button>
+      ))}
     </div>
   );
-}
-function PartBar({ p }: { p: Part }) {
+/** A list that opens. It says what it is about until something is chosen. */
+export function Select({
+  label,
+  any,
+  value,
+  options,
+  choose,
+}: {
+  label: string;
+  /** The first of the list, when one may choose nothing. */
+  any?: string;
+  value?: string;
+  options: [string, string][];
+  choose: (value: string) => void;
+}) {
+  const name = options.find(([v]) => v === value)?.[1];
   return (
-    <div
-      className="trends-part"
-      title={p.games + (p.games === 1 ? " game" : " games")}
+    <select
+      aria-label={label}
+      aria-current={!!name || undefined}
+      value={value}
+      onChange={({ target }) => {
+        choose(target.value);
+        // It takes the keyboard back as it closes. The arrows are for the rows.
+        setTimeout(() => target.blur());
+      }}
     >
-      <span>
-        {p.id === "white" && <Piece k="K" />}
-        {p.id === "black" && <Piece k="k" />}
-        {p.name}
-      </span>
-      <Meter value={p.value} />
-      <b>{p.value === undefined ? "—" : Math.round(p.value)}</b>
-    </div>
+      <button>
+        {/* In a narrow place "Sicilian Defense" is the Sicilian. */}
+        <span>
+          {name ? spelled(name).replace(/ (Defense|Game|System)$/, "") : label}
+        </span>
+      </button>
+      {any && <option value="">{any}</option>}
+      {options.map(([value, name]) => (
+        <option key={value} value={value}>
+          {spelled(name)}
+        </option>
+      ))}
+    </select>
   );
 }
-/** One column for every move label, over its icon. */
-function Labels({ list }: { list: ReturnType<typeof labelled> }) {
-  const most = Math.max(...list.map((l) => l.each), 0.001);
+/** Two arrow keys that lead from one thing of a list to the next. */
+export function useArrows(
+  [back, on]: [string, string],
+  at: number,
+  count: number,
+  to: (i: number) => void,
+) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const next = at + (e.key === back ? -1 : e.key === on ? 1 : 0);
+      if (
+        next === at ||
+        (e.target as HTMLElement).closest("select, .plot") ||
+        document.querySelector(".modal")
+      )
+        return;
+      e.preventDefault();
+      if (next < 0 || next >= count) return;
+      // Enter is for the yellow field, not for the row that was pressed last.
+      (document.activeElement as HTMLElement).blur();
+      to(next);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+}
+/** Goes through the examples of a page, also with the arrow keys. */
+export function Turn({
+  at,
+  count,
+  to,
+  children,
+}: {
+  at: number;
+  count: number;
+  to: (i: number) => void;
+  /** What stands between the arrows. */
+  children: ReactNode;
+}) {
+  useArrows(["ArrowLeft", "ArrowRight"], at, count, to);
   return (
-    <div className="trends-labels">
-      {list.map((l) => (
-        <div key={l.name} title={l.name}>
-          <b>
-            {l.each >= 9.95 || !l.each
-              ? Math.round(l.each)
-              : l.each < 0.05
-                ? "<0.1"
-                : l.each.toFixed(1)}
-          </b>
-          <i
-            style={{
-              height: (100 * l.each) / most + "%",
-              background: colorOf(l.name),
-            }}
-          />
-          <Badge name={l.name} />
-        </div>
-      ))}
+    <div className="walk">
+      <button title="Previous" disabled={at < 1} onClick={() => to(at - 1)}>
+        <Icon name="back" />
+      </button>
+      {children}
+      <button title="Next" disabled={at > count - 2} onClick={() => to(at + 1)}>
+        <Icon name="next" />
+      </button>
     </div>
   );
 }

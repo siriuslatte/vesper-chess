@@ -237,11 +237,13 @@ test("opening notes follow the position, not the move order", () => {
 });
 test("the details of a game read like words", () => {
   const [g] = parseGames(
-    '[Event "Live"]\n[WhiteElo "1500"]\n[BlackElo "?"]\n[TimeControl "180+2"]\n[UTCDate "2026.01.02"]\n\n1. e4 *',
+    '[Event "Live"]\n[WhiteElo "1500"]\n[BlackElo "?"]\n[Result "1/2-1/2"]\n[TimeControl "180+2"]\n[Date "2026.??.??"]\n[UTCDate "2026.01.02"]\n\n1. e4 1/2-1/2',
   );
   const map = new Map(facts(g));
   assert.equal(map.get("White rating"), "1500");
   assert.equal(map.has("Black rating"), false);
   assert.equal(map.get("Time control"), "3 min + 2 s");
-  assert.equal(map.get("UTC date"), "2026.01.02");
+  assert.equal(map.get("Result"), "½–½");
+  assert.equal(map.get("Date"), "2026");
+  assert.equal(map.get("UTC date"), "Jan 2, 2026");
 });

@@ -109,7 +109,9 @@ const ways = {
       async look(page) {
         await page.getByTitle("Settings").first().click();
         await page.getByRole("button", { name: "Check for updates" }).click();
-        await page.locator(".updates .primary").waitFor();
+        await page
+          .locator(".updates button", { hasText: "Restart to update" })
+          .waitFor();
         await page.getByTitle("Close").first().click();
       },
       // Fetched while the app is open, and used by the start after that.

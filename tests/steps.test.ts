@@ -103,3 +103,24 @@ test("the coach counts only earlier games", () => {
   assert.equal(remember([], games[0], games[0].rows[0], history0), undefined);
   assert.equal(growth(games.slice(0, 1), games[0] as Now), "");
 });
+test("where the known moves end, the plan is a step of its own", () => {
+  const x = walks.find((x) => x.r.label === "Book")!,
+    plan = "Castle early, then build with c3 and d4.",
+    story = talk({ p: x.p, r: x.r, you: "white", plan });
+  assert.ok(!story.why.includes(plan));
+  const list = steps(x.p, x.r, story);
+  assert.deepEqual(
+    list.map((s) => [s.name, s.text]),
+    [
+      ["The opening", story.why],
+      ["The plan", plan],
+    ],
+  );
+  // Neither takes the board anywhere, so nothing points at a move either.
+  assert.deepEqual(
+    list.map((s) => pointer(s, x.r)),
+    [undefined, undefined],
+  );
+  // The other known moves are said in one go.
+  assert.deepEqual(steps(x.p, x.r, x.story), []);
+});

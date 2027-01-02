@@ -144,7 +144,7 @@ export default async function check(t) {
   await button("Settings").click();
   const modal = page.locator(".modal");
   await modal.getByRole("button", { name: "Review", exact: true }).click();
-  await modal.getByLabel("Evaluation bar").uncheck();
+  await modal.getByRole("switch", { name: "Evaluation bar" }).uncheck();
   assert.equal(JSON.parse(await saved("options")).bar, false);
   await modal.getByRole("button", { name: "Engines", exact: true }).click();
   const hash = modal.getByLabel("Hash MB each");

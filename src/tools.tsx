@@ -1,202 +1,31 @@
-import { General } from "./general";
-import { useState, useMemo } from "react";
-import { parseBoardFen, makeBoardFen, parsePiece } from "chessops/fen";
-import { Board } from "./board";
+// Settings. Everything counts from the moment it is changed.
 import {
-  Icon,
-  Piece,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import {
   boards,
   defaultTheme,
   keys,
+  Piece,
   pieceSets,
   type Theme,
 } from "./art";
-import { INITIAL_FEN, parseGames, position, mainTrace } from "./game";
-import { presets, type Config, type Paths, display } from "./shared";
-import { nameOf, num, tag } from "./panels";
-import type { Study, Env } from "./store";
-import type { Options } from "./ui";
-import type { Row } from "./review";
-
-type Notify = { tell: (s: string) => void };
-export function Editor({
-  theme,
-  launch,
-  tell,
-  initial = INITIAL_FEN,
-}: { theme: Theme; launch: (fen: string) => void; initial?: string } & Notify) {
-  const [fields, set] = useState(initial.split(" ")),
-    [brush, select] = useState("P"),
-    [raw, write] = useState("");
-  const grid = parseBoardFen(fields[0]).unwrap();
-  const fen = fields.join(" ");
-  function update(i: number, v: string) {
-    const f = fields.slice();
-    f[i] = v;
-    set(f);
-  }
-  function load() {
-    try {
-      const v = raw.trim().replace(/\s+/g, " ");
-      position(v);
-      set(v.split(" "));
-      write("");
-      tell("");
-    } catch (e) {
-      tell(String(e) + " · Check both kings, pawns, checks and rights.");
-    }
-  }
-  let issue = "";
-  try {
-    position(fen);
-  } catch (e) {
-    issue = String(e)
-      .replace("Error: ", "")
-      .replace("ERR_KINGS", "Place one king of each color.")
-      .replace(
-        "ERR_OPPOSITE_CHECK",
-        "The side that just moved cannot be in check.",
-      )
-      .replace(
-        "ERR_PAWNS_ON_BACKRANK",
-        "Move pawns off the first and last ranks.",
-      );
-  }
-  return (
-    <div className="editor">
-      <div>
-        <Board
-          grid={grid}
-          flip={false}
-          theme={theme}
-          edit={(n) => {
-            if (brush) grid.set(n, parsePiece(brush)!);
-            else grid.take(n);
-            update(0, makeBoardFen(grid));
-          }}
-        />
-        <div className="row wide">
-          <button
-            className="outline"
-            onClick={() => set("8/8/8/8/8/8/8/8 w - - 0 1".split(" "))}
-          >
-            Clear board
-          </button>
-          <button
-            className="outline"
-            onClick={() => set(INITIAL_FEN.split(" "))}
-          >
-            Reset
-          </button>
-          <button
-            className={!brush ? "on" : "outline"}
-            onClick={() => select("")}
-          >
-            Eraser
-          </button>
-        </div>
-      </div>
-      <div>
-        <div className="palette">
-          {Array.from(keys, (k) => (
-            <button
-              title={k}
-              key={k}
-              className={k === brush ? "on" : ""}
-              onClick={() => select(k)}
-            >
-              <Piece k={k} theme={theme} />
-            </button>
-          ))}
-        </div>
-        <div className="row wide">
-          <label>
-            Side to move
-            <select
-              value={fields[1]}
-              onChange={(e) => update(1, e.target.value)}
-            >
-              <option value="w">White</option>
-              <option value="b">Black</option>
-            </select>
-          </label>
-          <label>
-            En passant
-            <input
-              value={fields[3]}
-              maxLength={2}
-              onChange={(e) => update(3, e.target.value)}
-            />
-          </label>
-        </div>
-        Castling rights
-        <div className="row wide">
-          {Array.from("KQkq", (k) => (
-            <label key={k}>
-              <input
-                type="checkbox"
-                checked={fields[2].includes(k)}
-                onChange={(e) =>
-                  update(
-                    2,
-                    Array.from("KQkq")
-                      .filter((s) =>
-                        s === k ? e.target.checked : fields[2].includes(s),
-                      )
-                      .join("") || "-",
-                  )
-                }
-              />
-              {k}
-            </label>
-          ))}
-        </div>
-        <div className="row wide">
-          {["Halfmove clock", "Fullmove number"].map((name, i) => (
-            <label key={i}>
-              {name}
-              <input
-                type="number"
-                min={i}
-                max={9999}
-                value={fields[i + 4]}
-                onChange={(e) => update(i + 4, e.target.value)}
-              />
-            </label>
-          ))}
-        </div>
-        <div className="row">
-          <input
-            aria-label="Load FEN"
-            placeholder="Paste a FEN"
-            value={raw}
-            onChange={(e) => write(e.target.value)}
-          />
-          <button className="outline" onClick={load}>
-            Load FEN
-          </button>
-        </div>
-        <p className="mono">{fen}</p>
-        <small>{issue || "Valid position"}</small>
-        <div className="row wide">
-          <button
-            className="outline"
-            onClick={() => navigator.clipboard.writeText(fen)}
-          >
-            Copy FEN
-          </button>
-          <button
-            className="primary"
-            disabled={!!issue}
-            onClick={() => launch(fen)}
-          >
-            Analyze & play
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+import { Offer, useBackup } from "./backup-settings";
+import { Badge } from "./badge";
+import { Guide, type Look } from "./coach";
+import { INITIAL_FEN, position, sans } from "./game";
+import { General } from "./general";
+import { Act, NumberRow, Slide } from "./general-rows";
+import { engines } from "./keeping";
+import { Choice, Over, Row, Rows, Say, Seg, Switch } from "./kit";
+import { display, presets, reason, type Config, type Paths } from "./shared";
+import type { Env, Study } from "./store";
+import type { Options } from "./study";
+import "./settings.css";
 type SettingsProps = {
   env: Env;
   items: Study[];
@@ -206,35 +35,517 @@ type SettingsProps = {
   /** Saves what has changed. It counts from that moment on. */
   apply: (value: { config?: Config; options?: Options; theme?: Theme }) => void;
   refresh: () => void;
-} & Notify;
-/**
- * A number that is typed. It counts as soon as it is one the setting allows,
- * and what is no such number is gone when the field is left.
- */
-function NumberField({
-  value,
-  ok,
-  set,
-  ...rest
-}: {
-  value: number;
-  ok: (n: number) => boolean;
-  set: (n: number) => void;
-} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value">) {
-  const [draft, write] = useState<string>();
+  /** Opens the connected accounts. */
+  accounts: () => void;
+  /** Whether games review themselves in the background. */
+  auto?: boolean;
+  setAuto?: (on: boolean) => void;
+  tell: (text: string) => void;
+  close: () => void;
+};
+const pages = ["General", "Board", "Review", "Engines"] as const;
+/** What lies behind a row of these pages. */
+const deeper = {
+  images: "Your own images and colors",
+  scoring: "Advanced scoring",
+  paths: "Local paths",
+};
+type Deeper = { open: (page: keyof typeof deeper) => void };
+type Skin = { skin: Theme; set: (theme: Theme) => void };
+type Engine = { c: Config; edit: (c: Config) => void };
+/** How the test of an engine went. */
+type Test = { mood: Look; title: string; text?: ReactNode };
+export function Settings(props: SettingsProps) {
+  const { env, c, opt, theme, apply, refresh, tell, close } = props,
+    [page, choose] = useState<(typeof pages)[number]>("General"),
+    [sub, open] = useState<keyof typeof deeper>(),
+    [test, learn] = useState<Test>(),
+    box = useRef<HTMLDivElement>(null),
+    from = useRef(sub),
+    backup = useBackup(props),
+    { found, work } = backup;
+  const over = () => box.current!.closest<HTMLElement>(".over")!;
+  // What was pressed may be gone. The keyboard stays with the window, and
+  // coming back it is on the row that led away, which is the last one.
+  useEffect(() => {
+    const all = over(),
+      at = document.activeElement,
+      row =
+        from.current &&
+        !sub &&
+        all.querySelector<HTMLElement>(".rows > :last-child");
+    from.current = sub;
+    if (at === all || at === document.body) (row || all).focus();
+  }, [page, sub, found, work?.name]);
+  // Enter does what the yellow field says as long as nothing has the focus.
+  useEffect(() => {
+    const all = over(),
+      key = (e: KeyboardEvent) => {
+        if (e.key !== "Enter" || e.repeat || e.target !== all) return;
+        // The button that gets the focus back must not hear it.
+        e.preventDefault();
+        all.querySelector<HTMLElement>(".go")?.click();
+      };
+    all.addEventListener("keydown", key);
+    return () => all.removeEventListener("keydown", key);
+  }, []);
+  const skin = { skin: theme, set: (theme: Theme) => apply({ theme }) },
+    engine = { c, edit: (config: Config) => apply({ config }) };
   return (
-    <input
-      {...rest}
-      type="number"
-      value={draft ?? value}
-      aria-invalid={(draft !== undefined && !ok(+draft)) || undefined}
-      onChange={(e) => {
-        const n = e.target.value.trim() ? +e.target.value : NaN;
-        write(e.target.value);
-        if (ok(n) && n !== value) set(n);
+    <Over
+      name="Settings"
+      title={found ? "Replace everything?" : sub ? deeper[sub] : "Settings"}
+      // A click on the cross brings its event along and closes everything.
+      // Escape comes alone and goes back one step.
+      close={(click?: unknown) => {
+        if (work?.name === "Restoring") return;
+        if (click || (!found && !sub)) close();
+        else if (found) backup.cancel();
+        else open(undefined);
       }}
-      onBlur={() => write(undefined)}
-    />
+    >
+      <div className="settings" ref={box}>
+        {found ? (
+          <Offer {...backup} />
+        ) : (
+          <>
+            {!sub && (
+              <Seg
+                label="Pages"
+                value={page}
+                options={pages.map((p) => [p, p])}
+                choose={choose}
+              />
+            )}
+            {sub === "images" ? (
+              <Images {...skin} tell={tell} />
+            ) : sub === "scoring" ? (
+              <Scoring {...engine} />
+            ) : sub === "paths" ? (
+              <Places
+                env={env}
+                tell={tell}
+                done={() => {
+                  refresh();
+                  learn(undefined);
+                }}
+              />
+            ) : page === "General" ? (
+              <General {...props} backup={backup} />
+            ) : page === "Board" ? (
+              <Boards {...skin} {...{ opt, apply, open }} />
+            ) : page === "Review" ? (
+              <Reviews {...engine} {...{ opt, apply, open }} />
+            ) : (
+              <Engines {...engine} {...{ env, test, learn, open }} />
+            )}
+            <div className="acts">
+              {sub && <button onClick={() => open(undefined)}>Back</button>}
+              <button className="go" onClick={close}>
+                Done
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </Over>
+  );
+}
+const letters = (images: Theme["images"]) =>
+  Object.keys(images).some((k) => k.length === 1);
+function Boards({
+  skin,
+  set,
+  opt,
+  apply,
+  open,
+}: Skin & Deeper & Pick<SettingsProps, "opt" | "apply">) {
+  const { light, dark, ...pieces } = skin.images,
+    own = letters(pieces),
+    plain = boards.some((b) => b.light === skin.light && b.dark === skin.dark);
+  return (
+    <>
+      <div className="boards" role="group" aria-label="Board">
+        {boards.map((b) => (
+          <button
+            key={b.name}
+            aria-pressed={skin.light === b.light && skin.dark === b.dark}
+            style={{ "--light": b.light, "--dark": b.dark } as CSSProperties}
+            onClick={() =>
+              set({ ...skin, light: b.light, dark: b.dark, images: pieces })
+            }
+          >
+            <i />
+            <b>{b.name}</b>
+          </button>
+        ))}
+      </div>
+      <div
+        className="sets"
+        role="group"
+        aria-label="Pieces"
+        style={{ "--light": skin.light, "--dark": skin.dark } as CSSProperties}
+      >
+        {pieceSets.map((p) => {
+          const preview: Theme = { ...skin, set: p.id, images: {} };
+          return (
+            <button
+              key={p.id}
+              aria-pressed={skin.set === p.id && !own}
+              onClick={() =>
+                set({
+                  ...preview,
+                  images: { ...(light && { light }), ...(dark && { dark }) },
+                })
+              }
+            >
+              {Array.from("KnQ", (k) => (
+                <i key={k}>
+                  <Piece k={k} theme={preview} />
+                </i>
+              ))}
+              <b>{p.name}</b>
+            </button>
+          );
+        })}
+      </div>
+      <Rows>
+        <Switch
+          on={opt.rivals}
+          turn={(rivals) => apply({ options: { ...opt, rivals } })}
+        >
+          Opponent colors
+        </Switch>
+        <Choice
+          label="Page"
+          value={opt.page}
+          options={[
+            ["side", "As Black"],
+            ["light", "Always light"],
+            ["dark", "Always dark"],
+          ]}
+          choose={(page) => apply({ options: { ...opt, page } })}
+        />
+        <Row
+          note={own || light || dark || !plain ? "In use" : undefined}
+          press={() => open("images")}
+        >
+          Use your own images and colors
+        </Row>
+      </Rows>
+    </>
+  );
+}
+const switches = [
+  ["badges", "Board classifications"],
+  ["coach", "Coach markings"],
+  ["best", "Best move arrow"],
+  ["graph", "Evaluation graph"],
+  ["bar", "Evaluation bar"],
+  ["auto", "Autoplay engine lines"],
+] as const;
+function Reviews({
+  c,
+  edit,
+  opt,
+  apply,
+  open,
+}: Engine & Deeper & Pick<SettingsProps, "opt" | "apply">) {
+  const toggle = (options: Options) => apply({ options });
+  return (
+    <Rows>
+      {(["sf", "lc"] as const)
+        .filter((k) => c.mode === k || c.mode === "hybrid")
+        .map((k) => (
+          <Row
+            key={k}
+            title="Positions searched: first look / deep look"
+            note={
+              presets[c.preset][k]
+                .map((n) => n.toLocaleString("en"))
+                .join(" / ") + " nodes"
+            }
+          >
+            {engines[k]}
+          </Row>
+        ))}
+      <Choice
+        label="Effort"
+        value={c.preset}
+        options={(Object.keys(presets) as Config["preset"][]).map((k) => [
+          k,
+          k,
+        ])}
+        choose={(preset) => edit({ ...c, preset })}
+      />
+      {switches.map(([k, name]) => (
+        <Switch key={k} on={opt[k]} turn={(on) => toggle({ ...opt, [k]: on })}>
+          {name}
+        </Switch>
+      ))}
+      <Slide
+        min={300}
+        max={4000}
+        step={100}
+        value={opt.delay}
+        says={(ms) => (ms / 1000).toFixed(1) + " s"}
+        set={(delay) => toggle({ ...opt, delay })}
+      >
+        Autoplay delay
+      </Slide>
+      <Row press={() => open("scoring")}>Advanced scoring</Row>
+    </Rows>
+  );
+}
+const labels = ["Excellent", "Good", "Inaccuracy", "Mistake"],
+  points = (n: number) =>
+    n.toLocaleString("en", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 6,
+    });
+function Scoring({ c, edit }: Engine) {
+  return (
+    <>
+      <Say>
+        A move gets a label when it costs no more than this, in expected points.
+        Review a game again to see a change.
+      </Say>
+      <Rows tall>
+        {c.cuts.map((v, i) => {
+          // Each one lies between its neighbors.
+          const low = c.cuts[i - 1] ?? 0,
+            high = c.cuts[i + 1] ?? 1;
+          return (
+            <NumberRow
+              key={i}
+              lead={<Badge name={labels[i]} />}
+              step={0.01}
+              value={v}
+              says={points}
+              min={+(low + 0.01).toFixed(2)}
+              max={+(high - 0.01).toFixed(2)}
+              ok={(n) => n > low && n < high}
+              set={(n) =>
+                edit({ ...c, cuts: c.cuts.map((x, j) => (j === i ? n : x)) })
+              }
+            >
+              {labels[i]}
+            </NumberRow>
+          );
+        })}
+        <Slide
+          min={0}
+          max={1}
+          step={0.1}
+          value={c.sensitivity}
+          says={(n) => n.toFixed(1)}
+          set={(sensitivity) => edit({ ...c, sensitivity })}
+        >
+          Rating sensitivity
+        </Slide>
+      </Rows>
+    </>
+  );
+}
+/** A processor without what its maker adds to the name. */
+const chip = (name: string) =>
+  name
+    .replace(/\((R|TM)\)|\bCPU\b|\S+-Core Processor|@.*/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const sentence = (text: string) => text.replace(/[^.!?]$/, "$&.");
+function Engines({
+  c,
+  edit,
+  env,
+  test,
+  learn,
+  open,
+}: Engine & Deeper & { env: Env; test?: Test; learn: (t: Test) => void }) {
+  async function check(engine: "sf" | "lc") {
+    learn({ mood: "think", title: "Testing…" });
+    try {
+      const { info, lines } = await window.desk.search(
+          {
+            root: { fen: INITIAL_FEN, moves: [] },
+            budget: engine === "sf" ? 18000 : 512,
+            pv: 1,
+            engine,
+          },
+          c,
+        ),
+        { name, device, backend, network } = info;
+      learn({
+        mood: "happy",
+        title: name + " works",
+        text: (
+          <>
+            It runs on {chip(device)}
+            {backend !== "CPU" && ` (${backend})`} with{" "}
+            {network === "Engine default" ? (
+              "its own network"
+            ) : (
+              <i>{network}</i>
+            )}
+            . Its first move is {sans(position(INITIAL_FEN), lines[0].pv)[0]},
+            at {display(lines[0], true)}.
+          </>
+        ),
+      });
+    } catch (e) {
+      learn({
+        mood: "oops",
+        title: "The test failed",
+        text:
+          sentence(reason(e)) +
+          (engine === "lc" ? " Choose Stockfish to continue on CPU." : ""),
+      });
+    }
+  }
+  const network = env.networkOK;
+  return (
+    <>
+      <Rows>
+        <NumberRow
+          value={c.pv}
+          min={1}
+          max={5}
+          set={(pv) => edit({ ...c, pv })}
+        >
+          Analysis lines
+        </NumberRow>
+        {network || c.mode !== "sf" ? (
+          <Choice
+            label="Engine"
+            value={c.mode}
+            options={(["sf", "lc", "hybrid"] as const).map((k) => [
+              k,
+              engines[k],
+            ])}
+            choose={(mode) => edit({ ...c, mode })}
+          />
+        ) : (
+          <Row note={engines.sf}>Engine</Row>
+        )}
+        <NumberRow
+          value={c.threads}
+          min={1}
+          max={env.threads}
+          set={(threads) => edit({ ...c, threads })}
+        >
+          Parallel CPU searches
+        </NumberRow>
+        <NumberRow
+          value={c.hash}
+          min={8}
+          max={512}
+          set={(hash) => edit({ ...c, hash })}
+        >
+          Hash MB each
+        </NumberRow>
+        <Act
+          name="Test CPU"
+          note={chip(env.cpu)}
+          press={() => void check("sf")}
+        />
+        {network && (
+          <>
+            <Act
+              name="Test GPU"
+              note={env.gpu || "Not tested yet"}
+              press={() => void check("lc")}
+            />
+            <label className="entry">
+              <b>GPU backend</b>
+              <select
+                value={c.backend}
+                onChange={(e) => edit({ ...c, backend: e.target.value })}
+              >
+                <option>cuda-fp16</option>
+                <option>cuda</option>
+                <option>cuda-auto</option>
+              </select>
+            </label>
+          </>
+        )}
+        <Row press={() => open("paths")}>Local paths</Row>
+      </Rows>
+      {test ? (
+        <Say
+          who={<Guide mood={test.mood} />}
+          title={test.title}
+          news={test.title}
+        >
+          <p role="status">{test.text}</p>
+        </Say>
+      ) : (
+        !network && (
+          <Say title="Stockfish only">
+            This copy reviews with Stockfish. A GPU engine can be added under
+            Local paths.
+          </Say>
+        )
+      )}
+    </>
+  );
+}
+/** What a path ends with. It is empty where there is none. */
+const last = (path: string) =>
+  path
+    .split("\\")
+    .filter(Boolean)
+    .pop()
+    ?.replace(/\.exe$/i, "");
+const paths: [key: keyof Paths, name: string][] = [
+  ["sf", "CPU engine"],
+  ["nn", "CPU network"],
+  ["lc", "Leela"],
+  ["net", "Leela network"],
+  ["tb", "Syzygy folder"],
+];
+function Places({
+  env,
+  tell,
+  done,
+}: Pick<SettingsProps, "env" | "tell"> & { done: () => void }) {
+  async function select(k: keyof Paths, reset = false) {
+    try {
+      await window.desk.choose(k, reset);
+      done();
+    } catch (e) {
+      tell(reason(e));
+    }
+  }
+  return (
+    <>
+      <Say>
+        Only choose UCI programs you trust. They run with your Windows
+        permissions.
+      </Say>
+      <Rows>
+        {paths.map(([k, name]) => (
+          <div className="twin" key={k}>
+            <Row
+              title={env.paths[k]}
+              note={last(env.paths[k]) || "Engine default"}
+              press={() => select(k)}
+            >
+              {name}
+            </Row>
+            <button
+              aria-label={"Reset " + name}
+              disabled={!env.paths[k]}
+              onClick={() => select(k, true)}
+            >
+              Reset
+            </button>
+          </div>
+        ))}
+        <Row title={env.home} note={<bdi>{env.home}</bdi>}>
+          Local data
+        </Row>
+      </Rows>
+    </>
   );
 }
 async function imageFile(f: File) {
@@ -270,86 +581,11 @@ async function imageFile(f: File) {
     URL.revokeObjectURL(source);
   }
 }
-export function Settings({
-  env,
-  items,
-  c,
-  opt,
-  theme,
-  apply,
-  refresh,
-  tell,
-}: SettingsProps) {
-  const [page, choose] = useState("General"),
-    [test, status] = useState("");
-  const cfg = c,
-    o = opt,
-    skin = theme,
-    edit = (config: Config) => apply({ config }),
-    toggle = (options: Options) => apply({ options }),
-    set = (theme: Theme) => apply({ theme });
-  const paths: Record<keyof Paths, string> = {
-    sf: "CPU engine (.exe)",
-    nn: "CPU NNUE override",
-    lc: "Lc0 (.exe)",
-    net: "Lc0 network",
-    tb: "Syzygy folder",
-  };
-  async function check(engine: "sf" | "lc") {
-    status("Testing a live search…");
-    try {
-      const out = await window.desk.search(
-        {
-          root: { fen: INITIAL_FEN, moves: [] },
-          budget: engine === "sf" ? 18000 : 512,
-          pv: 1,
-          engine,
-        },
-        cfg,
-      );
-      const { name, backend, device, network } = out.info;
-      status(
-        [
-          name,
-          device,
-          backend,
-          network,
-          out.lines[0].pv[0],
-          display(out.lines[0], true),
-        ].join(" · "),
-      );
-    } catch (e) {
-      status(String(e) + " · Choose Stockfish to continue on CPU.");
-    }
-  }
-  async function select(k: keyof Paths, reset = false) {
-    try {
-      await window.desk.choose(k, reset);
-      refresh();
-      status("");
-    } catch (e) {
-      tell(String(e));
-    }
-  }
-  function number(
-    k: "hash" | "threads" | "pv",
-    label: string,
-    max: number,
-    min = 1,
-  ) {
-    return (
-      <label>
-        {label}
-        <NumberField
-          min={min}
-          max={max}
-          value={cfg[k]}
-          ok={(n) => Number.isInteger(n) && n >= min && n <= max}
-          set={(n) => edit({ ...cfg, [k]: n })}
-        />
-      </label>
-    );
-  }
+function Images({ skin, set, tell }: Skin & Pick<SettingsProps, "tell">) {
+  const many = useRef<HTMLInputElement>(null),
+    one = useRef<HTMLInputElement>(null),
+    // What the one image is for: a piece, or the light or dark squares.
+    slot = useRef("");
   async function map(files: FileList | null, key?: string) {
     if (!files?.length) return;
     try {
@@ -375,333 +611,88 @@ export function Settings({
         );
       set({ ...skin, images });
     } catch (e) {
-      tell(String(e));
+      tell(reason(e));
     }
   }
+  const pick = (k: string) => {
+    slot.current = k;
+    one.current!.click();
+  };
   return (
     <>
-      <div className="tabs">
-        {["General", "Engines", "Review", "Theme"].map((p) => (
-          <button
-            key={p}
-            className={page === p ? "current" : ""}
-            onClick={() => choose(p)}
-          >
-            {p}
-          </button>
-        ))}
-      </div>
-      {page === "General" ? (
-        <General {...{ env, items, tell }} />
-      ) : page === "Engines" ? (
-        <>
-          <div className="row wide">
-            <label>
-              Mode
-              <select
-                value={cfg.mode}
-                onChange={(e) =>
-                  edit({ ...cfg, mode: e.target.value as Config["mode"] })
-                }
-              >
-                <option value="sf">Stockfish</option>
-                {(env.networkOK || cfg.mode !== "sf") && (
-                  <>
-                    <option value="lc">Lc0 GPU</option>
-                    <option value="hybrid">Hybrid</option>
-                  </>
-                )}
-              </select>
-            </label>
-            <label>
-              Budget
-              <select
-                value={cfg.preset}
-                onChange={(e) =>
-                  edit({ ...cfg, preset: e.target.value as Config["preset"] })
-                }
-              >
-                {Object.keys(presets).map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <p title="Positions searched: first look / deep look">
-            Stockfish {presets[cfg.preset].sf.join(" / ")} nodes
-            {env.networkOK &&
-              " · Lc0 " + presets[cfg.preset].lc.join(" / ") + " nodes"}
-          </p>
-          <div className="row">
-            {number("threads", "Parallel CPU searches", env.threads)}
-            {number("hash", "Hash MB each", 512, 8)}
-            {number("pv", "Analysis lines", 5)}
-          </div>
-          <p>
-            {env.cpu}
-            {env.networkOK && (
-              <>
-                <br />
-                {env.gpu || "Run Test GPU to identify the CUDA adapter."}
-              </>
-            )}
-          </p>
-          <div className="row">
-            <button className="outline" onClick={() => check("sf")}>
-              Test CPU
+      <Say>Only use images you have permission to use.</Say>
+      <div className="palette" role="group" aria-label="Pieces">
+        {Array.from(keys, (k, i) => {
+          const side = (i + Math.floor(i / 6)) % 2 ? "dark" : "light",
+            image = skin.images[side];
+          return (
+            <button
+              key={k}
+              title={
+                (k < "a" ? "w" : "b") +
+                k.toUpperCase() +
+                (skin.images[k] ? ", your image" : "")
+              }
+              style={{
+                backgroundColor: skin[side],
+                backgroundImage: image && `url(${image})`,
+              }}
+              onClick={() => pick(k)}
+            >
+              <Piece k={k} theme={skin} />
             </button>
-            {env.networkOK && (
-              <>
-                <button className="outline" onClick={() => check("lc")}>
-                  Test GPU
-                </button>
-                <select
-                  aria-label="GPU backend"
-                  value={cfg.backend}
-                  onChange={(e) => edit({ ...cfg, backend: e.target.value })}
-                >
-                  <option>cuda-fp16</option>
-                  <option>cuda</option>
-                  <option>cuda-auto</option>
-                </select>
-              </>
-            )}
-          </div>
-          <p className="mono">
-            {test ||
-              (!env.networkOK
-                ? "This copy reviews with Stockfish. A GPU engine can be added under Local paths."
-                : "Use Test GPU to verify the network and device.")}
-          </p>
-          <details>
-            <summary>Local paths</summary>
-            <p>
-              Only choose UCI programs you trust. They run with your Windows
-              permissions.
-            </p>
-            {(Object.keys(paths) as (keyof Paths)[]).map((k) => (
-              <div className="row setting" key={k}>
-                <label>
-                  {paths[k]}
-                  <small>{env.paths[k] || "Engine default"}</small>
-                </label>
-                <button onClick={() => select(k)}>Choose</button>
-                <button onClick={() => select(k, true)}>Reset</button>
-              </div>
-            ))}
-            <small>Local data · {env.home}</small>
-          </details>
-        </>
-      ) : page === "Review" ? (
-        <>
-          <label className="setting">
-            <input
-              type="checkbox"
-              checked={o.club}
-              onChange={() => toggle({ ...o, club: !o.club })}
-            />
-            Give the board more width
-          </label>
-          {(["graph", "bar", "best", "coach", "badges", "auto"] as const).map(
-            (k, i) => (
-              <label key={k} className="setting">
+          );
+        })}
+      </div>
+      <Rows>
+        <Row note="wK.png, bQ.png" press={() => many.current!.click()}>
+          Choose piece files
+        </Row>
+        {(["light", "dark"] as const).map((k) => {
+          const name = k === "light" ? "Light squares" : "Dark squares";
+          return (
+            <div className="twin" key={k}>
+              <label className="entry">
                 <input
-                  type="checkbox"
-                  checked={o[k]}
-                  onChange={() => toggle({ ...o, [k]: !o[k] })}
+                  type="color"
+                  value={skin[k]}
+                  onChange={(e) => set({ ...skin, [k]: e.target.value })}
                 />
-                {
-                  [
-                    "Evaluation graph",
-                    "Evaluation bar",
-                    "Best move arrow",
-                    "Coach markings",
-                    "Board classifications",
-                    "Autoplay engine lines",
-                  ][i]
-                }
+                <b>{name}</b>
               </label>
-            ),
-          )}
-          <label>
-            Autoplay delay · {o.delay} ms
-            <input
-              type="range"
-              min="300"
-              max="4000"
-              step="100"
-              value={o.delay}
-              onChange={(e) => toggle({ ...o, delay: +e.target.value })}
-            />
-          </label>
-          <details>
-            <summary>Advanced scoring</summary>
-            <h3>Expected score loss</h3>
-            <p>
-              Upper bounds for Excellent, Good, Inaccuracy and Mistake. Review
-              again to apply changes.
-            </p>
-            <div className="row">
-              {cfg.cuts.map((v, i) => (
-                <NumberField
-                  key={i}
-                  step=".01"
-                  value={v}
-                  // Each one lies between its neighbors.
-                  ok={(n) =>
-                    n > (cfg.cuts[i - 1] ?? 0) && n < (cfg.cuts[i + 1] ?? 1)
-                  }
-                  set={(n) =>
-                    edit({
-                      ...cfg,
-                      cuts: cfg.cuts.map((x, j) => (j === i ? n : x)),
-                    })
-                  }
-                />
-              ))}
-            </div>
-            <p>
-              Rating sensitivity · {cfg.sensitivity.toFixed(1)}
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step=".1"
-                value={cfg.sensitivity}
-                onChange={(e) => edit({ ...cfg, sensitivity: +e.target.value })}
-              />
-            </p>
-          </details>
-        </>
-      ) : (
-        <>
-          <h3>Board</h3>
-          <div className="choices">
-            {boards.map((b) => (
               <button
-                key={b.name}
-                aria-pressed={skin.light === b.light && skin.dark === b.dark}
-                onClick={() => {
-                  const { light, dark, ...images } = skin.images;
-                  set({ ...skin, light: b.light, dark: b.dark, images });
-                }}
+                aria-label={"Choose an image for the " + k + " squares"}
+                onClick={() => pick(k)}
               >
-                <span
-                  className="swatch"
-                  style={{
-                    background:
-                      "conic-gradient(" +
-                      [b.dark, b.light, b.dark, b.light]
-                        .map(
-                          (c, i) =>
-                            c + " " + i * 25 + "% " + (i + 1) * 25 + "%",
-                        )
-                        .join(",") +
-                      ")",
-                  }}
-                />
-                {b.name}
+                Choose image
               </button>
-            ))}
-          </div>
-          <h3>Pieces</h3>
-          <div className="choices sets">
-            {pieceSets.map((p) => {
-              const { light, dark } = skin.images;
-              const preview: Theme = { ...skin, set: p.id, images: {} };
-              const custom = Object.keys(skin.images).some(
-                (k) => k.length === 1,
-              );
-              return (
-                <button
-                  key={p.id}
-                  aria-pressed={skin.set === p.id && !custom}
-                  onClick={() =>
-                    set({
-                      ...preview,
-                      images: {
-                        ...(light && { light }),
-                        ...(dark && { dark }),
-                      },
-                    })
-                  }
-                >
-                  <span className="sample">
-                    {Array.from("KnQp", (k, i) => (
-                      <span
-                        key={k}
-                        style={{ background: i % 2 ? skin.light : skin.dark }}
-                      >
-                        <Piece k={k} theme={preview} />
-                      </span>
-                    ))}
-                  </span>
-                  {p.name}
-                </button>
-              );
-            })}
-          </div>
-          <details>
-            <summary>Use your own images and colors</summary>
-            <p>
-              Choose images you have permission to use. Click a piece to map a
-              file or import wK, wQ, wR, wB, wN, wP and their black equivalents
-              together.
-            </p>
-            <input
-              aria-label="Choose piece files"
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={(e) => map(e.target.files)}
-            />
-            <div className="palette wide">
-              {Array.from(keys, (k) => (
-                <label
-                  key={k}
-                  style={{
-                    backgroundColor:
-                      skin[k === k.toUpperCase() ? "dark" : "light"],
-                  }}
-                >
-                  <Piece k={k} theme={skin} />
-                  <span>
-                    {k === k.toUpperCase() ? "w" : "b"}
-                    {k.toUpperCase()}
-                    {skin.images[k] ? " ✓" : ""}
-                  </span>
-                  <input
-                    hidden
-                    type="file"
-                    onChange={(e) => map(e.target.files, k)}
-                  />
-                </label>
-              ))}
             </div>
-            {(["light", "dark"] as const).map((k) => (
-              <div className="row wide" key={k}>
-                <label>
-                  {k} squares
-                  <input
-                    type="color"
-                    value={skin[k]}
-                    onChange={(e) => set({ ...skin, [k]: e.target.value })}
-                  />
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => map(e.target.files, k)}
-                />
-                {skin.images[k] && <img height={38} src={skin.images[k]} />}
-              </div>
-            ))}
-          </details>
-          <button onClick={() => set(defaultTheme)}>
-            Restore Vesper theme
-          </button>
-        </>
-      )}
+          );
+        })}
+        <Row press={() => set(defaultTheme)}>Restore Vesper theme</Row>
+      </Rows>
+      <input
+        hidden
+        multiple
+        type="file"
+        ref={many}
+        aria-label="Choose piece files"
+        accept="image/*"
+        onChange={(e) => {
+          void map(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        hidden
+        type="file"
+        ref={one}
+        accept="image/*"
+        onChange={(e) => {
+          void map(e.target.files, slot.current);
+          e.target.value = "";
+        }}
+      />
     </>
   );
 }

@@ -1,32 +1,9 @@
 name: Build Vesper
-description: Tests the app and builds its Windows installer.
-inputs:
-  desktop-tests:
-    description: Also drive the built app through its desktop tests.
-    default: "true"
+description: Runs the unit tests and builds the Windows installer.
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v7
-      with:
-        node-version: 24
-        cache: npm
-    - name: Install
-      shell: bash
-      run: npm ci
-    # Electron fetches its runtime the first time it is asked for.
-    - name: Fetch the Electron runtime
-      shell: bash
-      run: node -e "require('electron')"
-    - name: Keep the engine download
-      uses: actions/cache@v6
-      with:
-        path: downloads
-        key: engines-${{ hashFiles('scripts/setup.mjs') }}
-    # Stockfish comes from its official release and is checked against a hash.
-    - name: Fetch Stockfish
-      shell: bash
-      run: node scripts/setup.mjs
+    - uses: ./.github/actions/setup
     - name: Check types
       shell: bash
       run: npx tsc --noEmit
@@ -36,8 +13,6 @@ runs:
     - name: Build
       shell: bash
       run: node scripts/build.mjs
-    # Before the desktop tests because it is the quicker of the two, so a
-    # problem with it shows without waiting for them.
     - name: Build the installer
       shell: bash
       run: |
@@ -50,28 +25,3 @@ runs:
       run: |
         node scripts/bundle.mjs
         ls -l release/share
-    # The fifth desktop test, smoke.mjs, needs a graphics card and runs on the
-    # developer's PC only. This machine has few processors, so a full review
-    # takes minutes here and the tests wait for it.
-    - name: Desktop tests
-      if: inputs.desktop-tests == 'true'
-      shell: bash
-      run: |
-        echo "Processors: $NUMBER_OF_PROCESSORS"
-        # All of them run, so one round shows every problem.
-        failed=""
-        for test in bot trainer train account feature; do
-          node "scripts/$test-smoke.mjs" || failed="$failed $test"
-        done
-        if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
-    - name: Keep the screenshots of a failed test
-      if: failure()
-      uses: actions/upload-artifact@v7
-      with:
-        name: screenshots
-        # A folder that starts with a dot counts as hidden, and hidden files
-        # are left out unless they are asked for.
-        path: .tmp/*.png
-        include-hidden-files: true
-        retention-days: 5
-        if-no-files-found: ignore

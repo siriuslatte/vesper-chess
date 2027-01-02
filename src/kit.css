@@ -1,0 +1,572 @@
+/* The parts every page is built from, see src/kit.tsx and docs/design.md. */
+
+/* Someone who speaks: the coach stands on the line below, and his words have
+   no box around them. The block is always a number of half ranks high, and it
+   takes what is left unless a list on the page does. */
+.say {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / var(--first) minmax(0, 1fr);
+  flex: 1 1 auto;
+  height: calc-size(auto, round(up, size - 1px, var(--half)));
+  min-height: calc(var(--half) * var(--least, 3));
+  padding-right: var(--pad);
+}
+.panel:has(> .rest) > .say,
+.over:has(> .rest) > .say,
+.say ~ .say {
+  flex-grow: 0;
+}
+.say > .guide,
+.say > .man {
+  grid-row: 1 / -1;
+  align-self: end;
+  justify-self: center;
+  width: calc(var(--first) * 0.84);
+  height: auto;
+  margin-bottom: calc(var(--rank) * 0.035);
+  overflow: visible;
+}
+.say > .face {
+  width: var(--first);
+  height: var(--first);
+}
+.say > .man {
+  width: calc(var(--first) * 0.9);
+}
+.words {
+  grid-column: 2;
+  overflow: hidden auto;
+  padding: calc(var(--half) * 0.38) 0 calc(var(--half) * 0.25) 0.5rem;
+}
+.foot {
+  grid-column: 2;
+  height: calc(var(--half) * 0.8);
+  padding-left: 0.5rem;
+}
+/* A move in a sentence stays in one piece. */
+.kept {
+  white-space: nowrap;
+}
+/* The ways through what the coach says stand on his line. */
+.steps {
+  display: flex;
+  gap: 1rem;
+  height: 100%;
+}
+.steps > button {
+  color: var(--soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.steps > button:hover,
+.steps > [aria-selected="true"] {
+  color: var(--ink);
+}
+.steps > [aria-selected="true"] {
+  font-weight: 700;
+}
+/* The coach's line has two ends: what counts, and what it is measured by. */
+.sum {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.sum b {
+  color: var(--ink);
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.words > p {
+  max-width: 36rem;
+}
+.words > p + p {
+  margin-top: 0.5rem;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  margin-bottom: 0.125rem;
+}
+.title h1 {
+  overflow: hidden;
+  white-space: nowrap;
+}
+.title h1 small {
+  font-size: 1em;
+  font-weight: 400;
+  color: var(--soft);
+}
+.title .badge {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+.title .score {
+  flex: none;
+  margin-left: auto;
+  padding-left: 0.5rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+.title button.score:hover {
+  color: var(--soft);
+}
+/* The coach: he blinks, and he hops a little when he has something new. */
+.guide .pen {
+  fill: none;
+  stroke-width: 4.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.guide .wink {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.09s;
+}
+.guide[data-wink] .wink {
+  transform: scaleY(0.1);
+}
+.say[data-new] > .guide {
+  animation: hop 0.32s;
+}
+@keyframes hop {
+  35% {
+    transform: translateY(-4%);
+  }
+}
+.night .guide .mast {
+  fill: var(--edge);
+}
+
+/* The name of what is open over the panel. */
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--half);
+  padding-left: calc(var(--first) + 0.5rem);
+}
+.head h2 {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.head .icon {
+  width: var(--half);
+  height: 100%;
+}
+.head .icon:hover {
+  background: var(--tile2);
+}
+
+/* A list. Names stand on one line down the page, numbers in the first column. */
+.rows {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+.entry {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: none;
+  width: 100%;
+  height: var(--half);
+  padding: 0 var(--pad) 0 calc(var(--first) + 0.5rem);
+  white-space: nowrap;
+}
+/* What can be pressed is a field. What is only to read stands on the page. */
+.entry:where(button, label) {
+  background: var(--tile2);
+}
+.rows > .entry:where(button, label):nth-last-child(even),
+.scroller > .entry:where(button, label):nth-child(odd) {
+  background: var(--tile);
+}
+.rows + .rows > .entry:where(button, label):nth-last-child(odd) {
+  background: var(--tile);
+}
+.rows + .rows > .entry:where(button, label):nth-last-child(even) {
+  background: var(--tile2);
+}
+.rows.tall > .entry {
+  height: var(--rank);
+  font-size: 1.375rem;
+}
+.entry > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry .lead {
+  position: absolute;
+  left: 0;
+  width: calc(var(--first) - 0.25rem);
+  display: flex;
+  justify-content: flex-end;
+  font-weight: 700;
+}
+/* Numbers that nothing can be done with are the ones to see. */
+.rows:not(:has(> :is(button, label))) > .entry > .lead {
+  font-size: 1.375rem;
+}
+.entry .note {
+  flex: 1 1 4rem;
+  overflow: hidden;
+  color: var(--soft);
+  text-align: right;
+  text-overflow: ellipsis;
+}
+.rows.tall .note {
+  font-size: 1.0625rem;
+}
+.entry .face {
+  position: absolute;
+  left: 0;
+  width: var(--first);
+  height: 100%;
+}
+.entry .lead:has(> .face) {
+  inset: 0 auto 0 0;
+  width: var(--first);
+}
+/* On is ink, off is grey. There is no sign for it. */
+.entry[role="switch"][aria-checked="true"] .note {
+  color: var(--ink);
+  font-weight: 600;
+}
+.entry input[type="text"],
+.entry input[type="number"],
+.entry input[type="search"],
+.entry input:not([type]) {
+  flex: 1;
+  align-self: stretch;
+  outline: 0;
+  user-select: text;
+}
+.entry:has(input:focus-visible) {
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
+/* One of a few, beside each other. */
+.seg,
+.choice,
+.acts {
+  display: flex;
+  flex: none;
+  height: var(--half);
+}
+.seg > *,
+.choice > button,
+.choice > select,
+.acts > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  flex: 1 1 0;
+  padding: 0 0.375rem;
+  overflow: hidden;
+  background: var(--tile);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+.seg > :nth-child(even),
+.acts > :nth-child(even) {
+  background: var(--tile2);
+}
+/* Six and more are as wide as their words. */
+.seg:has(> :nth-child(6)) > * {
+  flex: 1 1 auto;
+  padding: 0 0.25rem;
+}
+/* Seven only fit into a narrow panel with small letters. */
+@container panel (width < 30rem) {
+  .seg:has(> :nth-child(7)) {
+    font-size: 0.875rem;
+  }
+}
+.seg .badge {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+/* A name in the first column and the choices for it. */
+.choice > span {
+  flex: 0 0 var(--first);
+  align-self: center;
+  padding-left: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.choice > button {
+  font-weight: 400;
+}
+.choice:nth-of-type(odd) > :nth-of-type(even),
+.choice:nth-of-type(even) > button:nth-of-type(odd) {
+  background: var(--tile2);
+}
+.choice > [aria-pressed="true"] {
+  font-weight: 600;
+}
+/* What to do. The last one is the one to press. */
+.acts {
+  height: var(--rank);
+  margin-top: auto;
+}
+.acts > .go {
+  flex: 0 0 50%;
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+.acts > .go:only-child {
+  flex: 1;
+}
+.acts > .icon {
+  flex: 0 0 var(--rank);
+}
+
+/* Fields that are pressed, chosen, or to be careful with. */
+button.entry:enabled:hover,
+label.entry:hover,
+.seg > :is(button, select):enabled:hover,
+.choice > :is(button, select):enabled:hover,
+.acts > button:enabled:hover {
+  background: var(--hover);
+}
+.entry:is([aria-current], [aria-pressed="true"], [aria-selected="true"]),
+.seg > :is([aria-current], [aria-pressed="true"], [aria-selected="true"]),
+.choice > [aria-pressed="true"],
+.choice > [aria-checked="true"] {
+  background: var(--ink) !important;
+  color: var(--page);
+}
+.entry:is([aria-current], [aria-pressed="true"], [aria-selected="true"])
+  :is(.note, .lead, .soft, .delta, .good, .bad) {
+  color: inherit;
+}
+/* Two chosen fields above each other stay two. */
+.seg + .seg > [aria-pressed="true"] {
+  box-shadow: inset 0 0.125rem var(--page);
+}
+.go {
+  background: var(--go) !important;
+  color: #17191a;
+}
+.go:enabled:hover {
+  background: var(--go-dark) !important;
+}
+.go:disabled {
+  background: var(--tile) !important;
+  color: var(--off);
+}
+.sure {
+  background: var(--bad) !important;
+  color: var(--page);
+}
+.go:focus-visible {
+  outline-color: #17191a;
+}
+:is(
+  [aria-current],
+  [aria-pressed="true"],
+  [aria-selected="true"]
+):focus-visible {
+  outline-color: var(--page);
+}
+.good {
+  color: var(--good);
+}
+.bad {
+  color: var(--bad);
+}
+.soft {
+  color: var(--soft);
+}
+.icon {
+  display: grid;
+  place-items: center;
+}
+
+/* The height that is left, in whole rows. A hair more than that is there, or
+   fractions of a pixel would cost the last one. */
+.rest {
+  flex: 1 1 0;
+  min-height: 0;
+  container-type: size;
+}
+.scroller {
+  height: round(down, calc(100cqh + 1px), var(--unit, var(--half)));
+  overflow: hidden auto;
+  /* Without a color of its own the whole window is drawn at every step. */
+  background: var(--page);
+  scroll-snap-type: y mandatory;
+}
+.scroller > * {
+  scroll-snap-align: start;
+}
+
+/* Squares that fill one after the other. */
+.track {
+  display: flex;
+  flex: none;
+  height: var(--half);
+}
+.track > * {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  background: var(--tile);
+  color: var(--soft);
+}
+.track > :nth-child(even) {
+  background: var(--tile2);
+}
+.track > [data-mark="right"] {
+  background: var(--right);
+  color: #fff;
+}
+.track > [data-mark="wrong"] {
+  background: var(--wrong);
+  color: #fff;
+}
+.track > [data-mark="now"] {
+  box-shadow: inset 0 0 0 0.1875rem var(--ink);
+}
+
+/* Pictures side by side on the board's place. */
+.wall {
+  display: grid;
+  height: 100%;
+  background: var(--tile2);
+}
+.wall > * {
+  position: relative;
+  overflow: hidden;
+  color: #17191a;
+}
+.poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+.wall > button:hover .poster {
+  transform: scale(1.04);
+}
+.wall > :is([aria-pressed="true"], :focus-visible) {
+  outline: 0;
+}
+.wall > :is([aria-pressed="true"], :focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 0 0.3125rem #17191a,
+    inset 0 0 0 0.4375rem #fff;
+}
+.wall .name {
+  position: absolute;
+  left: 0.875rem;
+  top: 0.75rem;
+  line-height: 1.25rem;
+}
+.wall .name b {
+  display: block;
+  font-weight: 700;
+}
+.wall > [aria-pressed="true"] .name {
+  transform: translate(0.25rem, 0.25rem);
+}
+/* The same on the squares of the board. */
+.wall.checked {
+  grid-template-columns: repeat(var(--across), 1fr);
+  grid-auto-rows: calc(var(--side) / var(--across));
+  overflow: hidden auto;
+  scroll-snap-type: y mandatory;
+}
+.wall.checked > * {
+  background: var(--light);
+  scroll-snap-align: start;
+}
+.wall[data-across="odd"] > :nth-child(even),
+.wall[data-across="2"] > :is(:nth-child(4n + 2), :nth-child(4n + 3)),
+.wall[data-across="4"]
+  > :is(
+    :nth-child(8n + 2),
+    :nth-child(8n + 4),
+    :nth-child(8n + 5),
+    :nth-child(8n + 7)
+  ),
+.wall[data-across="6"]
+  > :is(
+    :nth-child(12n + 2),
+    :nth-child(12n + 4),
+    :nth-child(12n + 6),
+    :nth-child(12n + 7),
+    :nth-child(12n + 9),
+    :nth-child(12n + 11)
+  ) {
+  background: var(--dark);
+  color: #fff;
+}
+.face {
+  overflow: hidden;
+}
+
+/* Lists to choose from open in the same look. */
+select,
+::picker(select) {
+  appearance: base-select;
+}
+select::picker-icon {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border: solid;
+  border-width: 0 0.125rem 0.125rem 0;
+  transform: translateY(-25%) rotate(45deg);
+}
+/* The browser breaks these words where the page does not. */
+select > button {
+  white-space: inherit;
+}
+::picker(select) {
+  border: 0;
+  background: var(--page);
+  color: var(--ink);
+  box-shadow: 0 0 0 0.125rem var(--ink);
+  max-height: calc(var(--half) * 8);
+}
+option {
+  min-height: var(--half);
+  padding: 0 1rem;
+  align-items: center;
+  background: var(--tile);
+}
+option:nth-child(even) {
+  background: var(--tile2);
+}
+option:hover {
+  background: var(--hover);
+}
+option:checked {
+  background: var(--ink);
+  color: var(--page);
+}
+option::checkmark {
+  display: none;
+}

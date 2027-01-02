@@ -1,12 +1,47 @@
 // The first start: the coach asks who the student is, in three short
-// questions. Skip leaves out all that have not been answered.
-import { useEffect, useRef, useState } from "react";
+// questions. Skip leaves out all that have not been answered. Every answer is
+// a move of the game on the board.
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Connect, type Linked } from "./accounts";
-import { Icon } from "./art";
+import { Logo, Skin } from "./art";
+import { Board } from "./board";
 import { Guide } from "./coach";
-import { RoomIcon } from "./rooms";
+import { Man } from "./figures";
+import { Rows, Say, Stage } from "./kit";
 import { goals, levels, nameIn, type Student } from "./student";
+import { siteName } from "./sync";
+import { walk } from "./training";
 import "./welcome.css";
+const game = walk(["e4", "e5"]);
+/** What stands for a level and for a goal. */
+const men = { level: ["P", "N", "R", "Q"], goal: ["N", "P", "K", "R"] };
+const Lead = ({ k }: { k: string }) => (
+  <span className="lead">
+    <Man k={k} />
+  </span>
+);
+/** An answer to choose. */
+const Pick = ({
+  k,
+  press,
+  children,
+}: {
+  k: string;
+  press: () => void;
+  children: ReactNode;
+}) => (
+  <button type="button" className="entry welcome-pick" onClick={press}>
+    <Lead k={k} />
+    <b>{children}</b>
+  </button>
+);
 export function Welcome({
   linked,
   rating,
@@ -17,7 +52,8 @@ export function Welcome({
   rating?: number;
   done: (s: Student) => void;
 }) {
-  const [step, go] = useState(0),
+  const skin = useContext(Skin),
+    [step, go] = useState(0),
     [x, set] = useState<Student>({}),
     [typed, type] = useState(""),
     [site, useSite] = useState(false),
@@ -46,104 +82,152 @@ export function Welcome({
       <br />
       How much do you play?
     </>,
-    <>What do you want to work on first?</>,
+    <>
+      What do you want <br />
+      to work on first?
+    </>,
   ][step];
+  const say = (wrong?: ReactNode, text?: string) => (
+    <Say
+      who={<Guide mood={wrong ? "oops" : step === 1 ? "calm" : "happy"} />}
+      title={<span aria-live="polite">{said}</span>}
+      news={step}
+      foot={
+        <span
+          className="soft"
+          role="img"
+          aria-label={"Question " + (step + 1) + " of 3"}
+        >
+          {step + 1} of 3
+        </span>
+      }
+    >
+      {wrong || text}
+    </Say>
+  );
+  const skip = (
+    <button type="button" onClick={() => done(x)}>
+      Skip
+    </button>
+  );
+  const answers = (list: ReactNode) => (
+    <>
+      {say()}
+      <Rows tall>{list}</Rows>
+      <div className="acts">{skip}</div>
+    </>
+  );
   return (
     <section
-      className="welcome"
+      className="shell modal welcome"
       role="dialog"
       aria-modal
       aria-label="Welcome"
+      style={{ "--light": skin.light, "--dark": skin.dark } as CSSProperties}
       ref={box}
     >
-      <div className="welcome-talk">
-        <Guide mood={step === 1 ? "calm" : "happy"} />
-        <h1 aria-live="polite">{said}</h1>
+      <div className="top">
+        <span className="home-button">
+          <Logo />
+        </span>
       </div>
-      <div className="welcome-card" key={step}>
-        {step === 0 ? (
-          <>
-            {account ? (
-              <div className="linked">
-                <span>
-                  <i />
-                  {account.name}
-                </span>
-              </div>
-            ) : (
+      <Stage
+        name="first"
+        field={
+          <Board
+            grid={game.history[step].board}
+            last={game.ucis[step - 1]}
+            theme={skin}
+            flip={false}
+          />
+        }
+      >
+        {step === 1 ? (
+          answers(
+            levels.map((l, i) => (
+              <Pick
+                key={l.id}
+                k={men.level[i]}
+                press={() => next({ ...x, level: l.id })}
+              >
+                {l.name}
+              </Pick>
+            )),
+          )
+        ) : step === 2 ? (
+          answers(
+            goals.map((g, i) => (
+              <Pick
+                key={g.id}
+                k={men.goal[i]}
+                press={() => next({ ...x, goal: g.id })}
+              >
+                {g.name}
+              </Pick>
+            )),
+          )
+        ) : site && !account ? (
+          <Connect
+            connect={linked.connect}
+            lead={<Lead k="N" />}
+            says={(wrong) => (
               <>
-                <div className="sides" role="group" aria-label="Who are you">
-                  <button aria-pressed={!site} onClick={() => useSite(false)}>
+                {say(wrong, "No password needed. Only the user name is sent.")}
+                <Rows tall label="Who are you">
+                  <Pick k="P" press={() => useSite(false)}>
                     My name
-                  </button>
-                  <button aria-pressed={site} onClick={() => useSite(true)}>
-                    My chess account
-                  </button>
-                </div>
-                {site && <Connect connect={linked.connect} />}
+                  </Pick>
+                </Rows>
               </>
             )}
+          >
+            {skip}
+          </Connect>
+        ) : (
+          <>
+            {say()}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 next({ ...x, name: name || undefined });
               }}
             >
-              {(!site || account) && (
-                <input
-                  autoFocus
-                  aria-label="Your name"
-                  placeholder={account?.name || "Your name"}
-                  value={typed}
-                  maxLength={24}
-                  spellCheck={false}
-                  autoComplete="off"
-                  onChange={(e) => type(e.target.value)}
-                />
-              )}
-              <button className="primary" disabled={!name}>
-                Next <Icon name="arrow" />
-              </button>
+              <Rows tall label="Who are you">
+                <label className="entry">
+                  <Lead k="P" />
+                  <input
+                    autoFocus
+                    aria-label="Your name"
+                    placeholder={account?.name || "Your name"}
+                    value={typed}
+                    maxLength={24}
+                    spellCheck={false}
+                    autoComplete="off"
+                    onChange={(e) => type(e.target.value)}
+                  />
+                </label>
+                {account ? (
+                  <div className="entry">
+                    <Lead k="N" />
+                    <b>{account.name}</b>
+                    <span className="note">{siteName[account.site]}</span>
+                  </div>
+                ) : (
+                  <Pick k="N" press={() => useSite(true)}>
+                    My chess account
+                  </Pick>
+                )}
+              </Rows>
+              <div className="acts">
+                {skip}
+                <button className="go" disabled={!name}>
+                  Next
+                </button>
+              </div>
             </form>
           </>
-        ) : step === 1 ? (
-          levels.map((l) => (
-            <button
-              key={l.id}
-              className="welcome-pick"
-              onClick={() => next({ ...x, level: l.id })}
-            >
-              {l.name}
-              <Icon name="arrow" size={17} />
-            </button>
-          ))
-        ) : (
-          <div className="welcome-goals">
-            {goals.map((g) => (
-              <button
-                key={g.id}
-                className="welcome-pick"
-                onClick={() => next({ ...x, goal: g.id })}
-              >
-                <RoomIcon name={g.icon} />
-                {g.name}
-              </button>
-            ))}
-          </div>
         )}
-      </div>
-      <div className="welcome-foot">
-        <span
-          className="welcome-steps"
-          role="img"
-          aria-label={"Question " + (step + 1) + " of 3"}
-        >
-          {[0, 1, 2].map((n) => (
-            <i key={n} className={n === step ? "on" : ""} />
-          ))}
-        </span>
-        <button onClick={() => done(x)}>Skip</button>
-      </div>
+      </Stage>
     </section>
   );
 }

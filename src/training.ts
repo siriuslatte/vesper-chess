@@ -129,6 +129,8 @@ export function named(all: Named[], sans: string[]) {
   return best;
 }
 export const familyOf = (name: string) => name.split(/[:,]/)[0];
+/** The name of an opening on the screen. The data has typewriter apostrophes. */
+export const spelled = (name: string) => name.replaceAll("'", "’");
 export const drillOf = (o: Named, side: Side): Drill => ({
   id: side + ":" + o.sans.join(" "),
   family: familyOf(o.name),

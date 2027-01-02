@@ -1,28 +1,20 @@
 // "What hangs here?": positions against the clock, in which the student
 // clicks every piece that hangs. The positions come from scan.ts.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { makePiece } from "chessops/fen";
 import { parseSquare } from "chessops/util";
-import { Icon, type Theme as Skin } from "./art";
-import { Diagram } from "./board";
+import type { Theme as Skin } from "./art";
 import { Guide } from "./coach";
+import { Man } from "./figures";
 import { sq } from "./game";
+import { Row, Rows, Say, Stage, useKeys } from "./kit";
 import { note } from "./progress";
 import { finished, readScan, shown, spots, why, type Spot } from "./scan";
 import { sound } from "./sound";
 import type { Study } from "./store";
 import { points } from "./vision";
+import { Clock, Past, Results, useVerdict } from "./vision-bits";
 import { Field, type Mark } from "./vision-board";
-import {
-  Dial,
-  Ends,
-  Figures,
-  Rounds,
-  Title,
-  useEnter,
-  Verdict,
-} from "./vision-bits";
-import "./vision.css";
-import "./scan.css";
 const LONG = 90000,
   /** How long a position stays once everything in it is found. */
   PAUSE = 450;
@@ -33,38 +25,79 @@ type Props = {
   items: Study[];
   me: string;
   leave: () => void;
+  /** The rows that lead to the other ways to train. */
+  modes: ReactNode;
   watch: (study: string, ply: number) => void;
 };
 export function Hangs(props: Props) {
   const [round, again] = useState(0);
-  return <Round key={round} {...props} again={() => again(round + 1)} />;
+  return (
+    <Round
+      key={round}
+      {...props}
+      first={!round}
+      again={() => again(round + 1)}
+    />
+  );
 }
+const counts = ["No", "One", "Two", "Three", "Four"];
+/** "Knight on f5", or several of them. */
+const named = ({ spot, left }: Missed) => {
+  const text = left
+    .map((s) => spot.p.board.getRole(s) + " on " + sq(s))
+    .join(", ");
+  return text[0].toUpperCase() + text.slice(1);
+};
+const reasons = ({ spot, left }: Missed) =>
+  left.map((s) => why(spot.p, s, spot.side)).join(" ");
 function Round({
   skin,
   items,
   me,
   leave,
   watch,
+  modes,
+  first,
   again,
-}: Props & { again: () => void }) {
+}: Props & {
+  /** It waits for the student. The next ones begin at once. */
+  first: boolean;
+  again: () => void;
+}) {
   const kept = useRef(readScan(localStorage.getItem("scan"))),
     before = useRef(kept.current.best.hangs || 0).current,
-    list = useMemo(() => spots(items, me, kept.current.seen), []);
-  const [phase, setPhase] = useState<Phase>("ready"),
+    list = useMemo(() => spots(items, me, kept.current.seen), []),
+    last = list.length - 1;
+  const [phase, setPhase] = useState<Phase>(first ? "ready" : "run"),
     [left, setLeft] = useState(LONG),
     [at, setAt] = useState(0),
     [found, setFound] = useState<number[]>([]),
     [bad, setBad] = useState<number>(),
     [answers, setAnswers] = useState<boolean[]>([]),
+    // Whether everything was found, for each position.
+    [boards, setBoards] = useState<boolean[]>([]),
     [missed, setMissed] = useState<Missed[]>([]),
     [look, setLook] = useState<Missed>(),
     [said, say] = useState("");
   const later = useRef<ReturnType<typeof setTimeout>>(undefined),
     score = points(answers, true),
     total = useRef(0),
-    begun = useRef(0),
-    spot = look?.spot || list[Math.min(at, list.length - 1)],
-    rest = Math.ceil(left / 1000);
+    begun = useRef(performance.now()),
+    playing = phase !== "ready",
+    past = kept.current.recent.hangs,
+    // One round alone has nothing to be compared with.
+    few = (past?.length || 0) < 2,
+    done = phase === "done",
+    open =
+      phase === "told"
+        ? missed.at(-1)
+        : done
+          ? look || (few ? missed[0] : undefined)
+          : undefined,
+    // Before the first rounds the last position shows what is meant.
+    spot = (done && open?.spot) || list[playing ? Math.min(at, last) : last],
+    right = answers.filter(Boolean).length,
+    verdict = useVerdict(score > before, !score);
   total.current = score;
   function keep(next: typeof kept.current) {
     kept.current = next;
@@ -106,12 +139,11 @@ function Round({
   }
   function start() {
     begun.current = performance.now();
-    keep(shown(kept.current, spot.id));
     setPhase("run");
   }
   useEffect(() => {
-    if (at) keep(shown(kept.current, spot.id));
-  }, [at]);
+    if (playing) keep(shown(kept.current, spot.id));
+  }, [at, playing]);
   function click(square: string) {
     const s = parseSquare(square)!;
     if (
@@ -137,150 +169,191 @@ function Round({
     setBad(undefined);
     say("");
     sound("move");
-    if (all.length === spot.hangs.length)
-      later.current = setTimeout(next, PAUSE);
+    if (all.length < spot.hangs.length) return;
+    setBoards((b) => [...b, true]);
+    later.current = setTimeout(next, PAUSE);
   }
   /** Shows what is still there. Whoever has seen everything never gets here. */
   function giveUp() {
     if (phase !== "run" || found.length === spot.hangs.length) return;
-    const gone = spot.hangs.filter((s) => !found.includes(s));
     sound("wrong");
     setAnswers((a) => [...a, false]);
-    setMissed((m) => [...m, { spot, left: gone }]);
+    setBoards((b) => [...b, false]);
+    setMissed((m) => [
+      ...m,
+      { spot, left: spot.hangs.filter((s) => !found.includes(s)) },
+    ]);
     setBad(undefined);
-    say(gone.map((s) => why(spot.p, s, spot.side)).join(" "));
+    say("");
     setPhase("told");
   }
-  useEnter(
-    phase === "ready"
-      ? start
-      : phase === "told"
-        ? next
-        : phase === "done"
-          ? again
-          : undefined,
-  );
-  const hidden = phase === "ready",
-    marks: Record<string, Mark> = {};
+  useKeys({
+    Escape: leave,
+    Enter: { ready: start, run: undefined, told: next, done: again }[phase],
+  });
+  const marks: Record<string, Mark> = {};
   for (const s of found) marks[sq(s)] = "good";
   if (bad !== undefined) marks[sq(bad)] = "bad";
-  const open = look || (phase === "told" ? missed.at(-1) : undefined);
-  for (const s of open?.left || []) marks[sq(s)] = "here";
-  const right = answers.filter(Boolean).length;
-  return (
-    <section
-      className="lesson vision-round"
-      data-drill="hangs"
-      data-spot={spot.id}
-    >
-      <div className="lesson-board">
+  for (const s of playing ? open?.left || [] : spot.hangs)
+    marks[sq(s)] = "here";
+  const hidden = spot.hangs.length - found.length,
+    board =
+      !few && (!playing || (done && !open)) ? (
+        <Past values={past} />
+      ) : (
         <Field
           key={spot.id}
           {...{ skin, marks }}
           grid={spot.p.board}
           flip={spot.side === "black"}
-          blind={hidden}
           due={phase === "run"}
           choose={phase === "run" ? click : undefined}
         />
-        {hidden && (
-          <button className="vision-start" aria-label="Start" onClick={start}>
-            <Icon name="play" size={46} />
-          </button>
+      );
+  return (
+    <Stage
+      name="drill hangs"
+      field={
+        <div
+          className="vision-round"
+          data-drill="hangs"
+          data-spot={spot.id}
+          data-phase={phase}
+        >
+          {playing ? (
+            board
+          ) : (
+            <button
+              className="vision-start"
+              aria-label="Start"
+              tabIndex={-1}
+              onClick={start}
+            >
+              {board}
+            </button>
+          )}
+        </div>
+      }
+    >
+      <Say
+        who={
+          <Guide
+            mood={
+              said || phase === "told"
+                ? "oops"
+                : done && score > before
+                  ? "happy"
+                  : "calm"
+            }
+          />
+        }
+        title={
+          phase === "ready" ? (
+            "Tap every piece that hangs"
+          ) : phase === "told" ? (
+            open!.left.length > 1 ? (
+              "Here they are"
+            ) : (
+              "Here it is"
+            )
+          ) : done ? (
+            <>
+              {score} <small>{score === 1 ? "point" : "points"}</small>
+            </>
+          ) : !hidden ? (
+            "All found"
+          ) : found.length ? (
+            counts[hidden] + " more"
+          ) : (
+            counts[hidden] + (hidden > 1 ? " pieces hang" : " piece hangs")
+          )
+        }
+      >
+        <p aria-live="polite">
+          {done && !look
+            ? verdict +
+              (missed.length
+                ? ""
+                : " " +
+                  right +
+                  " found on " +
+                  (at + 1) +
+                  (at ? " boards." : " board.") +
+                  (score > before || !before
+                    ? ""
+                    : " Your best is " + before + "."))
+            : open
+              ? reasons(open)
+              : phase === "ready"
+                ? "Yours and theirs."
+                : said || (!found.length && "Both sides count.")}
+        </p>
+        {done && !look && open && <p>{reasons(open)}</p>}
+      </Say>
+      {!done && (
+        <Clock
+          small
+          left={left}
+          of={LONG}
+          score={playing ? score : undefined}
+          unit="point"
+          still={phase === "told"}
+        />
+      )}
+      {done && !!missed.length && (
+        <Rows label="This round">
+          {!!right && <Row lead={right}>Found</Row>}
+          <Row lead={at + 1}>{at ? "Boards" : "Board"}</Row>
+          {before > score && <Row lead={before}>Best</Row>}
+        </Rows>
+      )}
+      <Results marks={boards} now={phase === "run" && !!hidden} />
+      {/* The best result of this room may be another one at the end. */}
+      <div className="ways" key={+done}>
+        {done && missed.length ? (
+          <Rows tall={missed.length < 4} label="What you missed">
+            {missed.slice(-6).map((m) => (
+              <Row
+                key={m.spot.id}
+                lead={<Man k={makePiece(m.spot.p.board.get(m.left[0])!)} />}
+                on={open === m}
+                press={() => setLook(look === m ? undefined : m)}
+              >
+                <span className="bad">{named(m)}</span>
+              </Row>
+            ))}
+          </Rows>
+        ) : (
+          modes
         )}
       </div>
-      <aside className="lesson-panel">
-        <Title title="What hangs here?" leave={leave} />
-        <div className="lesson-body" aria-live="polite">
-          {phase === "ready" && (
-            <div className="say">
-              <Guide />
-              <h3>Click every piece that hangs, yours and theirs.</h3>
-            </div>
-          )}
-          <Dial
-            score={score}
-            share={phase === "done" ? 1 : left / LONG}
-            low={phase !== "done" && rest <= 10}
-          >
-            {phase !== "done" &&
-              Math.floor(rest / 60) + ":" + String(rest % 60).padStart(2, "0")}
-          </Dial>
-          {phase === "done" && !look && (
-            <Verdict best={score > before} none={!right} text="" />
-          )}
-          {(look || said) && (
-            <div className="say">
-              <Guide mood={look ? "calm" : "oops"} />
-              <p>
-                {look
-                  ? look.left
-                      .map((s) => why(look.spot.p, s, look.spot.side))
-                      .join(" ")
-                  : said}
-              </p>
-            </div>
-          )}
-          {phase !== "ready" && (
-            <Figures
-              list={[
-                ["Best", Math.max(before, phase === "done" ? score : 0) || "–"],
-                ["Found", right],
-                ["Boards", at + +(phase === "done" || phase === "told")],
-              ]}
-            />
-          )}
-          {phase === "done" && !!missed.length && (
-            <div className="scan-cards">
-              {missed.slice(-6).map((m) => (
-                <button
-                  key={m.spot.id}
-                  aria-label="What you missed"
-                  aria-pressed={look === m}
-                  onClick={() => setLook(m)}
-                >
-                  <Diagram
-                    p={m.spot.p}
-                    theme={skin}
-                    flip={m.spot.side === "black"}
-                    marks={m.left.map(sq)}
-                  />
-                </button>
-              ))}
-            </div>
-          )}
-          {(phase === "ready" || (phase === "done" && !missed.length)) && (
-            <Rounds values={kept.current.recent.hangs || []} />
-          )}
-        </div>
-        <div className="lesson-actions">
-          {phase === "ready" ? (
-            <button className="primary" autoFocus onClick={start}>
-              <Icon name="play" /> Start
+      <div className="acts">
+        <button title="All exercises" onClick={leave}>
+          Puzzles
+        </button>
+        {phase === "ready" ? (
+          <button className="go" autoFocus onClick={start}>
+            Start
+          </button>
+        ) : phase === "run" ? (
+          <button onClick={giveUp}>Solution</button>
+        ) : phase === "told" ? (
+          <button className="go" autoFocus onClick={next}>
+            Next
+          </button>
+        ) : (
+          <>
+            {open?.spot.study && (
+              <button onClick={() => watch(open.spot.study!, open.spot.ply!)}>
+                Open game
+              </button>
+            )}
+            <button className="go" autoFocus onClick={again}>
+              Play again
             </button>
-          ) : phase === "run" ? (
-            <button className="outline" onClick={giveUp}>
-              I see no more
-            </button>
-          ) : phase === "told" ? (
-            <button className="primary" autoFocus onClick={next}>
-              Next <Icon name="arrow" />
-            </button>
-          ) : (
-            <>
-              <Ends {...{ again, leave }} />
-              {look?.spot.study && (
-                <button
-                  className="outline"
-                  onClick={() => watch(look.spot.study!, look.spot.ply!)}
-                >
-                  Open game
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </aside>
-    </section>
+          </>
+        )}
+      </div>
+    </Stage>
   );
 }

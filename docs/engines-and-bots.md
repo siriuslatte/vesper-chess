@@ -15,7 +15,7 @@
 | Indigo   |          2150 | Fianchettoes and long diagonals     |
 | Onyx     |          2500 | Forcing lines, deeper calculation   |
 
-Play untimed or choose one of twelve clocks, from 1 minute to 60. A plus sign gives the seconds added after each move. The player clock starts when the board opens. Save & leave pauses both clocks. Resuming continues the same game. Take back restores the clock at the beginning of your prior turn. Clocks and results are included in exported PGNs. Threefold repetition and the fifty-move claim are automatic. Games are capped at 1,024 half-moves. A loss on time becomes a draw when the other side has insufficient mating material according to chessops.
+Play untimed or choose one of twelve clocks, from 1 minute to 60. A plus sign gives the seconds added after each move. The player clock starts when the board opens. Opening another room pauses both clocks, and Play continues the same game. Take back restores the clock at the beginning of your prior turn. Clocks and results are included in exported PGNs. Threefold repetition and the fifty-move claim are automatic. Games are capped at 1,024 half-moves. A loss on time becomes a draw when the other side has insufficient mating material according to chessops.
 
 ## How the bots choose a move
 

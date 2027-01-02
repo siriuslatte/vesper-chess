@@ -1,8 +1,10 @@
 // Connecting a chess account and keeping the library up to date with it.
-import { useEffect, useRef, useState } from "react";
-import { Icon } from "./art";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { breather } from "./breathe";
+import { Guide } from "./coach";
+import { Face } from "./figures";
 import { begin, dig, digging, halted, reached, shareOf } from "./history";
+import { Rest, Row, Say, Seg, Switch } from "./kit";
 import { sites, speeds, type Site, type Speed } from "./online";
 import type { Study } from "./store";
 import {
@@ -17,6 +19,7 @@ import {
   validName,
   type Account,
 } from "./sync";
+import "./accounts.css";
 const EVERY = 10 * 60000;
 /** A break between two steps back, and one when a site has had enough. */
 const STEP = 400,
@@ -216,62 +219,85 @@ export function useAccounts(
   };
 }
 export type Linked = ReturnType<typeof useAccounts>;
-/** A site and a user name. That is all a connection takes. */
-export function Connect({ connect }: { connect: Linked["connect"] }) {
+/**
+ * A site and a user name. That is all a connection takes. Whoever speaks above
+ * it also says what went wrong.
+ */
+export function Connect({
+  connect,
+  says = (wrong) => wrong,
+  lead,
+  eager = true,
+  children,
+}: {
+  connect: Linked["connect"];
+  says?: (wrong?: ReactNode) => ReactNode;
+  /** What stands in front of the name. */
+  lead?: ReactNode;
+  /** Whether the keyboard goes to the name at once. */
+  eager?: boolean;
+  /** A quiet button beside the yellow one. */
+  children?: ReactNode;
+}) {
   const [site, pick] = useState<Site>("chess.com"),
     [name, type] = useState(""),
     [busy, wait] = useState(false),
     [error, fail] = useState("");
   return (
-    <form
-      className="connect"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (busy || !name.trim()) return;
-        wait(true);
-        fail("");
-        try {
-          await connect(site, name);
-          type("");
-        } catch (x) {
-          fail(String(x).replace(/^Error: /, ""));
-        }
-        wait(false);
-      }}
-    >
-      <div className="sides" role="group" aria-label="Site">
-        {sites.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={s === site}
-            onClick={() => {
-              pick(s);
-              fail("");
-            }}
-          >
-            {siteName[s]}
-          </button>
-        ))}
-      </div>
-      <input
-        aria-label="User name"
-        placeholder={"Your " + siteName[site] + " user name"}
-        value={name}
-        maxLength={31}
-        spellCheck={false}
-        autoComplete="off"
-        onChange={(e) => type(e.target.value)}
-      />
-      <button className="primary" disabled={busy || !name.trim()}>
-        {busy ? "Connecting…" : "Connect"}
-      </button>
-      {error && (
-        <p className="connect-error" role="alert">
-          {error}
-        </p>
+    <>
+      {says(
+        error && (
+          <p className="connect-error bad" role="alert">
+            {error}
+          </p>
+        ),
       )}
-    </form>
+      <Seg
+        label="Site"
+        value={site}
+        options={sites.map((s) => [s, siteName[s]] as const)}
+        choose={(s) => {
+          pick(s);
+          fail("");
+        }}
+      />
+      <form
+        className="connect"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy || !name.trim()) return;
+          wait(true);
+          fail("");
+          try {
+            await connect(site, name);
+            type("");
+          } catch (x) {
+            fail(String(x).replace(/^Error: /, ""));
+          }
+          wait(false);
+        }}
+      >
+        <label className="entry">
+          {lead}
+          <input
+            autoFocus={eager}
+            aria-label="User name"
+            placeholder={"Your " + siteName[site] + " user name"}
+            value={name}
+            maxLength={31}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => type(e.target.value)}
+          />
+        </label>
+        <div className="acts">
+          {children}
+          <button className="go" disabled={busy || !name.trim()}>
+            {busy ? "Connecting…" : "Connect"}
+          </button>
+        </div>
+      </form>
+    </>
   );
 }
 /** The way back through all games of an account, and how far it has come. */
@@ -284,32 +310,94 @@ function Past({
   go: () => void;
   stop: () => void;
 }) {
-  const { past } = a;
-  if (!past)
-    return (
-      <button className="outline" onClick={go}>
-        <Icon name="download" size={16} />
-        Import all games
-      </button>
-    );
-  const games =
-      past.came.toLocaleString("en") +
-      (past.came === 1 ? " older game" : " older games"),
-    to = reached(a);
+  const past = a.past!,
+    games =
+      past.came.toLocaleString("en") + (past.came === 1 ? " game" : " games"),
+    // The field is small, so "March 2019" is Mar 2019 in it.
+    to = reached(a).replace(/^(...)\w+/, "$1");
   return (
-    <div className="import-past" role="status">
-      <b>{past.done ? "All games are here" : games}</b>
-      <span>{past.done ? past.came > 0 && games : to && "back to " + to}</span>
-      {!past.done && (
-        <>
-          <button className="outline" onClick={past.paused ? go : stop}>
-            <Icon name={past.paused ? "play" : "pause"} size={15} />
-            {past.paused ? "Resume" : "Pause"}
-          </button>
+    <>
+      <div className="past" role="status">
+        {!past.done && (
           <progress aria-label="Import" value={shareOf(a)} max={1} />
-        </>
+        )}
+        <b>{past.done ? "All games are here" : games}</b>
+        {past.done ? (
+          <span className="soft">{past.came > 0 && games}</span>
+        ) : (
+          <span>{to && "back to " + to}</span>
+        )}
+      </div>
+      {!past.done && (
+        <button onClick={past.paused ? go : stop}>
+          {past.paused ? "Resume" : "Pause"}
+        </button>
       )}
-    </div>
+    </>
+  );
+}
+/** One account: when it was checked, and which of its games come in. */
+function One({ a, x }: { a: Account; x: Linked }) {
+  // What went wrong names the site it went wrong with.
+  const wrong = x.problem.includes(siteName[a.site]) && x.problem;
+  return (
+    <section className="account">
+      <div className="account-head">
+        <Face name={a.name} />
+        <div>
+          <b>{a.name}</b>
+          <span className="soft">{siteName[a.site]}</span>
+          <span className={wrong ? "bad" : "soft"} role="status">
+            {wrong ||
+              (a.checked ? "Checked " + ago(a.checked) : "Not checked yet")}
+          </span>
+        </div>
+        <button
+          aria-label="Check for new games"
+          disabled={x.busy}
+          onClick={() => void x.sync(a)}
+        >
+          Check
+        </button>
+        <button
+          title={"Disconnect " + a.name + ". Imported games stay."}
+          onClick={() => x.remove(a)}
+        >
+          Disconnect
+        </button>
+      </div>
+      <div className="choice" role="group" aria-label="Games to import">
+        <span aria-hidden>Games</span>
+        {speeds.map((k) => (
+          <button
+            key={k}
+            aria-pressed={a.speeds.includes(k)}
+            onClick={() => x.toggle(a, k)}
+          >
+            {speedName[k]}
+          </button>
+        ))}
+      </div>
+      <div className="choice" role="group" aria-label="Older games">
+        <span aria-hidden>Import</span>
+        {a.past ? (
+          <Past a={a} go={() => x.fetchAll(a)} stop={() => x.halt(a)} />
+        ) : (
+          <>
+            <button
+              aria-label="Import 20 older games"
+              disabled={x.busy}
+              onClick={() => void x.sync(a, true)}
+            >
+              20 older games
+            </button>
+            <button aria-label="Import all games" onClick={() => x.fetchAll(a)}>
+              All games
+            </button>
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 /** Every connected account with its settings, and room for one more. */
@@ -323,66 +411,43 @@ export function Accounts({
   auto: boolean;
   setAuto: (on: boolean) => void;
 }) {
+  const list = x.accounts.map((a) => (
+      <One key={a.site + a.name} {...{ a, x }} />
+    )),
+    // The coach has room beside one account.
+    many = list.length > 1;
   return (
     <div className="accounts">
-      <label className="setting">
-        <input type="checkbox" checked={auto} onChange={() => setAuto(!auto)} />
+      <Switch on={auto} turn={setAuto}>
         Review my games by themselves
-      </label>
-      {x.accounts.map((a) => (
-        <div className="account" key={a.site + a.name}>
-          <div className="account-head">
-            <b>{a.name}</b>
-            <span>{siteName[a.site]}</span>
-            <small>
-              {a.checked ? "Checked " + ago(a.checked) : "Not checked yet"}
-            </small>
-            <button
-              title={"Disconnect " + a.name + ". Imported games stay."}
-              onClick={() => x.remove(a)}
+      </Switch>
+      {many ? (
+        <Rest label="Connected accounts" unit="calc(var(--rank) * 2)">
+          {list}
+        </Rest>
+      ) : (
+        list
+      )}
+      <Connect
+        connect={x.connect}
+        eager={!list.length}
+        says={(wrong) =>
+          many ? (
+            wrong ? (
+              <div className="entry">{wrong}</div>
+            ) : (
+              <Row note="No password needed">Add another account</Row>
+            )
+          ) : (
+            <Say
+              who={<Guide mood={wrong ? "oops" : "calm"} />}
+              title={list.length ? "Add another account" : "Where do you play?"}
             >
-              Disconnect
-            </button>
-          </div>
-          <div className="sides" role="group" aria-label="Games to import">
-            {speeds.map((k) => (
-              <button
-                key={k}
-                aria-pressed={a.speeds.includes(k)}
-                onClick={() => x.toggle(a, k)}
-              >
-                {speedName[k]}
-              </button>
-            ))}
-          </div>
-          <div className="row">
-            <button
-              className="outline"
-              disabled={x.busy}
-              onClick={() => void x.sync(a)}
-            >
-              <Icon name="flip" size={16} />
-              Check for new games
-            </button>
-            {!a.past && (
-              <button
-                className="outline"
-                disabled={x.busy}
-                onClick={() => void x.sync(a, true)}
-              >
-                Import 20 older games
-              </button>
-            )}
-          </div>
-          <Past a={a} go={() => x.fetchAll(a)} stop={() => x.halt(a)} />
-        </div>
-      ))}
-      {x.problem && <p className="connect-error">{x.problem}</p>}
-      <h3>
-        {x.accounts.length ? "Add another account" : "Connect an account"}
-      </h3>
-      <Connect connect={x.connect} />
-      <p className="fine">No password needed. Only the user name is sent.</p>
+              {wrong || "No password needed. Only the user name is sent."}
+            </Say>
+          )
+        }
+      />
     </div>
   );
 }

@@ -1,0 +1,102 @@
+/* The endgames: a list beside its lesson, and the lesson that is played out. */
+
+/* On a narrow panel the longest idea takes a line more. The list below it
+   stays where it is. */
+@container panel (width < 30rem) {
+  .endgames .idea {
+    --least: 5 !important;
+  }
+}
+/* The kinds are as wide as their words, also when they are only five. */
+.endgames .kinds > * {
+  flex: 1 1 auto;
+  padding: 0 0.25rem;
+}
+/* Where a long name needs the room, the level goes before a word is cut. */
+.endgames button > .note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  height: 1.5rem;
+  white-space: pre;
+}
+.endgames .few > button {
+  height: var(--rank);
+  font-size: 1.375rem;
+}
+.endgames .few .note {
+  font-size: 1.0625rem;
+}
+/* Above the list, which lessons these are and how far they are. */
+.endgames .scroller > .filter {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--page);
+  scroll-snap-align: none;
+}
+.endgames .scroller:has(> .filter) {
+  scroll-padding-top: var(--half);
+}
+.endgames select {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: stretch;
+  font-weight: 600;
+  /* It is always in sight, so the focus on it is not to move the list. */
+  scroll-margin-top: calc(var(--half) * -1);
+}
+/* All kinds in one list. */
+.endgames .scroller > h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--half);
+  padding: 0 var(--pad) 0 calc(var(--first) + 0.5rem);
+}
+.endgames h3 > .soft {
+  font-weight: 400;
+}
+/* What the lesson asks for, and how it goes. */
+.endgames .score {
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.endgames .foot,
+.endgames .offline {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.endgames .offline {
+  height: var(--half);
+  padding-left: calc(var(--first) + 0.5rem);
+}
+/* In an upright window the panel is narrower than this sentence. */
+@container panel (width < 26.5rem) {
+  .endgames .offline {
+    font-size: 0.875rem;
+  }
+}
+/* The lessons of a kind as squares, each of them a way to another one. */
+.endgames .kind {
+  background: none;
+}
+.endgames .track > :enabled:not([data-mark]):hover {
+  background: var(--hover);
+}
+.endgames .track > [data-mark]:enabled:hover {
+  filter: brightness(0.9);
+}
+/* Up to twenty-four own endgames stand beside each other. */
+.endgames .track svg {
+  max-width: 85%;
+}
+.endgames .track > [aria-current] {
+  box-shadow: inset 0 0 0 0.1875rem var(--ink);
+}

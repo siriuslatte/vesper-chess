@@ -31,8 +31,29 @@ try {
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
   const click = async (name) => button(name).click();
+  /** A row by its beginning, which what stands at its end does not change. */
+  const row = (text) =>
+    page.locator(".entry").filter({ hasText: text }).first();
+  const go = page.locator(".acts .go"),
+    title = page.locator(".title h1"),
+    moves = page.locator(".scroller .move"),
+    sq = (s) => page.locator("[data-square=" + s + "]");
   // The review on screen is finished.
-  const reviewed = () => button("Review again").waitFor({ timeout: patience });
+  const reviewed = async () => {
+    await page
+      .locator(".tally")
+      .getByText("Accuracy", { exact: true })
+      .waitFor({ timeout: patience });
+    await page
+      .getByRole("progressbar", { name: "Review" })
+      .waitFor({ state: "detached", timeout: patience });
+  };
+  const add = async (pgn) => {
+    await click("Games");
+    await click("Add games");
+    await page.getByLabel("PGN").fill(pgn);
+    await click("Add");
+  };
   const shot = (name) =>
     page.screenshot({
       path: ".tmp/" + (bots ? "vs-bot-" : "") + name + ".png",
@@ -40,105 +61,116 @@ try {
   await page.waitForTimeout(700);
   await shot("initial");
   console.log((await page.locator("body").innerText()).slice(-600));
-  await click("Import PGN");
-  await page
-    .locator("textarea")
-    .fill(
-      '[Event "Test ' +
-        Date.now() +
-        '"]\n[White "Arden"]\n[Black "Blake"]\n\n1. f3 e5 2. g4 Qh4# 0-1',
-    );
   // A pasted game reviews itself.
-  await click("Import game");
+  await add(
+    '[Event "Test ' +
+      Date.now() +
+      '"]\n[White "Arden"]\n[Black "Blake"]\n\n1. f3 e5 2. g4 Qh4# 0-1',
+  );
   await reviewed();
-  await page.locator(".chart").click({ position: { x: 8, y: 15 } });
-  await page.locator(".move").nth(2).click();
-  await page.getByText(/is a blunder/).waitFor();
+  // All eleven labels have their place in the summary.
+  assert.equal(
+    await page.locator(".tally button[aria-label]:not(.about)").count(),
+    22,
+  );
+  await shot("summary");
+  await go.click();
+  await page.locator(".graph").click({ position: { x: 8, y: 15 } });
+  await moves.nth(2).click();
+  await title.getByText(/is a blunder/).waitFor();
   await shot("review");
   await click("Retry");
+  await title.getByText("Find a stronger move").waitFor();
   assert(await page.locator("[data-square=g2] .piece").count());
-  await page.locator("[data-square=g2]").click();
-  await page.locator("[data-square=g4]").click();
+  await sq("g2").click();
+  await sq("g4").click();
   await page
     .getByText(/Try again/)
     .first()
     .waitFor();
   await click("Hint");
   await click("Solution");
-  await click("Return to review");
+  await click("Back");
   console.log("Import, graph, moves, review and retry passed");
   // A second review with other settings is kept next to the first.
-  await click("Overview");
-  assert.equal(await page.locator(".sheet > button").count(), 11);
-  await click("Review again");
-  await click("Balanced");
+  await click("Game details");
+  await row("Review again").click();
+  await row("Balanced").click();
   await click("Start review");
-  await page.locator(".versions button").nth(1).waitFor();
-  assert.deepEqual(await page.locator(".versions button").allInnerTexts(), [
-    "Stockfish · Balanced",
-    "Stockfish · Max",
-  ]);
-  await click("Stockfish · Max");
-  assert.equal(
-    await button("Stockfish · Max").getAttribute("aria-pressed"),
-    "true",
+  await reviewed();
+  await click("Game details");
+  const versions = page
+    .getByRole("group", { name: "Reviews of this game" })
+    .getByRole("button");
+  assert.deepEqual(
+    (await versions.locator("b").allInnerTexts()).map((x) => x.trim()),
+    ["Stockfish · Balanced", "Stockfish · Max"],
   );
-  await page.locator(".move").nth(2).click();
+  await versions.nth(1).click();
+  await click("Game details");
+  assert.equal(await versions.nth(1).getAttribute("aria-pressed"), "true");
+  await click("Close");
+  await go.click();
+  await moves.nth(2).click();
   console.log("All labels and a second review passed");
   await click("Best line");
   await click("Next move");
-  await click("Return to position");
+  await click("Back");
   await click("Settings");
   await click("Engines");
-  await click("Test GPU");
+  await row("Test GPU").click();
   await page.getByText(/Lc0 v.*RTX/).waitFor();
   await shot("gpu");
   await click("Close");
-  await click("New game");
-  await page.locator(".modal").getByText("Position editor").click();
-  await page.getByLabel("Load FEN").fill("6k1/P7/8/8/8/8/8/6K1 w - - 0 1");
-  await click("Load FEN");
+  await click("Games");
+  await click("Add games");
+  await click("Set up a position");
+  await page.getByLabel("FEN").fill("6k1/P7/8/8/8/8/8/6K1 w - - 0 1");
   await shot("editor");
-  await click("Analyze & play");
-  await page.locator(".variation").first().waitFor();
-  await page.locator("[data-square=a7]").click();
-  await page.locator("[data-square=a8]").click();
+  await click("Analyze");
+  await page
+    .getByRole("group", { name: "Engine lines" })
+    .getByRole("button")
+    .first()
+    .waitFor();
+  await sq("a7").click();
+  await sq("a8").click();
   await page.locator(".promotion button").first().click();
-  await page.locator(".move").first().waitFor();
+  await moves.first().waitFor();
   await click("Undo my move");
   assert(await page.locator("[data-square=a7] .piece").count());
-  await click("New game");
-  await click("Standard position · Play both sides");
-  const sq = (s) => page.locator("[data-square=" + s + "]");
+  await click("Games");
+  await click("Add games");
+  await click("Play both sides");
   await sq("e2").dragTo(sq("e4"));
-  await page.locator(".move").first().waitFor();
+  await moves.first().waitFor();
   await click("Previous move");
   await sq("d2").click();
   await sq("d4").click();
-  await click("Return to main line");
-  await click("Library");
-  await page.getByPlaceholder(/Search players/).fill("Arden");
-  await page.locator(".game").first().click();
+  await click("Back to the game");
+  await click("Games");
+  await page.getByLabel("Search games").fill("Arden");
+  await page.locator(".game .name").first().click();
   await reviewed();
   console.log(
     "GPU, PV, editor, free analysis, promotion, undo, drag, branch and cached library passed",
   );
-  await click("Import PGN");
+  await add(
+    '1. e4 {hello} e5 (1... c5 $1 2. Nf3 (2. Nc3)) 2. Bc4 *\n\n[Event "Second"]\n\n1. d4 d5 *',
+  );
   await page
-    .locator("textarea")
-    .fill(
-      '1. e4 {hello} e5 (1... c5 $1 2. Nf3 (2. Nc3)) 2. Bc4 *\n\n[Event "Second"]\n\n1. d4 d5 *',
-    );
-  await click("Import game");
-  await page.locator(".modal .item").first().click();
+    .getByRole("dialog", { name: "Add games" })
+    .locator(".entry")
+    .first()
+    .click();
   await reviewed();
-  await click("Game details");
   const dest = resolve(bots ? ".tmp/qa-bots-export.pgn" : ".tmp/export.pgn");
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
   }, dest);
-  await click("Export annotated PGN");
-  await click("PGN saved");
+  await click("Game details");
+  await click("Save with the review");
+  await page.locator(".toast", { hasText: "saved" }).click();
   const saved = readFileSync(dest, "utf8");
   assert(
     saved.includes("Vesper") &&
@@ -146,9 +178,8 @@ try {
       saved.includes("$1") &&
       saved.includes("Nc3"),
   );
-  await click("Close");
   await click("Settings");
-  await click("Theme");
+  await click("Board");
   const files = ["w", "b"].flatMap((side) =>
     Array.from("KQRBNP", (k) => ({
       name: side + k + ".svg",
@@ -158,7 +189,7 @@ try {
       ),
     })),
   );
-  await page.getByText("Use your own images and colors").click();
+  await click("Use your own images and colors");
   await page.getByLabel("Choose piece files").setInputFiles(files);
   const own = 'img[src^="data:image/webp"]';
   await page
@@ -168,18 +199,19 @@ try {
   await click("Close");
   assert((await page.locator(".board " + own).count()) >= 30);
   await page.reload();
-  await click("Review");
+  await click("Games");
+  await page.locator(".game .name").first().click();
   await page.locator(".board img").first().waitFor();
   await reviewed();
   await click("Settings");
-  await click("Theme");
+  await click("Board");
   await click("Vesper classic");
   await click("Walnut");
   await click("Close");
   assert((await page.locator(".board svg.piece").count()) >= 30);
   await click("Settings");
-  await click("Theme");
-  await page.getByText("Use your own images and colors").click();
+  await click("Board");
+  await click("Use your own images and colors");
   await click("Restore Vesper theme");
   await click("Close");
   assert((await page.locator(".board img.piece").count()) >= 30);

@@ -8,7 +8,7 @@ import type { Row } from "./review";
 import { bits, joined, lineOf, type Source, type Talk } from "./talk";
 import { cause } from "./weakness";
 export type Step = {
-  id: "idea" | "catch" | "better" | "habit";
+  id: "idea" | "catch" | "better" | "plan" | "habit";
   name: string;
   /** With the marks of talk.ts. */
   text: string;
@@ -48,11 +48,18 @@ export function steps(
   mine = true,
   more = false,
 ): Step[] {
-  if (!more && !stepped(row, story)) return [];
+  const { plan } = story;
+  if (!more && !plan && !stepped(row, story)) return [];
   const r = joined({ r: row, rows }),
     slip = slipped(row, story),
     out: Step[] = [];
-  for (const { part, text } of story.told) {
+  // Where the known moves end: what the last one is for, and where it goes on.
+  if (plan)
+    out.push(
+      { id: "idea", name: "The opening", text: story.why, marks: row.marks },
+      { id: "plan", name: "The plan", text: plan, marks: [] },
+    );
+  for (const { part, text } of plan ? [] : story.told) {
     if (part === "idea") {
       out.push({
         id: "idea",

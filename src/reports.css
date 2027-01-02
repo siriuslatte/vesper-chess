@@ -1,0 +1,253 @@
+/* The pages of Progress about openings, time and one week. */
+.reports :is(.seg, .exits) i {
+  font-weight: 400;
+}
+.reports :is(.entry, .exits) .badge {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.reports .panel > .head > h2 {
+  font-size: 1.0625rem;
+}
+/* Two chosen fields above each other stay two. */
+.reports .choice + .rest .entry[aria-current]:first-child {
+  box-shadow: inset 0 0.125rem var(--page);
+}
+/* What the colors of a picture stand for, on the coach's line. */
+.reports .key {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--soft);
+}
+.reports .key > i {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 0.125rem solid #17191a;
+}
+.reports .key > i:not(:first-child) {
+  margin-left: 0.5rem;
+}
+.reports .key > .line {
+  height: 0.1875rem;
+  border: 0;
+  background: var(--ink);
+}
+.reports :where(.key > i, .game) {
+  background: #a3a7a4;
+}
+.reports :is(.you, .training, .day i) {
+  background: var(--go);
+}
+.reports .won {
+  background: #86c04b;
+}
+.reports :is(.lost, .flag) {
+  background: #d5524c;
+}
+
+/* The moves with which the book was left, behind who left it. */
+.repertoire .strip b {
+  color: var(--ink);
+}
+.repertoire .exits > button:first-child {
+  flex: 0 0 var(--first);
+  justify-content: flex-end;
+  font-weight: 600;
+}
+.repertoire .exits small {
+  font-weight: 400;
+}
+.repertoire .exits [aria-pressed="false"] > small {
+  color: var(--soft);
+}
+/* How an opening goes: won, drawn and lost on the ground of the score. */
+.repertoire .lead:has(> i) {
+  inset: 0 auto 0 0;
+  width: var(--first);
+}
+.repertoire .lead > i {
+  flex-basis: 0;
+  background: #7d8285;
+}
+.repertoire .lead > .won {
+  background: var(--right);
+}
+.repertoire .lead > .lost {
+  background: var(--wrong);
+}
+.repertoire .entry:nth-child(even) > .lead > i {
+  filter: brightness(0.92);
+}
+.repertoire .lead > b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+}
+.repertoire .part > b {
+  font-weight: 400;
+}
+.repertoire .note > b {
+  display: inline-block;
+  width: 3.25rem;
+}
+.repertoire .entry:not([aria-current]) .note > b {
+  color: var(--ink);
+}
+/* When there is no room for both, the name is cut and not the number. */
+.repertoire .entry > .note {
+  flex: 1 0 auto;
+}
+.repertoire .flow + .note {
+  flex: none;
+}
+
+.time .foe > path + path {
+  stroke: #a3a7a4;
+}
+.time .dots > .me {
+  fill: var(--go);
+}
+/* Of many games the first file is free for the number at the line. */
+.time .columns:has(> :nth-child(9)) {
+  position: absolute;
+  inset: 0 0 0 12.5%;
+}
+/* A tenth of the clock is a line, and games lost on time have a mark below. */
+.time .tenth {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-bottom: 0.1875rem solid #17191a;
+  pointer-events: none;
+}
+.time .tenth > small {
+  position: absolute;
+  bottom: 0;
+  padding: 0 0.375rem;
+  background: #17191a;
+  color: #f2f2ed;
+  font-weight: 600;
+}
+.time .flag {
+  position: absolute;
+  top: 87.5%;
+  height: 3%;
+  border: 0.125rem solid #17191a;
+  border-top: 0;
+}
+
+.week-page .weeks {
+  padding: 0;
+}
+.week-page .weeks > h2 {
+  padding-left: 0.5rem;
+}
+.week-page .weeks > .icon {
+  background: var(--tile2);
+}
+.week-page .weeks > .icon:first-child {
+  width: var(--first);
+}
+.week-page .weeks > .icon:enabled:hover {
+  background: var(--hover);
+}
+/* A day stands on a file: its date, what was trained, and its games. */
+.week-page .day {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  width: 12.5%;
+  height: 100%;
+}
+.week-page .day > :first-child {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: calc(var(--rank) * 2);
+}
+.week-page .day.low > :first-child {
+  height: var(--rank);
+}
+.week-page .day :is(i, span, .game) {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: var(--rank);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.week-page .day b {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+}
+.week-page .day:nth-of-type(odd) > :first-child > span {
+  color: #fff;
+}
+.week-page .day.ahead > :first-child {
+  opacity: 0.55;
+}
+.week-page .day > [aria-pressed="true"] > span {
+  background: #17191a;
+  color: #fff;
+}
+/* Neighbors share the line between them. At the edge it is all inside. */
+.week-page .day:first-of-type {
+  --inner-x: 0.1875rem;
+}
+.week-page .day:not(.low) > :is(.game:nth-child(7):not(.flat), :nth-child(13)) {
+  --inner-y: 0.1875rem;
+}
+.week-page .day :is(i, .game) {
+  box-shadow:
+    0 0 0 0.09375rem #17191a,
+    inset 0 0 0 0.09375rem #17191a,
+    inset var(--inner-x, 0) var(--inner-y, 0) #17191a;
+  color: #17191a;
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+.week-page .day .flat {
+  height: var(--half);
+  font-size: 1.0625rem;
+}
+.week-page .day > :is(span, .game:hover) {
+  background: #fff;
+}
+
+@container panel (width < 38rem) {
+  .time .examples span > i {
+    display: none;
+  }
+}
+/* How often a move came is there as long as it fits beside all of them. */
+@container panel (width < 43rem) {
+  .repertoire .panel:has(> .exits > :nth-child(5)) > .exits small {
+    display: none;
+  }
+}
+@container panel (width < 33rem) {
+  .repertoire .panel:has(> .exits > :nth-child(4)) > .exits small {
+    display: none;
+  }
+}
+@container panel (width < 30rem) {
+  .repertoire .exits span > i {
+    display: none;
+  }
+}
+/* The longest name of a week has both years in it. */
+@container panel (width < 26.5rem) {
+  .week-page .panel > .weeks > h2 {
+    font-size: 0.875rem;
+  }
+}

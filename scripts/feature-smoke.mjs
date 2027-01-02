@@ -1,5 +1,5 @@
 // The newer features in the real app, one short check each.
-//   node scripts/feature-smoke.mjs [name…] [--packed]
+//   node scripts/feature-smoke.mjs [name…] [--packed] [--part=2/5]
 // Every file in scripts/checks is one check. It gets an app of its own with a
 // fresh profile, so checks neither share data nor depend on their order:
 //   export const start = { season: true, storage: { sound: "off" }, serve }
@@ -10,17 +10,35 @@
 import { moment, painting } from "./test-window.mjs";
 import { _electron } from "playwright-core";
 import { createServer } from "node:http";
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { season, STUDENT } from "../tests/season.ts";
 const packed = process.argv.includes("--packed"),
   asked = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-const names = readdirSync(new URL("checks", import.meta.url))
+const folder = new URL("checks/", import.meta.url);
+let names = readdirSync(folder)
   .filter((f) => f.endsWith(".mjs"))
   .map((f) => f.slice(0, -4))
   .filter((n) => !asked.length || asked.includes(n));
 if (!names.length) throw Error("No such check: " + asked.join(", "));
+// Several machines share the checks. A long one takes longer, so each goes to
+// the part with the least to read so far, the longest first.
+const [, part, parts] =
+  process.argv
+    .join(" ")
+    .match(/--part=(\d+)\/(\d+)/)
+    ?.map(Number) ?? [];
+if (parts) {
+  const size = (n) => statSync(new URL(n + ".mjs", folder)).size,
+    shares = Array.from({ length: parts }, () => ({ sum: 0, names: [] }));
+  for (const n of names.toSorted((a, b) => size(b) - size(a))) {
+    const least = shares.reduce((a, b) => (b.sum < a.sum ? b : a));
+    least.sum += size(n);
+    least.names.push(n);
+  }
+  names = shares[part - 1].names.sort();
+}
 async function run(name) {
   const { default: check, start = {} } = await import(
     "./checks/" + name + ".mjs"
@@ -65,7 +83,7 @@ async function run(name) {
     });
     page.on("pageerror", (e) => errors.push(String(e)));
     page.setDefaultTimeout(moment);
-    await page.locator(".home").waitFor();
+    await page.locator(".stage").waitFor();
     if (start.season || start.storage) {
       const storage = {
         // No puzzles are fetched ahead, so a check can count its requests.
@@ -96,7 +114,7 @@ async function run(name) {
         [start.season ? season() : [], storage],
       );
       await page.reload();
-      await page.locator(".home").waitFor();
+      await page.locator(".stage").waitFor();
     }
     const square = (s) => page.locator("[data-square=" + s + "]").first();
     await check({
@@ -110,8 +128,25 @@ async function run(name) {
       /** A button by its exact name. */
       button: (name) => page.getByRole("button", { name, exact: true }).first(),
       /** Opens a room by its name in the header. */
-      room: (title) =>
-        page.locator('header nav [title^="' + title + '"]').click(),
+      room: (title) => page.locator('header [title^="' + title + '"]').click(),
+      /** Opens a game from the list, by something that its row says. */
+      game: async (text = "") => {
+        const row = page.locator(".game").filter({ hasText: text }).first(),
+          name = row.locator(".name");
+        // The first click puts it on the board.
+        if ((await row.getAttribute("aria-current")) === null)
+          await name.click();
+        await name.click();
+      },
+      /** Opens a review as the message of Windows does, by the id of its game. */
+      review: async (id) => {
+        await app.evaluate(
+          ({ BrowserWindow }, id) =>
+            BrowserWindow.getAllWindows()[0].webContents.send("openReview", id),
+          id,
+        );
+        await page.locator(".stage.review").waitFor();
+      },
       /** Plays a move such as "e2e4" once the piece is the student's to play. */
       move: async (m) => {
         await page.locator("[data-square=" + m.slice(0, 2) + "].own").waitFor();

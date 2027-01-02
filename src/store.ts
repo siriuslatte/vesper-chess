@@ -34,6 +34,8 @@ declare global {
     desk: {
       /** All but the opening book, which comes in parts. */
       env(): Promise<Omit<Env, "book">>;
+      /** The three buttons of the window follow the height and the color. */
+      bar(height: number, night: boolean): Promise<void>;
       /** The openings of one volume, "a" to "e". */
       book(part: string): Promise<string>;
       weeklyDue(): Promise<boolean>;

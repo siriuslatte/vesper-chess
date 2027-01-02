@@ -3,7 +3,7 @@
 // games played alone and to the end by the first try count: no help from the
 // coach, no take-backs, and no position taken over from another game.
 import { takenUp } from "./mistakes";
-import { mirrorAt, rivalById } from "./rivals";
+import { kin, mirrorAt, rivalById, rivals, type Rival } from "./rivals";
 import type { Study } from "./store";
 
 const Q = Math.LN10 / 400,
@@ -84,3 +84,18 @@ export function levelOf(items: Study[], usual?: number) {
 /** The opponent at the student's level, as strong as the student is today. */
 export const echoFor = (items: Study[], usual?: number) =>
   mirrorAt(levelOf(items, usual));
+/** The opponent after the strongest one that was beaten. */
+export function rung(items: Study[]): Rival | undefined {
+  const beaten = new Set(
+      items
+        .filter(
+          (s) =>
+            s.match &&
+            !takenUp(s) &&
+            s.match.result === (s.match.side === "White" ? "1-0" : "0-1"),
+        )
+        .map((s) => kin(s.match!.bot)),
+    ),
+    top = rivals.findLastIndex((b) => beaten.has(b.id));
+  return top < 0 ? undefined : rivals[top + 1];
+}

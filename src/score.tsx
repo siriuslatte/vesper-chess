@@ -9,42 +9,29 @@ type Props = {
   /** One move, by its place in the list. */
   cell: (i: number) => ReactNode;
 };
+/** How high one row is, for the list it scrolls in. */
+export const turn = "calc(var(--half) * 2 / 3)";
 /** A whole game: a row for each number, White on the left, Black on the right. */
 export function ScoreSheet({
   first,
   count,
   cell,
   below,
-  empty = 0,
-  className = "",
 }: Props & {
   /** What stands below the row of a move, such as the lines beside it. */
   below?: (i: number) => ReactNode;
-  /** Rows of a sheet that waits for its first move. */
-  empty?: number;
-  className?: string;
 }) {
-  return (
-    <div className={"score-sheet " + className}>
-      {pairs(first, count).map(({ n, white, black }) => (
-        <Fragment key={n}>
-          <div className="score-row">
-            <small>{n}.</small>
-            {white === undefined ? <span>…</span> : cell(white)}
-            {black !== undefined && cell(black)}
-          </div>
-          {white !== undefined && below?.(white)}
-          {black !== undefined && below?.(black)}
-        </Fragment>
-      ))}
-      {!count &&
-        Array.from({ length: empty }, (_, i) => (
-          <div className="score-row blank" key={i} aria-hidden>
-            <small>{i + 1}.</small>
-          </div>
-        ))}
-    </div>
-  );
+  return pairs(first, count).map(({ n, white, black }) => (
+    <Fragment key={n}>
+      <div className="turn">
+        <small>{n}.</small>
+        {white === undefined ? <span>…</span> : cell(white)}
+        {black !== undefined && cell(black)}
+      </div>
+      {white !== undefined && below?.(white)}
+      {black !== undefined && below?.(black)}
+    </Fragment>
+  ));
 }
 /** A short line in running text. A number and its two moves stay together. */
 export const MoveLine = ({
@@ -56,11 +43,11 @@ export const MoveLine = ({
 }: Props & { className?: string; ref?: Ref<HTMLDivElement> }) => (
   <div className={className} ref={ref}>
     {pairs(first, count).map(({ n, white, black }) => (
-      <div className="pair" key={n}>
+      <span className="pair" key={n}>
         <small>{n + (white === undefined ? "..." : ".")}</small>
         {white !== undefined && cell(white)}
         {black !== undefined && cell(black)}
-      </div>
+      </span>
     ))}
   </div>
 );

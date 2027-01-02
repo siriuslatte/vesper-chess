@@ -1,114 +1,95 @@
-// The sheet over a review where the player takes the position to a bot.
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
-import { Icon, Piece, type Theme } from "./art";
-import { Diagram } from "./board";
+// Over a review: the player takes the position to an opponent of the app.
+import { useState } from "react";
 import { running, takeUp } from "./bots";
+import { Face } from "./figures";
 import { replay, type Root } from "./game";
-import { viewMatch, type Color } from "./match";
-import { Portrait } from "./portraits";
-import { isMirror, rivalById, rivals } from "./rivals";
-import "./here.css";
+import { Choice, Over, Rest, Row, Say } from "./kit";
+import type { Color } from "./match";
+import { isMirror, kin, rivalById, rivals, type Rival } from "./rivals";
 
 export function HereSheet({
   root,
   bot: known,
-  theme,
+  echo,
   enter,
   close,
 }: {
   root: Root;
-  /** The bot this game was played against, when it was one. */
+  /** The opponent this game was played against, when it was one of ours. */
   bot?: string;
-  theme: Theme;
-  /** Opens the bots' room, where the game goes on. */
+  /** The opponent at the student's own level. */
+  echo: Rival;
+  /** Opens the room where the game goes on. */
   enter: () => void;
   close: () => void;
 }) {
-  const [other] = useState(running),
-    p = useMemo(
-      () => (other ? viewMatch(other) : replay(root)).p,
-      [other, root],
-    );
+  const [other] = useState(running);
   const [bot, pick] = useState(() => {
-    const id = other?.bot || known || localStorage.getItem("bot.choice");
-    if (isMirror(id)) return rivalById(id!);
-    return rivals.find((b) => b.id === id) || rivals[2];
+    const id = known || localStorage.getItem("bot.choice");
+    return isMirror(id) ? echo : rivals.find((b) => b.id === id) || rivals[2];
   });
-  const [side, choose] = useState<Color>(
-    other?.side || (p.turn === "white" ? "White" : "Black"),
+  const [side, choose] = useState<Color>(() =>
+    replay(root).p.turn === "white" ? "White" : "Black",
   );
-  const go = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    go.current?.focus({ preventScroll: true });
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
-  const last = (other?.moves || root.moves).at(-1);
+  if (other) {
+    const b = rivalById(other.bot);
+    return (
+      <Over name="Finish your game first" close={close}>
+        <Say
+          who={<Face id={b.id} />}
+          title={
+            <>
+              {b.name} <small>{b.elo}</small>
+            </>
+          }
+        >
+          {`Move ${Math.floor(other.moves.length / 2) + 1}. You have ${other.side}.`}
+        </Say>
+        <div className="acts">
+          <button className="go" autoFocus onClick={enter}>
+            Resume game
+          </button>
+        </div>
+      </Over>
+    );
+  }
   return (
-    <div className="here" style={{ "--tone": bot.tone } as CSSProperties}>
-      <div className="here-board">
-        <Diagram {...{ p, theme, last }} flip={side === "Black"} />
-      </div>
-      {other ? (
-        <div className="here-side here-busy">
-          <Portrait b={bot} />
-          <p>
-            {bot.name} · {bot.elo}
-          </p>
-          <button className="primary" ref={go} onClick={enter}>
-            Resume game <Icon name="arrow" />
-          </button>
-        </div>
-      ) : (
-        <div className="here-side">
-          <div className="here-bots" role="group" aria-label="Opponent">
-            {rivals.map((b) => (
-              <button
-                key={b.id}
-                style={{ "--tone": b.tone } as CSSProperties}
-                aria-pressed={b === bot}
-                aria-label={b.name + " " + b.elo}
-                onClick={() => pick(b)}
-              >
-                <Portrait b={b} />
-                <b>{b.name}</b>
-                <strong>{b.elo}</strong>
-              </button>
-            ))}
-          </div>
-          <div className="here-colors" role="group" aria-label="Play as">
-            {(["White", "Black"] as const).map((s) => (
-              <button
-                key={s}
-                aria-pressed={s === side}
-                onClick={() => choose(s)}
-              >
-                <Piece k={s === "White" ? "K" : "k"} theme={theme} />
-                {s}
-              </button>
-            ))}
-          </div>
-          <button
-            className="primary"
-            ref={go}
-            onClick={() => {
-              takeUp(root, bot.id, side);
-              enter();
-            }}
+    <Over name="Play from here" close={close}>
+      <Rest label="Opponent">
+        {[...rivals, echo].map((b) => (
+          <Row
+            key={kin(b.id)}
+            lead={<Face id={b.id} />}
+            note={b.elo}
+            on={b === bot}
+            press={() => pick(b)}
           >
-            Play {bot.name} <Icon name="arrow" />
-          </button>
-        </div>
-      )}
-    </div>
+            {b.name}
+          </Row>
+        ))}
+      </Rest>
+      <Choice
+        label="Play as"
+        name="You play"
+        value={side}
+        options={[
+          ["White", "White"],
+          ["Black", "Black"],
+        ]}
+        choose={choose}
+      />
+      <div className="acts">
+        <button
+          className="go"
+          autoFocus
+          onClick={() => {
+            takeUp(root, bot.id, side);
+            enter();
+          }}
+        >
+          Play {bot.name}
+        </button>
+      </div>
+    </Over>
   );
 }

@@ -255,9 +255,11 @@ test("the coach asks a new student only, and remembers the answers", () => {
     goal: "tactics",
   });
   assert.deepEqual(readStudent("[broken"), {});
-  assert.equal(greet("Good morning", { name: "Arden" }), "Good morning, Arden");
-  assert.equal(greet("Still up?", { name: "Arden" }), "Still up, Arden?");
-  assert.equal(greet("Still up?", {}), "Still up?");
+  assert.equal(
+    greet("Done for today", { name: "Arden" }),
+    "Done for today, Arden",
+  );
+  assert.equal(greet("Done for today", {}), "Done for today");
   assert.equal(read(firstPuzzles(null, { level: "new" })!).rating, 600);
   assert.equal(read(firstPuzzles(null, { level: "new" }, 1512)!).rating, 1500);
   assert.equal(firstPuzzles("{}", { level: "new" }), undefined);

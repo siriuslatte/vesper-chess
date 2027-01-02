@@ -1,7 +1,7 @@
 // The coach beside a bot game: when he speaks, and that what he says is so.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { warning } from "../src/aside";
+import { thrown, warning } from "../src/aside";
 import { position } from "../src/game";
 import type { Line } from "../src/shared";
 
@@ -61,6 +61,18 @@ test("mate comes before everything else", () => {
     warn(fen, "g2g4", line({ cp: -40 }, "e2e4"), line({ mate: 1 }, "d8h4"))!,
     /mate/,
   );
+});
+test("a won game is not given away by a stalemate", () => {
+  const won = line({ mate: 1 }, "g4g7");
+  assert.match(thrown("Stalemate", won, 1200, "Pip")!, /no legal move/);
+  assert.match(thrown("Threefold repetition", won, 1200, "Pip")!, /third/);
+  // A draw is no loss when there was nothing to win, and a mate never is.
+  for (const cp of [0, 60, -500])
+    assert.equal(
+      thrown("Stalemate", line({ cp }, "g4g7"), 1200, "Pip"),
+      undefined,
+    );
+  assert.equal(thrown("Checkmate", won, 1200, "Pip"), undefined);
 });
 test("one sentence, whatever the reason", () => {
   for (const text of [

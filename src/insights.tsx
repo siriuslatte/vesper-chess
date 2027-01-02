@@ -2,13 +2,14 @@
 import { useMemo, useState } from "react";
 import { DuelPage } from "./duel-page";
 import { mine, type PageProps } from "./games";
+import { GoalPage } from "./goal-page";
+import { Seg, useKeys } from "./kit";
 import { MistakePage } from "./mistake-page";
 import { OpeningReport } from "./opening-report";
 import type { InsightTab } from "./progress";
 import { TimeReport } from "./time-report";
 import { TrendPage } from "./trend-page";
 import { WeekPage } from "./week-page";
-import "./insights.css";
 const pages: [InsightTab, string, (p: PageProps) => React.ReactNode][] = [
   ["trends", "Overview", TrendPage],
   ["mistakes", "Mistakes", MistakePage],
@@ -16,35 +17,32 @@ const pages: [InsightTab, string, (p: PageProps) => React.ReactNode][] = [
   ["openings", "Openings", OpeningReport],
   ["time", "Time", TimeReport],
   ["week", "Week", WeekPage],
+  ["goal", "Goal", GoalPage],
 ];
 export function Insights({
   start = "trends",
   ...props
-}: Omit<PageProps, "games"> & { start?: InsightTab }) {
+}: Omit<PageProps, "games" | "topics"> & { start?: InsightTab }) {
   const { items, me, book } = props,
-    [tab, setTab] = useState(start);
-  const games = useMemo(() => mine(items, me, book), [items, me, book]);
-  const Page = pages.find(([id]) => id === tab)![2];
+    [tab, setTab] = useState(start),
+    games = useMemo(() => mine(items, me, book), [items, me, book]),
+    Page = pages.find(([id]) => id === tab)![2];
+  useKeys({
+    Enter: () =>
+      document.querySelector<HTMLElement>(".panel > .acts > .go")?.click(),
+  });
   return (
-    <section className="openings train insights">
-      <div className="openings-head">
-        <h1>Progress</h1>
-        <div className="sides">
-          {pages.map(([id, name]) => (
-            <button
-              key={id}
-              data-tab={id}
-              aria-pressed={id === tab}
-              onClick={() => setTab(id)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="train-scroll">
-        <Page {...props} games={games} />
-      </div>
-    </section>
+    <Page
+      {...props}
+      games={games}
+      topics={
+        <Seg
+          label="Progress"
+          value={tab}
+          options={pages.map(([id, name]) => [id, name] as const)}
+          choose={setTab}
+        />
+      }
+    />
   );
 }

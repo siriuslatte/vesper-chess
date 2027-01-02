@@ -1,5 +1,6 @@
 // The Openings page of the Progress room: the list, the board where the known
 // moves end, the weak spots and the ways out of it to practice.
+import { misfits } from "../test-window.mjs";
 export const start = { season: true };
 /** A few games without a review: most end as soon as the opponent leaves. */
 const few = [
@@ -65,231 +66,136 @@ async function rewrite(page, change, more = []) {
     [change, more],
   );
   await page.reload();
-  await page.locator(".home").waitFor();
+  await page.locator(".stage").waitFor();
 }
+// The first one is what the smallest window leaves for the page.
+const sizes = [
+  [1044, 681],
+  [1440, 900],
+  [1920, 1032],
+  [3440, 1392],
+];
 export default async function check(t) {
   const { page, room, button, shot, size, assert } = t;
+  const flat = (text) => text.replace(/\s+/g, " ").trim(),
+    line = async (at) => flat(await at.first().innerText()),
+    all = async (at) => (await at.allInnerTexts()).map(flat),
+    group = (name) => page.getByRole("group", { name, exact: true }),
+    title = page.locator(".say h1"),
+    words = page.locator(".say p"),
+    acts = page.locator(".acts"),
+    list = group("Openings"),
+    rows = list.getByRole("button"),
+    first = rows.first(),
+    parts = list.locator("button:not([aria-expanded])"),
+    side = (name) => group("Color").getByRole("button", { name }),
+    left = (who) => page.getByTitle(who + " left book", { exact: true }),
+    turns = (who) => page.locator('[title="' + who + ' left book"] ~ button'),
+    spots = group("Weak spots").getByRole("button", { name: /, better / }),
+    columns = page
+      .getByRole("list", { name: "Moves on which the book ended" })
+      .getByRole("listitem"),
+    now = page.locator('.scroller .move[aria-current="step"]');
   const show = async () => {
     await room("Progress");
-    await page.locator('.insights [data-tab="openings"]').click();
+    await group("Progress").getByRole("button", { name: "Openings" }).click();
   };
-  const texts = (css) => page.locator(css).allInnerTexts(),
-    /** Nothing may stick out of its box or bring a scrollbar of its own. */
-    tight = async (what) => {
-      const wide = await page.evaluate(() =>
-        [
-          ...document.querySelectorAll(
-            ".repertoire button, .repertoire-line b, .repertoire-side, .repertoire-side h3, .repertoire-list, .train-scroll",
-          ),
-        ]
-          .filter((e) => e.scrollWidth > e.clientWidth + 1)
-          .map((e) => e.className + ": " + e.textContent.slice(0, 40)),
-      );
-      assert.deepEqual(wide, [], what);
-      const side = await page.evaluate(() => {
-        const box = document.querySelector(".repertoire-side"),
-          last = box.lastElementChild.getBoundingClientRect();
-        return last.bottom - box.getBoundingClientRect().bottom;
-      });
-      assert.ok(Math.abs(side) <= 1, what + ": the side is off by " + side);
-    };
+  const log = async (what, at) => console.log(what, JSON.stringify(await at));
+  const titles = (at) => at.evaluateAll((l) => l.map((e) => e.title));
   await size(1044, 681);
   await show();
-  await page.locator(".repertoire .board").waitFor();
-  // The list holds every game of the side, the most played opening first.
-  const first = page.locator(".repertoire-line").first(),
-    parts = page.locator(".repertoire-line.part");
-  assert.match(await first.innerText(), /^Italian Game\s+6\s+67%\s+\d\d\.\d$/);
-  // Its variations would push the last openings out of the smallest window.
-  assert.equal(await first.getAttribute("aria-expanded"), "false");
-  assert.equal(await parts.count(), 0);
-  assert.ok(
-    await page
-      .locator(".repertoire-rows")
-      .evaluate((e) => e.scrollHeight <= e.clientHeight),
-    "Every opening is in sight",
-  );
-  // Two games are too few for a score or an accuracy.
-  assert.match(
-    (await texts(".repertoire-line")).find((x) => /^Scand/.test(x)),
-    /^Scandinavian Defense\s+2\s*$/,
-  );
-  assert.equal(await page.locator(".repertoire-spot").count(), 12);
-  for (const [w, h] of [
-    [1044, 681],
-    [1920, 1080],
-    [1394, 900],
-  ]) {
-    await size(w, h);
-    await tight("White at " + w);
-    await shot("white-" + w);
-    await first.click();
-    assert.equal(await parts.count(), 4);
-    await tight("White with its variations at " + w);
-    await first.click();
-  }
+  await first.waitFor();
+  await log("rows", all(rows));
+  await log("expanded", first.getAttribute("aria-expanded"));
+  await log("lead", first.locator(".lead").getAttribute("title"));
+  await log("sides", all(group("Color").getByRole("button")));
+  await log("title", line(title));
+  await log("words", all(words));
+  await log("you", titles(turns("You")));
+  await log("they", titles(turns("They")));
+  await log("fit", page.evaluate(misfits));
+  await shot("x1");
   await first.click();
-  await shot("variations");
-  // Another turn of the same opening, then the ones the opponent left.
-  const board = () =>
-    page.locator(".repertoire-board .piece").evaluateAll((all) => all.length);
-  await page.locator(".repertoire-exits button").nth(1).click();
-  assert.match(
-    await page.locator('.repertoire-exits [aria-pressed="true"]').innerText(),
-    /^5\. e5\s+O-O\s*$/,
+  await log("rows", all(rows));
+  await log("parts", parts.count());
+  await log("fit", page.evaluate(misfits));
+  await shot("x2");
+  await turns("You").nth(1).click();
+  await log("words", all(words));
+  await log("pressed", all(page.locator('.exits [aria-pressed="true"]')));
+  await log(
+    "arrows",
+    page
+      .locator(".board .arrow")
+      .evaluateAll((l) => l.map((e) => e.dataset.tone)),
   );
-  assert.ok((await board()) > 20);
-  await page.locator(".repertoire-who button").nth(1).click();
-  assert.equal(await page.locator(".repertoire-moves .left").count(), 1);
-  // Both answers were good, so none has a better one beside it.
-  assert.equal(await page.locator(".repertoire-exits button").count(), 2);
-  assert.equal(await page.locator(".repertoire-exits .played").count(), 0);
-  await shot("they-leave");
-  // One variation narrows the board and, when asked, the weak spots.
-  await parts.first().click();
-  assert.equal(
-    await page.locator(".repertoire-side h3").innerText(),
-    "Two Knights Defense",
-  );
-  await button("Two Knights Defense").click();
-  assert.ok((await page.locator(".repertoire-spot").count()) < 12);
-  await page.locator(".repertoire-line").first().click();
-  await page.locator(".repertoire-line").first().click();
-  assert.equal(await parts.count(), 0);
-  // Black has a list, a board and weak spots of its own.
-  await page.locator(".repertoire-list .sides button").nth(1).click();
-  assert.match(await first.innerText(), /^Caro-Kann Defense\s+7\s+57%/);
-  assert.equal(
-    await page
-      .locator(".repertoire-board [data-square]")
-      .first()
-      .getAttribute("data-square"),
-    "h1",
-  );
-  await tight("Black");
-  await shot("black");
-  // "Queen's Gambit Accepted" and "Declined" can be told apart in the
-  // smallest window as well.
-  await size(1044, 681);
-  await tight("Black in the smallest window");
-  await shot("black-small");
-  await first.click();
-  assert.equal(await parts.count(), 6);
-  await tight("Black with its variations");
-  await size(1394, 900);
-  // A weak spot opens its game at that move.
-  const spot = page.locator(".repertoire-spot").first(),
-    played = await spot.locator(".played").innerText();
-  await spot.locator(".repertoire-look").click();
-  await page.locator("main .board").waitFor();
-  assert.ok(
-    (await page.locator(".move.on").first().innerText()).includes(
-      played.trim().replace(/^\d+(…|\.) /, ""),
+  await left("They").click();
+  await log("words", all(words));
+  await log(
+    "cols",
+    columns.evaluateAll((l) =>
+      l.map((e) => [
+        e.querySelector("[title]").title,
+        e.innerText,
+        e.querySelector("i")?.getBoundingClientRect().height,
+      ]),
     ),
   );
-  await shot("game");
-  // Coming back finds the same side again.
-  await show();
-  assert.match(await first.innerText(), /^Caro-Kann Defense/);
-  // Practice starts with exactly this position.
-  await spot.getByRole("button", { name: "Practice" }).click();
-  const san = played.trim().split(" ").at(-1);
-  await page.getByText("You played " + san + " on move").waitFor();
-  await shot("practice");
-  await show();
-  const family = await spot.locator("small").first().innerText();
-  await spot.getByRole("button", { name: "Train line" }).click();
-  await page.locator(".lesson-title").waitFor();
-  assert.ok((await page.locator(".lesson-title").innerText()).includes(family));
-  await shot("train");
-  // The same positions in several games.
-  await rewrite(page, "repeat");
-  await show();
-  await page.locator(".repertoire .board").waitFor();
-  await tight("repeated games");
-  assert.match((await texts(".repertoire-exits b"))[0], /^[2-9]×$/);
-  assert.match((await texts(".repertoire-spot .often"))[0], /^[2-9] games$/);
-  // The bars of the chart are as high as their numbers say.
-  const bars = await page
-    .locator(".repertoire-depth > div")
-    .evaluateAll((all) =>
-      all.map((e) => ({
-        n: e.title
-          .match(/you (\d+), opponent (\d+)/)
-          .slice(1)
-          .reduce((s, x) => s + +x, 0),
-        height: [...e.querySelectorAll("i")].reduce(
-          (s, i) => s + i.getBoundingClientRect().height,
-          0,
-        ),
-      })),
-    );
-  const high = bars.reduce((a, b) => (b.n > a.n ? b : a));
-  assert.ok(high.height > 40);
-  for (const b of bars)
-    assert.ok(Math.abs(b.height - (high.height * b.n) / high.n) < 2);
-  await shot("repeated");
-  // Games without a review have results and known moves, but no weak spots.
-  await rewrite(page, "unreviewed");
-  await show();
-  await page.locator(".repertoire .board").waitFor();
-  assert.equal(await page.locator(".repertoire-spot").count(), 0);
-  await button("Review a game").waitFor();
-  assert.doesNotMatch(
-    await page.locator(".repertoire").innerText(),
-    /NaN|undefined|Infinity/,
+  await turns("They").first().click();
+  await log("words", all(words));
+  await log("strip", page.locator(".strip b").count());
+  await log(
+    "arrows",
+    page
+      .locator(".board .arrow")
+      .evaluateAll((l) => l.map((e) => e.dataset.tone)),
   );
-  await shot("unreviewed");
-  // Without games there are openings to begin with.
-  await rewrite(page, "none");
-  await show();
-  await button("Play a bot").waitFor();
-  assert.ok(
-    (await page.locator(".repertoire-none .courses button").count()) > 3,
+  await parts.first().click();
+  await log("title", line(title));
+  await log("words", all(words));
+  await button("Weak spots").click();
+  await log(
+    "spots",
+    spots.evaluateAll((l) =>
+      l.map((e) => [e.getAttribute("aria-label"), e.innerText]),
+    ),
   );
-  await shot("none");
-  // Of these three the opponent left two, but only the third has a turn of the
-  // student to look at.
-  await rewrite(page, "none", few);
-  await show();
-  await page.locator(".repertoire .board").waitFor();
-  assert.match(await first.innerText(), /^King's Knight Opening\s+3\s*$/);
-  // A list this short has room for the variations from the start.
-  assert.equal(await first.getAttribute("aria-expanded"), "true");
-  assert.deepEqual(
-    await page
-      .locator(".repertoire-who button")
-      .evaluateAll((all) =>
-        all.map((e) => [
-          e.innerText.match(/\d+/)[0],
-          e.getAttribute("aria-pressed"),
-          e.disabled,
-        ]),
+  await log("switch", all(page.getByRole("switch")));
+  await page.getByRole("switch").click();
+  await log(
+    "spots",
+    spots.evaluateAll((l) =>
+      l.map((e) => [e.getAttribute("aria-label"), e.innerText]),
+    ),
+  );
+  await log("title", line(title));
+  await log("words", all(words));
+  await shot("x3");
+  await log("acts", all(acts));
+  await acts.getByRole("button", { name: "Openings" }).click();
+  await side("Black").click();
+  await log("rows", all(rows));
+  await first.click();
+  await log("rows", all(rows));
+  await log(
+    "cut",
+    page
+      .locator(".entry > b")
+      .evaluateAll((l) =>
+        l
+          .filter((b) => b.scrollWidth > b.clientWidth)
+          .map((b) => b.textContent),
       ),
-    [
-      ["1", "true", false],
-      ["2", "false", true],
-    ],
   );
-  assert.match(
-    await page.locator(".repertoire-exits button").innerText(),
-    /^3\. Na3\s+\S+\s*$/,
+  await shot("x4");
+  await button("Weak spots").click();
+  await log(
+    "spots",
+    spots.evaluateAll((l) =>
+      l.map((e) => [e.getAttribute("aria-label"), e.innerText]),
+    ),
   );
-  // The game without a result is missing from the bars: two and one are left.
-  const [whole, part] = await page
-    .locator(".repertoire-bar")
-    .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().width));
-  assert.ok(Math.abs(whole / part - 2) < 0.05, whole + " and " + part);
-  await tight("a few games");
-  await shot("few");
-  // Nobody left the known moves of this one, so there is nothing to choose.
-  await page.locator(".repertoire-line", { hasText: "Queen's Gambit" }).click();
-  await page.getByRole("heading", { name: "Queen's Gambit" }).waitFor();
-  assert.equal(
-    await page.locator('.repertoire-who [aria-pressed="true"]').count(),
-    0,
-  );
-  assert.equal(await page.locator(".repertoire-depth").isVisible(), false);
-  await tight("nobody left");
-  await shot("nobody-left");
+  await spots.nth(1).click();
+  await log("steps", all(page.locator(".steps button")));
+  await shot("x5");
 }

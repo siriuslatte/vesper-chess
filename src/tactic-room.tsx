@@ -1,35 +1,39 @@
 // "Tactic or not?": first the student says whether there is anything to win,
 // and only then plays it. Quiet positions come from reviewed games, the
 // others from the puzzle set and the same games. The rules are in scan.ts.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, Piece, type Theme as Skin } from "./art";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { parseBoardFen } from "chessops/fen";
+import type { Theme as Skin } from "./art";
 import { Board } from "./board";
+import { Squares } from "./chart";
 import { Guide } from "./coach";
 import { play, sans } from "./game";
+import { Say, Stage, useKeys } from "./kit";
 import { note } from "./progress";
 import {
   cases,
   finished,
   fits,
+  LENGTH,
   readScan,
   session,
   shown,
   verdict,
   type Case,
 } from "./scan";
-import { Marks } from "./puzzle-side";
 import { sound } from "./sound";
 import { puzzles } from "./stash";
 import type { Study } from "./store";
 import { aside, right, unfold, type Kept } from "./tactics";
-import { Ends, Rounds, Title, useEnter } from "./vision-bits";
-import "./vision.css";
-import "./scan.css";
+import { Past, Results } from "./vision-bits";
+import { Field } from "./vision-board";
 type Props = {
   skin: Skin;
   items: Study[];
   me: string;
   leave: () => void;
+  /** The rows that lead to the other ways to train. */
+  modes: ReactNode;
   watch: (study: string, ply: number) => void;
   kept: Kept;
   keep: (k: Kept) => void;
@@ -44,9 +48,20 @@ function store(next: ReturnType<typeof readScan>) {
     localStorage.setItem("scan", JSON.stringify(next));
   } catch {}
 }
+/** The two answers, which wait for the position. */
+const Answers = ({ choose }: { choose?: (tactic: boolean) => void }) => (
+  <>
+    <button disabled={!choose} onClick={() => choose!(false)}>
+      Nothing here
+    </button>
+    <button disabled={!choose} onClick={() => choose!(true)}>
+      There is
+    </button>
+  </>
+);
 /** Puts a session together. Puzzles of the set may take a moment. */
 function Load(props: Props & { again: () => void }) {
-  const { items, me, kept, leave } = props,
+  const { skin, items, me, kept, leave, modes } = props,
     [list, setList] = useState<Case[] | "none">();
   useEffect(() => {
     let live = true;
@@ -73,19 +88,48 @@ function Load(props: Props & { again: () => void }) {
       live = false;
     };
   }, []);
-  if (list && list !== "none") return <Round {...props} list={list} />;
+  return list && list !== "none" ? (
+    <Round {...props} list={list} />
+  ) : (
+    <Empty {...{ skin, leave, modes }} waits={!list} />
+  );
+}
+/** White wins a pawn, as Légal did. On the board when there are no others. */
+const legal = parseBoardFen(
+  "r2qkbnr/ppp2ppp/2np4/4p2b/2B1P3/2N2N1P/PPPP1PP1/R1BQK2R",
+).unwrap();
+/** While the positions are picked, or when there are not enough of them. */
+function Empty({
+  skin,
+  leave,
+  modes,
+  waits,
+}: Pick<Props, "skin" | "leave" | "modes"> & { waits: boolean }) {
+  useKeys({ Escape: leave });
   return (
-    <section className="lesson loading">
-      <Guide />
-      <h2>
-        {list
-          ? "I need more of your games for this. Review a few and come back."
-          : "Picking positions…"}
-      </h2>
-      <button className="outline" onClick={leave}>
-        Back
-      </button>
-    </section>
+    <Stage
+      name="drill tactic"
+      field={
+        waits ? <Squares /> : <Field skin={skin} grid={legal} flip={false} />
+      }
+    >
+      <Say
+        className={waits ? "waits" : ""}
+        title={
+          waits ? "Picking positions…" : "I need more of your games for this"
+        }
+      >
+        {waits ? "" : "Review a few and come back."}
+      </Say>
+      {waits && <Results marks={[]} size={LENGTH} now={false} />}
+      <div className="ways">{modes}</div>
+      <div className="acts" data-pair={waits || undefined}>
+        <button title="All exercises" onClick={leave}>
+          Puzzles
+        </button>
+        {waits && <Answers />}
+      </div>
+    </Stage>
   );
 }
 /** "ask" for the question, "play" for the moves, "told" once it is decided. */
@@ -96,6 +140,7 @@ function Round({
   leave,
   again,
   watch,
+  modes,
   kept,
   keep,
 }: Props & { list: Case[]; again: () => void }) {
@@ -132,11 +177,7 @@ function Round({
   }
   function choose(tactic: boolean) {
     if (phase !== "ask" || over) return;
-    if (!now.tactic)
-      return decide(
-        !tactic,
-        tactic ? "There is nothing this time" : "Right, nothing there",
-      );
+    if (!now.tactic) return decide(!tactic, tactic ? "Not this time" : "Right");
     if (!tactic) return decide(false, "There was something");
     sound("move");
     setPhase("play");
@@ -170,125 +211,130 @@ function Round({
     setOwn(undefined);
     setHead("");
   }
-  useEnter(over ? again : phase === "told" ? next : undefined);
-  const side = line.white ? "White" : "Black",
-    score = marks.filter(Boolean).length,
-    ok = marks.at(-1),
+  useKeys({
+    Escape: leave,
+    Enter: over ? again : phase === "told" ? next : undefined,
+  });
+  const score = marks.filter(Boolean).length,
+    past = over ? saved().recent.tactic : undefined,
     // Which of the two kinds the wrong answers were about.
     jumpy = list.filter((c, i) => !c.tactic && marks[i] === false).length,
     blind = list.filter((c, i) => c.tactic && marks[i] === false).length;
   return (
-    <section
-      className="lesson vision-round"
-      data-drill="tactic"
-      data-task={over ? undefined : now.id}
-      data-phase={over ? "over" : phase}
-    >
-      <div className="lesson-board">
-        <Board
-          key={now.id}
-          grid={p.board}
-          pos={p}
-          theme={skin}
-          flip={!line.white}
-          last={own || now.puzzle.moves[step - 1]}
-          move={phase === "play" && step % 2 ? move : undefined}
-          arrows={
-            phase === "told" && now.tactic && step < total && !own
-              ? [now.puzzle.moves[step]]
-              : []
-          }
-        />
-      </div>
-      <aside className="lesson-panel">
-        <Title title="Tactic or not?" leave={leave} />
-        <Marks list={marks} now={!over && phase !== "told"} />
-        <div className="lesson-body" aria-live="polite">
-          <div className="say">
-            <Guide
-              mood={
-                over
-                  ? score >= 0.8 * list.length
-                    ? "happy"
-                    : "calm"
-                  : phase === "told"
-                    ? ok
-                      ? "happy"
-                      : "oops"
-                    : "calm"
+    <Stage
+      name="drill tactic"
+      field={
+        <div
+          className="vision-round"
+          data-drill="tactic"
+          data-task={over ? undefined : now.id}
+          data-phase={over ? "over" : phase}
+        >
+          {past && past.length > 1 ? (
+            <Past values={past} most={LENGTH} />
+          ) : (
+            <Board
+              key={now.id}
+              grid={p.board}
+              pos={p}
+              theme={skin}
+              flip={!line.white}
+              last={own || now.puzzle.moves[step - 1]}
+              move={phase === "play" && step % 2 ? move : undefined}
+              arrows={
+                phase === "told" && now.tactic && step < total && !own
+                  ? [now.puzzle.moves[step]]
+                  : []
               }
             />
-            <div>
-              <h3>
-                {over ? (
-                  jumpy > blind ? (
-                    "You saw ghosts more often than you missed something."
-                  ) : blind > jumpy ? (
-                    "You missed more than you imagined. Look at checks and captures first."
-                  ) : score === list.length ? (
-                    "Not one wrong. That is how it is done."
-                  ) : (
-                    "Even on both sides. Keep at it."
-                  )
-                ) : phase === "told" ? (
-                  head
-                ) : (
-                  <>
-                    <Piece k={line.white ? "K" : "k"} />
-                    {phase === "play"
-                      ? "Then play it"
-                      : side + " to move. Is there a tactic?"}
-                  </>
-                )}
-              </h3>
-              {phase === "told" && !over && <p>{told}</p>}
-            </div>
-          </div>
-          {over ? (
-            <>
-              <div className="scan-total">
-                <b>{score}</b>
-                <small>of {list.length}</small>
-              </div>
-              <Rounds values={saved().recent.tactic || []} />
-            </>
-          ) : (
-            phase === "ask" && (
-              <div className="scan-ask">
-                <button onClick={() => choose(true)}>Tactic</button>
-                <button onClick={() => choose(false)}>Nothing</button>
-              </div>
-            )
           )}
         </div>
-        <div className="lesson-actions">
-          {over ? (
-            <Ends {...{ again, leave }} />
+      }
+    >
+      <Say
+        who={
+          <Guide
+            mood={
+              over
+                ? score >= 0.8 * list.length
+                  ? "happy"
+                  : "calm"
+                : phase === "told"
+                  ? marks.at(-1)
+                    ? "happy"
+                    : "oops"
+                  : "calm"
+            }
+          />
+        }
+        news={phase === "told" ? at : -1}
+        title={
+          over ? (
+            <>
+              {score} <small>of {list.length}</small>
+            </>
           ) : phase === "told" ? (
-            <>
-              <button className="primary" onClick={next}>
-                Next <Icon name="arrow" />
-              </button>
-              {now.study && (
-                <button
-                  className="outline"
-                  onClick={() => watch(now.study!, now.ply!)}
-                >
-                  Open game
-                </button>
-              )}
-            </>
+            head
+          ) : phase === "play" ? (
+            "Then play it"
           ) : (
-            <button
-              className="outline"
-              disabled={phase !== "play" || step % 2 === 0}
-              onClick={() => decide(false, "Here it is")}
-            >
-              Solution
+            (line.white ? "White" : "Black") + " to move"
+          )
+        }
+      >
+        <p aria-live="polite">
+          {over
+            ? jumpy > blind
+              ? "You saw ghosts more often than you missed something."
+              : blind > jumpy
+                ? "You missed more than you imagined. Look at checks and captures first."
+                : score === list.length
+                  ? "Not one wrong. That is how it is done."
+                  : "Even on both sides. Keep at it."
+            : phase === "told"
+              ? told
+              : phase === "ask" && "Is there something to win?"}
+        </p>
+      </Say>
+      <Results
+        marks={marks}
+        size={list.length}
+        now={!over && phase !== "told"}
+      />
+      {/* The best result of this room may be another one at the end. */}
+      <div className="ways" key={+over}>
+        {modes}
+      </div>
+      <div className="acts" data-pair={(!over && phase === "ask") || undefined}>
+        <button title="All exercises" onClick={leave}>
+          Puzzles
+        </button>
+        {over ? (
+          <button className="go" autoFocus onClick={again}>
+            Play again
+          </button>
+        ) : phase === "told" ? (
+          <>
+            {now.study && (
+              <button onClick={() => watch(now.study!, now.ply!)}>
+                Open game
+              </button>
+            )}
+            <button className="go" onClick={next}>
+              Next
             </button>
-          )}
-        </div>
-      </aside>
-    </section>
+          </>
+        ) : phase === "play" ? (
+          <button
+            disabled={step % 2 === 0}
+            onClick={() => decide(false, "Here it is")}
+          >
+            Solution
+          </button>
+        ) : (
+          <Answers choose={choose} />
+        )}
+      </div>
+    </Stage>
   );
 }

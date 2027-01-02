@@ -1,5 +1,5 @@
 import { createContext, useContext, useId } from "react";
-import { ivory, raised } from "./pieces";
+import { ivory } from "./pieces";
 import { logo } from "./logo";
 const paths = {
   review: "M3 20V4m0 16h18M6 15l4-5 4 3 6-8m-5 0h5v5",
@@ -7,46 +7,44 @@ const paths = {
   target: "M20 12a8 8 0 1 1-8-8m4 8a4 4 0 1 1-4-4m0 4 9-9m-4 1v3h3",
   add: "M12 5v14M5 12h14",
   upload: "M4 15v4q0 1 2 1h12q2 0 2-1v-4M12 15V3m-5 5 5-5 5 5",
-  sliders: "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
+  sliders:
+    "M4 8h7M18 8h2M4 16h2M13 16h7M14.5 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9.5 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   close: "M6 6l12 12M6 18 18 6",
   back: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
-  first: "M6 5v14m12 0-8-7 8-7",
-  last: "M18 5v14M6 5l8 7-8 7",
-  flip: "M3 10a9 9 0 0 1 15-4l2 2m0-5v5h-5M21 14a9 9 0 0 1-15 4l-2-2m0 5v-5h5",
+  first: "M18 5l-7 7 7 7M6 5v14",
+  last: "M6 5l7 7-7 7M18 5v14",
+  flip: "M7.5 19.5v-15M4 8l3.5-3.5L11 8M16.5 4.5v15M13 16l3.5 3.5L20 16",
   undo: "M9 5l-6 6 6 6M4 11h10q7 0 7 8",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
-  play: "M7 4l13 8-13 8z",
-  pause: "M8 5v14m8-14v14",
+  play: "M8.5 5.5v13l10-6.5z",
+  pause: "M8.5 6v12M15.5 6v12",
   more: "M5 12h.5m6.5 0h.5m6.5 0h.5",
   save: "M6 21V4h12v17l-6-5z",
   sound: "M4 9h4l5-5v16l-5-5H4zM16 9q3 3 0 6m3-9q6 6 0 12",
   mute: "M4 9h4l5-5v16l-5-5H4zM16.5 9.5l5 5m0-5l-5 5",
   coach: "M3 5h18v13H9l-5 3v-3H3zM8 10h8m-8 4h5",
+  quiet: "M3 5h18v13H9l-5 3v-3H3zM9.5 9l5 5m0-5l-5 5",
   analyze: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-1 6 5 5M7 10h6m-3-3v6",
-  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-1 6 5 5",
+  search: "M15.5 15.5l5 5M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z",
   board: "M4 4h16v16H4zM4 12h16m-8-8v16",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
   down: "M6 9l6 6 6-6",
+  check: "M5 12.5l4.5 4.5L19 7.5",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   edit: "M4 20l1-5L17 3l4 4L9 19zM14 6l4 4",
   bulb: "M9 18h6m-5 3h4M8.500 15.500c0-2-2.500-3.300-2.500-6.500a6 6 0 0 1 12 0c0 3.200-2.500 4.500-2.500 6.500z",
 };
-export function Icon({
-  name,
-  size = 18,
-}: {
-  name: keyof typeof paths;
-  size?: number;
-}) {
+/** Signs are used where a word would be longer, never beside the word. */
+export function Icon({ name }: { name: keyof typeof paths }) {
+  const full = name === "play";
   return (
     <svg
-      width={size}
-      height={size}
+      className="sign"
       viewBox="0 0 24 24"
-      fill="none"
+      fill={full ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth={name === "more" ? 3 : 1.8}
+      strokeWidth={full ? 1.4 : name === "more" ? 3 : 2.4}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden
@@ -56,18 +54,9 @@ export function Icon({
   );
 }
 const mark = "data:image/svg+xml," + encodeURIComponent(logo);
-export function Logo({ size = 36 }: { size?: number }) {
-  return (
-    <img
-      className="logo"
-      src={mark}
-      width={size}
-      height={size}
-      alt=""
-      draggable={false}
-    />
-  );
-}
+export const Logo = () => (
+  <img className="logo" src={mark} alt="" draggable={false} />
+);
 export type Theme = {
   light: string;
   dark: string;
@@ -120,25 +109,16 @@ export function upgradeTheme(saved: Partial<Theme>): Theme {
 export const Skin = createContext(defaultTheme);
 export const keys = "KQRBNPkqrbnp";
 
-export function Piece({
-  k,
-  theme,
-  board,
-}: {
-  k: string;
-  theme?: Theme;
-  /** On a full board, where the shadow is part of the picture. */
-  board?: boolean;
-}) {
+export function Piece({ k, theme }: { k: string; theme?: Theme }) {
   const id = useId(),
     shared = useContext(Skin),
     skin = theme || shared;
   const own = skin.images[k],
-    art = own || (skin.set === "vector" ? "" : (board ? raised : ivory)[k]);
+    art = own || (skin.set === "vector" ? "" : ivory[k]);
   if (art)
     return (
       <img
-        className={"piece" + (own ? " own-art" : board ? " raised" : "")}
+        className={"piece" + (own ? " own-art" : "")}
         draggable={false}
         src={art}
         alt=""

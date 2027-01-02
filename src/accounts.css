@@ -1,0 +1,91 @@
+/* The connected accounts. The blocks stand in the window itself. */
+.accounts {
+  display: contents;
+}
+/* Two lines still have room in a row, where one is too short. */
+.accounts .entry > :is(b, .connect-error) {
+  line-height: 1.25rem;
+  white-space: normal;
+  text-wrap: balance;
+}
+/* Who it is, and beside that two fields over each other. */
+.accounts .account-head {
+  display: grid;
+  grid-template: repeat(2, var(--half)) / var(--first) 1fr 7rem;
+}
+.accounts .account-head > :not(button) {
+  grid-row: span 2;
+}
+.accounts .account-head > .face {
+  width: 100%;
+  height: 100%;
+}
+.accounts .account-head b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.accounts .account-head > div {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.625rem;
+  padding: 0 0.5rem;
+}
+.accounts .account-head [role="status"] {
+  flex: 0 0 100%;
+  text-wrap: balance;
+}
+.accounts .account-head > button {
+  background: var(--tile);
+  font-weight: 600;
+  text-align: center;
+}
+.accounts .account-head > button:last-child {
+  background: var(--tile2);
+}
+.accounts .account-head > button:enabled:hover {
+  background: var(--hover);
+}
+/* How far the import has come fills the field behind the words. */
+.accounts .past {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 0 0.625rem;
+  overflow: hidden;
+  padding: 0 0.5rem;
+}
+.accounts .past > :not(progress) {
+  position: relative;
+}
+.accounts progress {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--tile);
+}
+.accounts progress::-webkit-progress-bar {
+  background: none;
+}
+.accounts progress::-webkit-progress-value {
+  background: var(--hover);
+}
+.accounts .past + button {
+  flex: 0 0 4.75rem;
+  background: var(--tile2);
+}
+/* These do something, they are no choice. */
+.accounts .choice > button:not([aria-pressed]) {
+  font-weight: 600;
+}
+/* The two greys go on by turns, down to the name. */
+.seg:has(+ .connect) > :first-child {
+  background: var(--tile2);
+}
+.seg:has(+ .connect) > :last-child {
+  background: var(--tile);
+}

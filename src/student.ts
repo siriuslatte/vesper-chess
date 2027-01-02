@@ -78,6 +78,6 @@ export function wish({ goal }: Student): Advice | undefined {
       go: { room: "endgames" },
     };
 }
-/** "Good morning, Arden", and "Still up, Arden?" */
-export const greet = (hello: string, { name }: Student) =>
-  name ? hello.replace(/(\?|)$/, ", " + name + "$1") : hello;
+/** "Done for today, Arden" */
+export const greet = (words: string, { name }: Student) =>
+  words + (name ? ", " + name : "");

@@ -1,260 +1,177 @@
-/* The chart of the Progress room and the small figures around it. */
-/* Won and lost, better and worse, in the colors of the library. Shapes and
-   arrows say the same once more, for who cannot tell these colors apart. */
-.insights {
-  --trends-won: #9bc375;
-  --trends-lost: #d97f70;
-  --trends-drawn: #8d9a94;
-}
-.trends-plot {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  border-radius: 9px;
-  touch-action: pan-y;
-}
-.trends-plot.hit {
-  cursor: pointer;
-}
-/* A layer of its own: thousands of points are not painted again because the
-   mark of the game under the pointer moves over them. */
-.trends-plot > svg {
+/* The board without pieces, as the paper of every chart. */
+.squares {
   position: absolute;
   inset: 0;
-  overflow: visible;
-  will-change: transform;
+  background: var(--light);
+  color: #17191a;
 }
-.trends-grid path {
-  stroke: #2c3636;
-  shape-rendering: crispEdges;
+.squares > svg {
+  width: 100%;
+  height: 100%;
+  fill: var(--dark);
 }
-.trends-grid text {
-  fill: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+.squares > small {
+  position: absolute;
+  z-index: 1;
+  padding: 0.125rem 0.375rem;
+  font-weight: 600;
+  pointer-events: none;
 }
-.trends-line {
-  fill: none;
-  stroke: var(--green);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  animation: trends-in 0.35s ease-out;
+.squares > .on-light {
+  color: var(--dark);
 }
-.trends-line .halo {
-  stroke: var(--panel);
-  stroke-width: 6;
+.squares > .on-dark {
+  color: var(--light);
 }
-.trends-dots {
-  animation: trends-in 0.25s ease-out;
+.plot {
+  position: absolute;
+  inset: 0;
+  outline-offset: -0.3125rem;
 }
-.trends-dots circle,
-.trends-here circle {
-  fill: var(--muted);
-  stroke: var(--panel);
-  stroke-width: 1.5;
+.plot.hit {
+  cursor: pointer;
 }
-.trends-dots .won,
-.trends-here .won {
-  fill: var(--trends-won);
+.plot > svg {
+  width: 100%;
+  height: 100%;
 }
-.trends-dots .drawn,
-.trends-here .drawn {
-  fill: var(--trends-drawn);
+.dots > circle {
+  fill: #a3a7a4;
+  stroke: #17191a;
+  stroke-width: 4;
 }
-.trends-dots .lost,
-.trends-here .lost {
-  fill: var(--panel);
-  stroke: var(--trends-lost);
-  stroke-width: 2;
-}
-.trends-dots.many circle {
-  stroke-width: 0.6;
-  /* Plain opacity makes a layer of every point, and thousands of them then
-     slow down everything that moves above. */
-  fill-opacity: 0.7;
-  stroke-opacity: 0.7;
-}
-.trends-dots.many .lost {
-  stroke-width: 1.4;
-}
-.trends-here circle {
+.dots.many > circle {
   stroke-width: 2.5;
 }
-.trends-here circle:not(.lost) {
-  stroke: #edf1ea;
+.dots.crowd > circle {
+  stroke-width: 0;
+  fill-opacity: 0.85;
 }
-.trends-here .hair {
-  stroke: var(--line-bright);
-  shape-rendering: crispEdges;
+.dots > .won {
+  fill: #86c04b;
 }
-.trends-tip {
+.dots > .lost {
+  fill: #d5524c;
+}
+.dots.here > circle {
+  stroke-width: 6;
+}
+.trend > path {
+  fill: none;
+  stroke: #17191a;
+  stroke-width: 15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trend > path + path {
+  stroke: var(--go);
+  stroke-width: 8;
+}
+.squares .tip {
   position: absolute;
-  z-index: 3;
-  display: grid;
-  grid-template-columns: 100px minmax(0, 176px);
-  align-items: center;
-  gap: 13px;
-  padding: 9px 13px 9px 9px;
-  border: 1px solid var(--line-bright);
-  border-radius: 12px;
-  background: #151b1cf2;
-  box-shadow: 0 8px 24px #0007;
+  z-index: 2;
+  max-width: 20rem;
+  padding: 0.5rem 0.75rem;
+  background: #17191a;
+  color: #f2f2ed;
   pointer-events: none;
-  animation: trends-in 0.12s ease-out;
 }
-.trends-tip .diagram {
-  border-radius: 5px;
-  overflow: hidden;
+.columns > div {
+  position: absolute;
+  inset: 0 auto 0;
 }
-.trends-tip > div:last-child {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-}
-.trends-tip strong {
-  font-size: 22px;
-  line-height: 1.1;
-}
-.trends-tip b {
+.columns > div > * {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13.5px;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
 }
-.trends-tip small {
+/* The bottom rank has the words, the others have the columns. */
+.columns span {
+  position: relative;
+  display: block;
   flex: none;
-  font-weight: 500;
+  height: 87.5%;
 }
-/* Names on the sites can be twenty-five letters long. */
-.trends-tip b span,
-.trends-tip small {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.columns i {
+  position: absolute;
+  left: 15%;
+  bottom: 0;
+  width: 70%;
+  border: 0.1875rem solid #17191a;
+  border-bottom: 0;
+  background: var(--go);
+  transition: height 0.25s cubic-bezier(0.2, 0, 0, 1);
+}
+.columns i.good {
+  background: #86c04b;
+}
+.columns i.bad {
+  background: #d5524c;
+}
+.columns i.off {
+  background: #a3a7a4;
+}
+/* The more columns there are, the thinner is their edge. */
+.columns:has(> :nth-child(9)) i:not(.other) {
+  border-width: 0.125rem 0.125rem 0;
+}
+.columns:has(> :nth-child(25)) i:not(.other) {
+  border-width: 0;
+}
+.columns button:hover i:not(.other) {
+  background: #fff;
+}
+/* The other side is a line across the column. */
+.columns .other {
+  left: 4%;
+  width: 92%;
+  border-width: 0.1875rem 0 0;
+  background: none;
+}
+.columns small {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
   white-space: nowrap;
 }
-.trends-tip .opening {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
-}
-.trends-delta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 20px;
-  background: var(--surface);
-  color: #cbd4cd;
-  font-size: 12.5px;
+.columns small b {
+  font-size: 1.375rem;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.75rem;
 }
-.trends-delta svg {
-  width: 9px;
-  height: 9px;
-  fill: currentColor;
+.columns .on-dark small {
+  color: #fff;
 }
-.trends-delta.trends-good {
-  background: #2e422f;
-  color: #b1d98c;
+.delta {
+  color: var(--soft);
 }
-.trends-delta.trends-bad {
-  background: #472e2b;
-  color: #eda093;
+.delta.good {
+  color: var(--good);
 }
-.trends-tip i,
-.trends-key i,
-.trends-tally p i {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
+.delta.bad {
+  color: var(--bad);
 }
-.trends-tip .won,
-.trends-key .won,
-.trends-tally .won {
-  background: var(--trends-won);
-}
-.trends-tip .drawn,
-.trends-key .drawn,
-.trends-tally .drawn {
-  background: var(--trends-drawn);
-}
-.trends-tip .lost,
-.trends-key .lost,
-.trends-tally p .lost {
-  background: none;
-  box-shadow: inset 0 0 0 2px var(--trends-lost);
-}
-.trends-tally > div {
-  display: flex;
-  gap: 2px;
-  height: 9px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: #33372f;
-}
-.trends-tally > div i {
-  min-width: 4px;
-  border-radius: 2px;
-}
-.trends-tally > div .lost {
-  background: var(--trends-lost);
-}
-.trends-tally p {
-  display: flex;
-  justify-content: space-between;
-  margin: 6px 0 0;
-  line-height: 1.2;
-  user-select: none;
-}
-.trends-tally p > span {
+/* In a row the line takes what is left behind the name. */
+.entry .note:has(> .spark) {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 0.75rem;
+  overflow: visible;
 }
-.trends-tally p b {
-  font-size: 13px;
-  color: #dfe5da;
-  font-variant-numeric: tabular-nums;
-}
-.trends-hush {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.trends-columns {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 30px;
-}
-.trends-columns i {
+.spark {
   flex: 1;
-  max-width: 12px;
-  border-radius: 2.5px 2.5px 1px 1px;
-  background: #71836a;
+  min-width: 0;
+  height: 1.5rem;
+  overflow: visible;
 }
-.trends-columns i[style*="height: 0"] {
-  height: 2px !important;
-  background: #33403b;
-}
-.trends-columns i:last-child:not([style*="height: 0"]) {
-  background: var(--green);
-}
-@keyframes trends-in {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .trends-line,
-  .trends-dots,
-  .trends-tip {
-    animation: none;
-  }
+.spark > polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }

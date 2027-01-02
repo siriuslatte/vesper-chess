@@ -230,7 +230,8 @@ export function focus(
       x.kept,
       only.length,
     );
-  return "mode" in tip.go && tip.go.mode === "mistakes"
+  // Those of one kind are already named. Otherwise they are all of this week.
+  return "mode" in tip.go && tip.go.mode === "mistakes" && !tip.go.only
     ? { ...tip, go: { ...tip.go, only } }
     : tip;
 }

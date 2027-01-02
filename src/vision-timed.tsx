@@ -2,25 +2,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Board as Grid } from "chessops/board";
 import { parseSquare } from "chessops/util";
-import { Icon, Piece } from "./art";
 import { Guide } from "./coach";
 import { sq } from "./game";
+import { Say, Stage, useKeys } from "./kit";
 import { sound } from "./sound";
-import { Field, secs, warmth, type Mark } from "./vision-board";
+import { Field, Halves, HeatMap, secs, type Mark } from "./vision-board";
 import {
   Call,
-  Dial,
-  Ends,
-  Figures,
+  Clock,
   Rounds,
-  Tile,
-  Title,
-  useEnter,
-  Verdict,
+  useVerdict,
   type RoundProps,
 } from "./vision-bits";
 import {
-  heat,
   hop,
   hopsTo,
   isLight,
@@ -31,23 +25,19 @@ import {
   type Drill,
   type Trip,
 } from "./vision";
-/** What the coach says before the clock runs. */
-const calls = {
-  squares: "I name a square, you click it.",
-  colors: "I name a square, you tell me its color.",
-  knight: "Take the knight to the flag, the shortest way.",
-};
 /** One answer of a round. */
 type Answer = { square: string; ok: boolean; ms: number };
-type Phase = "ready" | "run" | "done";
 const mean = (list: number[]) => list.reduce((s, x) => s + x, 0) / list.length;
+/** The latest answers fill squares, so many in a line, and so many lines. */
+const ROW = 12,
+  LINES = 3;
 /** The three rounds that go against the clock. */
 export function Timed({
   drill,
-  title,
   sight,
   skin,
   flip,
+  list,
   finish,
   found,
   leave,
@@ -57,7 +47,7 @@ export function Timed({
   /** A square was found, after so many milliseconds. */
   found: (square: string, ms: number) => void;
 }) {
-  const [phase, setPhase] = useState<Phase>("ready"),
+  const [done, setDone] = useState(false),
     [left, tick] = useState(SECONDS * 1000),
     [answers, setAnswers] = useState<Answer[]>([]),
     [marks, mark] = useState<Record<string, Mark>>({}),
@@ -72,37 +62,36 @@ export function Timed({
     [said, say] = useState("");
   // The best before this round, to know a new one.
   const before = useRef(sight.best[drill] || 0).current,
-    since = useRef(0),
+    since = useRef(performance.now()),
     clear = useRef<ReturnType<typeof setTimeout>>(undefined),
     pause = useRef(0);
-  const right = answers.filter((a) => a.ok).length,
-    missed = answers.length - right,
+  const right = answers.filter((a) => a.ok),
+    missed = answers.length - right.length,
     score = points(
       answers.map((a) => a.ok),
       drill !== "squares",
     ),
-    total = useRef(0);
+    total = useRef(0),
+    verdict = useVerdict(score > before, !score);
   total.current = score;
-  function start() {
-    since.current = performance.now();
-    setPhase("run");
-  }
   useEffect(() => {
-    if (phase !== "run") return;
     const from = performance.now(),
       t = setInterval(() => {
         const rest = SECONDS * 1000 - (performance.now() - from);
         tick(Math.max(0, rest));
         if (rest > 0) return;
         clearInterval(t);
+        clearTimeout(clear.current);
         mark({});
-        setPhase("done");
+        setDone(true);
         sound("end");
         finish(total.current);
       }, 100);
-    return () => clearInterval(t);
-  }, [phase]);
-  useEffect(() => () => clearTimeout(clear.current), []);
+    return () => {
+      clearInterval(t);
+      clearTimeout(clear.current);
+    };
+  }, []);
   /** Nobody reads a square that fast: it is the rest of a double click. */
   const early = () =>
     performance.now() - since.current < 200 &&
@@ -127,7 +116,7 @@ export function Timed({
     since.current = performance.now();
   };
   function find(square: string) {
-    if (phase !== "run" || early()) return;
+    if (done || early()) return;
     const ok = square === asked[0],
       ms = answer(ok ? square : asked[0], ok);
     flash({ [square]: ok ? "good" : "bad" });
@@ -138,7 +127,7 @@ export function Timed({
   function paint(light: boolean) {
     const now = performance.now();
     // A wrong answer stays for a moment, long enough to see the color.
-    if (phase !== "run" || now < pause.current || early()) return;
+    if (done || now < pause.current || early()) return;
     const ok = isLight(asked[0]) === light;
     answer(asked[0], ok);
     flash({ [asked[0]]: ok ? "good" : "bad" }, ok ? 260 : 800);
@@ -148,7 +137,7 @@ export function Timed({
   }
   function jump(square: string) {
     const now = performance.now();
-    if (phase !== "run" || now < pause.current || early()) return;
+    if (done || now < pause.current || early()) return;
     const n = parseSquare(square)!,
       { result, pawn } = hop(way, at, n);
     if (n === at) return;
@@ -162,8 +151,7 @@ export function Timed({
       }
       answer(square, true);
       flash({ [square]: "good" });
-      const done = right + 1,
-        fresh = trip(done, way.color, Math.random);
+      const fresh = trip(right.length + 1, way.color, Math.random);
       pause.current = now + 260;
       setTimeout(() => {
         setWay(fresh);
@@ -188,7 +176,7 @@ export function Timed({
     );
   }
   useEffect(() => {
-    if (drill !== "colors" || phase !== "run") return;
+    if (drill !== "colors" || done) return;
     const key = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
@@ -197,10 +185,10 @@ export function Timed({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  useEnter(phase === "ready" ? start : phase === "done" ? again : undefined);
+  useKeys({ Escape: leave, Enter: done ? again : undefined });
   const grid = Grid.empty(),
-    colored = Object.entries(marks)[0];
-  if (drill === "knight" && phase !== "ready")
+    [lit] = Object.entries(marks);
+  if (drill === "knight")
     for (const n of way.pawns)
       grid.set(n, {
         role: "pawn",
@@ -208,194 +196,176 @@ export function Timed({
       });
   // How the round went, square by square.
   const last: Record<string, [number, number]> = {};
-  for (const a of answers) if (a.ok) last[a.square] = [1, a.ms];
-  const warm = heat({ ...sight, squares: last }),
-    longest = answers.reduce<Answer | undefined>(
-      (a, b) => (b.ok && b.ms > (a?.ms || 0) ? b : a),
+  for (const a of right) last[a.square] = [1, a.ms];
+  const longest = right.reduce<Answer | undefined>(
+      (a, b) => (b.ms > (a?.ms || 0) ? b : a),
       undefined,
-    );
-  const rest = Math.ceil(left / 1000);
-  const board =
-    drill === "colors" && phase !== "done" ? (
-      <div className="vision-field vision-halves">
-        {[true, false].map((light) => (
-          // The right half lights up, and the wrong one if it was taken.
-          <button
-            key={String(light)}
-            aria-label={light ? "Light" : "Dark"}
-            className={
-              colored
-                ? isLight(colored[0]) === light
-                  ? "good"
-                  : colored[1] === "bad"
-                    ? "bad"
-                    : ""
-                : ""
-            }
-            style={{ backgroundColor: light ? skin.light : skin.dark }}
-            onPointerDown={() => paint(light)}
-            onClick={(e) => {
-              // A click without a pointer comes from the keyboard.
-              if (!e.detail) paint(light);
-            }}
-          >
-            <Icon name={light ? "back" : "next"} size={34} />
-          </button>
-        ))}
-        {phase === "run" && <Call key={asked[0]} text={asked[0]} />}
-      </div>
-    ) : (
-      <Field
-        {...{ skin, flip, grid }}
-        due={phase === "run"}
-        plain={drill === "squares" && phase !== "done"}
-        choose={
-          phase === "run" ? (drill === "squares" ? find : jump) : undefined
-        }
-        marks={
-          drill === "knight" && phase !== "ready"
-            ? { [sq(way.to)]: "goal", ...marks }
-            : drill === "colors" && phase === "done"
-              ? Object.fromEntries(
-                  answers.map((a) => [a.square, a.ok ? "good" : "bad"]),
-                )
-              : marks
-        }
-        walker={
-          drill === "knight" && phase !== "ready"
-            ? { square: sq(at), k: way.color === "white" ? "N" : "n" }
-            : undefined
-        }
-        route={drill === "knight" && phase === "done" ? shortest(way, at) : []}
-        tint={
-          drill === "squares" && phase === "done"
-            ? Object.fromEntries(
-                Object.entries(last).map(([k, [, ms]]) => [
-                  k,
-                  { color: warmth(warm[k] ?? 0.5), text: secs(ms) },
-                ]),
-              )
-            : undefined
-        }
-      >
-        {drill === "squares" && phase === "run" && (
-          <Call key={asked[0] + right} text={asked[0]} next={asked[1]} />
-        )}
-      </Field>
-    );
+    ),
+    // Among a few of them the longest look says nothing.
+    compares = drill === "squares" && right.length > 7,
+    hops = hopsTo(way).get(at) || 0,
+    unit = drill === "squares" ? "square" : "point",
+    // Full squares move up by a line, so there is always one to fill.
+    from = ROW * Math.max(0, Math.floor(answers.length / ROW) - LINES + 1);
   return (
-    <section className="lesson vision-round" data-drill={drill}>
-      <div className="lesson-board">
-        {board}
-        {phase === "ready" && (
-          <button className="vision-start" aria-label="Start" onClick={start}>
-            <Icon name="play" size={46} />
-          </button>
-        )}
-      </div>
-      <aside className="lesson-panel">
-        <Title {...{ title, leave }} />
-        <div className="lesson-body" aria-live="polite">
-          {phase === "ready" && (
-            <div className="say">
-              <Guide />
-              <h3>{calls[drill]}</h3>
-            </div>
-          )}
-          {phase === "done" ? (
-            <Dial {...{ score }} />
-          ) : (
-            <Dial {...{ score }} share={left / SECONDS / 1000} low={rest <= 10}>
-              {Math.floor(rest / 60)}:{String(rest % 60).padStart(2, "0")}
-            </Dial>
-          )}
-          {phase === "done" ? (
-            <Verdict
-              best={score > before}
-              none={!right}
-              text={
-                !right
-                  ? "Try again."
-                  : drill === "squares" && right > 7
-                    ? "You looked for " + longest!.square + " the longest."
-                    : !missed
-                      ? "Not a single miss."
-                      : ""
-              }
+    <Stage
+      name="drill vision"
+      field={
+        <div
+          className="vision-round"
+          data-drill={drill}
+          data-phase={done ? "done" : "run"}
+        >
+          {drill === "colors" && !done ? (
+            <Halves
+              asked={lit?.[0]}
+              missed={lit?.[1] === "bad"}
+              paint={paint}
+            />
+          ) : drill === "squares" && done ? (
+            <HeatMap
+              sight={{ ...sight, squares: last }}
+              times={Object.keys(last)}
+              flip={flip}
+              sure
             />
           ) : (
-            said && (
-              <div className="say">
-                <Guide mood="oops" />
-                <h3>{said}</h3>
-              </div>
-            )
+            <Field
+              {...{ skin, flip, grid }}
+              due={!done}
+              plain={drill === "squares"}
+              choose={done ? undefined : drill === "squares" ? find : jump}
+              marks={
+                drill === "colors"
+                  ? Object.fromEntries(
+                      answers.map((a) => [a.square, a.ok ? "good" : "bad"]),
+                    )
+                  : marks
+              }
+              {...(drill === "knight" && {
+                goal: at === way.to ? undefined : sq(way.to),
+                walker: {
+                  square: sq(at),
+                  k: way.color === "white" ? "N" : "n",
+                },
+                route: done ? shortest(way, at) : [],
+              })}
+            />
           )}
-          {phase === "run" && drill === "knight" && !said && (
-            <div className="vision-hops" aria-label={way.hops + " hops"}>
-              {Array.from({ length: way.hops }, (_, i) => (
-                <i
-                  key={i}
-                  className={
-                    i < way.hops - (hopsTo(way).get(at) || 0) ? "on" : ""
+        </div>
+      }
+    >
+      <Say
+        who={
+          <Guide
+            mood={
+              done && score > before ? "happy" : said && !done ? "oops" : "calm"
+            }
+          />
+        }
+        title={
+          done ? (
+            <>
+              {score} <small>{unit + (score === 1 ? "" : "s")}</small>
+            </>
+          ) : undefined
+        }
+        foot={
+          done && (
+            <p className="sum">
+              {(!!missed || compares) && (
+                <span>
+                  <b>{missed}</b> missed
+                </span>
+              )}
+              {!!right.length && (
+                <span>
+                  <b>{secs(mean(right.map((a) => a.ms)))}</b> s on average
+                </span>
+              )}
+            </p>
+          )
+        }
+      >
+        {done ? (
+          <p aria-live="polite">
+            {verdict +
+              (!score
+                ? " Try again."
+                : compares
+                  ? " You looked for " + longest!.square + " the longest."
+                  : !missed
+                    ? " Not a single miss."
+                    : "")}
+          </p>
+        ) : drill === "knight" ? (
+          <>
+            <Call before="Knight to ">{sq(way.to)}</Call>
+            <p aria-live="polite">
+              {said || hops + (hops === 1 ? " hop" : " hops")}
+            </p>
+          </>
+        ) : drill === "squares" ? (
+          <>
+            <Call before="Tap ">{asked[0]}</Call>
+            <p>Then {asked[1]}</p>
+          </>
+        ) : (
+          <>
+            <Call>{asked[0]}</Call>
+            <p>Light or dark?</p>
+          </>
+        )}
+      </Say>
+      {done ? (
+        <Rounds values={sight.recent[drill]} />
+      ) : (
+        <Clock {...{ left, score }} of={SECONDS * 1000} unit={unit} />
+      )}
+      <div
+        className="climb"
+        role="img"
+        aria-label={right.length + " of " + answers.length + " right"}
+      >
+        {Array.from({ length: LINES }, (_, line) => (
+          <div key={line} className="track">
+            {Array.from({ length: ROW }, (_, file) => {
+              const i = from + ROW * line + file,
+                a = answers[i];
+              return (
+                <span
+                  key={file}
+                  data-mark={
+                    a
+                      ? a.ok
+                        ? "right"
+                        : "wrong"
+                      : i === answers.length && !done
+                        ? "now"
+                        : undefined
                   }
                 >
-                  <Piece k="N" />
-                </i>
-              ))}
-            </div>
-          )}
-          {phase !== "ready" && (
-            <>
-              <Figures
-                list={[
-                  [
-                    "Best",
-                    Math.max(before, phase === "done" ? score : 0) || "–",
-                  ],
-                  ["Missed", missed],
-                  [
-                    "Average",
-                    right
-                      ? secs(
-                          mean(answers.filter((a) => a.ok).map((a) => a.ms)),
-                        ) + " s"
-                      : "–",
-                  ],
-                ]}
-              />
-              <div className="vision-log">
-                {answers
-                  .slice(-28)
-                  .reverse()
-                  .map((a, i) => (
-                    <Tile
-                      key={answers.length - i}
-                      square={a.square}
-                      skin={skin}
-                      ok={a.ok}
-                    />
-                  ))}
-              </div>
-            </>
-          )}
-          {phase !== "run" && <Rounds values={sight.recent[drill] || []} />}
-        </div>
-        <div className="lesson-actions">
-          {phase === "ready" ? (
-            <button className="primary" autoFocus onClick={start}>
-              <Icon name="play" /> Start
-            </button>
-          ) : phase === "run" ? (
-            <button className="outline" onClick={again}>
-              Restart
-            </button>
-          ) : (
-            <Ends {...{ again, leave }} />
-          )}
-        </div>
-      </aside>
-    </section>
+                  {a?.square}
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {list}
+      <div className="acts">
+        <button title="All exercises" onClick={leave}>
+          Board vision
+        </button>
+        {done ? (
+          <button className="go" autoFocus onClick={again}>
+            Play again
+          </button>
+        ) : (
+          <button onClick={again}>Restart</button>
+        )}
+      </div>
+    </Stage>
   );
 }
 /** The squares of one shortest way from here. */

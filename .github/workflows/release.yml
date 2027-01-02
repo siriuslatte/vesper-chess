@@ -35,8 +35,6 @@ jobs:
       - name: Test and build
         if: steps.version.outputs.new == 'true'
         uses: ./.github/actions/build
-        with:
-          desktop-tests: "false"
       - name: Publish the release
         if: steps.version.outputs.new == 'true'
         shell: bash

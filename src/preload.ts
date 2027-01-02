@@ -4,6 +4,8 @@ import type { Config, Paths, Query } from "./shared";
 import type { Row } from "./review";
 const api = {
   env: () => ipcRenderer.invoke("env"),
+  bar: (height: number, night: boolean) =>
+    ipcRenderer.invoke("bar", height, night),
   exportPgn: (text: string) => ipcRenderer.invoke("exportPgn", text),
   choose: (which: keyof Paths, reset: boolean) =>
     ipcRenderer.invoke("choose", which, reset),

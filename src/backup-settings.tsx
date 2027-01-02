@@ -1,97 +1,21 @@
 // Saving everything into one file and putting it back, on the General page
 // of Settings.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, Logo } from "./art";
 import { about, unpack, type About, type Backup } from "./backup";
 import { backup, replace, stored } from "./backup-store";
-import { RoomIcon } from "./rooms";
-import { Switch } from "./general-rows";
+import { done } from "./general-rows";
+import { Say } from "./kit";
+import { reason } from "./shared";
 import type { Env, Study } from "./store";
-import "./backup.css";
-const day = (ms: number) =>
+const day = (ms: number, month: "short" | "long" = "short") =>
   new Date(ms).toLocaleDateString("en", {
     day: "numeric",
-    month: "short",
+    month,
     year: "numeric",
   });
-/** Whether one is made every week, and how that went the last time. */
-function Weekly() {
-  const [on, set] = useState(localStorage.getItem("pc.weekly") !== "off"),
-    [info, learn] = useState<{ last?: number; failed: boolean }>();
-  useEffect(() => {
-    window.desk.weeklyInfo().then(learn, () => {});
-  }, []);
-  return (
-    <div className="backup-weekly">
-      <b>Every week</b>
-      <span className={on && info?.failed ? "failed" : ""}>
-        {on && info?.failed
-          ? "The last one could not be saved"
-          : info?.last && day(info.last)}
-      </span>
-      <Switch
-        name="A backup every week"
-        on={on}
-        set={(next) => {
-          localStorage.setItem("pc.weekly", next ? "on" : "off");
-          set(next);
-        }}
-      />
-    </div>
-  );
-}
-/** The reason alone, without the wrapping that comes with a request. */
-const reason = (e: unknown) => String(e).replace(/^.*Error: /s, "");
-const Calendar = () => (
-  <svg className="room-icon" viewBox="0 0 28 28" fill="none" aria-hidden>
-    <rect x="3" y="5" width="22" height="20" rx="4" fill="#e9edde" />
-    <path d="M3 9a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v2.500H3z" fill="#c4714f" />
-    <path
-      d="M9 3v4.500M19 3v4.500"
-      stroke="#7d8b84"
-      strokeWidth="2.200"
-      strokeLinecap="round"
-    />
-    <path
-      d="M9 18l3.400 3.300L19.500 14.500"
-      stroke="#6f9a45"
-      strokeWidth="2.800"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-const kinds: { key: keyof About; one: string; icon: React.ReactNode }[] = [
-  { key: "games", one: "game", icon: <RoomIcon name="library" /> },
-  { key: "reviews", one: "review", icon: <RoomIcon name="review" /> },
-  { key: "puzzles", one: "puzzle", icon: <RoomIcon name="puzzles" /> },
-  { key: "days", one: "day", icon: <Calendar /> },
-];
-const count = (n: number) => n.toLocaleString("en");
-/** What there is now, or what a backup would turn it into. */
-function Holdings({ now, next }: { now: About; next?: About }) {
-  return (
-    <ul className="backup-holdings">
-      {kinds.map(({ key, one, icon }) => (
-        <li key={key} data-turn={next && Math.sign(next[key] - now[key])}>
-          {icon}
-          <span>
-            {next && next[key] !== now[key] && (
-              <>
-                <s>{count(now[key])}</s>
-                <Icon name="next" size={10} />
-              </>
-            )}
-            <b>{count((next || now)[key])}</b>
-          </span>
-          <small>{one + ((next || now)[key] === 1 ? "" : "s")}</small>
-        </li>
-      ))}
-    </ul>
-  );
-}
 type Work = { name: "Saving" | "Reading" | "Restoring"; done: number };
-export function BackupSettings({
+/** One job at a time. It goes on while the student looks at other pages. */
+export function useBackup({
   env,
   items,
   tell,
@@ -109,10 +33,8 @@ export function BackupSettings({
     window.desk.backupKept().then(keep, () => {});
   }, []);
   const now = useMemo(() => about(stored(), items), [items]),
-    next = useMemo(() => found && about(found.storage, found.games), [found]),
-    // On a new PC there is nothing to save yet, but maybe something to bring.
-    empty = !now.games && !now.puzzles && !now.days;
-  /** One job at a time, with its progress on show and its trouble told. */
+    next = useMemo(() => found && about(found.storage, found.games), [found]);
+  /** Shows the progress of a job and tells its trouble. */
   async function run(name: Work["name"], job: () => Promise<unknown>) {
     set({ name, done: 0 });
     try {
@@ -155,69 +77,143 @@ export function BackupSettings({
       // The window goes away from here on.
       await new Promise(() => {});
     });
-  const bar = work && (
-    <progress aria-label={work.name} value={work.done} max={1} />
+  const cancel = () => ask(undefined);
+  return { work, found, kept, used, now, next, save, open, restore, cancel };
+}
+export type Backups = ReturnType<typeof useBackup>;
+/** Whether one is made every week, and how that went the last time. */
+function Weekly() {
+  const [on, set] = useState(localStorage.getItem("pc.weekly") !== "off"),
+    [info, learn] = useState<{ last?: number; failed: boolean }>();
+  useEffect(() => {
+    window.desk.weeklyInfo().then(learn, () => {});
+  }, []);
+  return (
+    <button
+      className="entry backup-weekly"
+      role="switch"
+      aria-checked={on}
+      onClick={() => {
+        localStorage.setItem("pc.weekly", on ? "off" : "on");
+        set(!on);
+      }}
+    >
+      <b>A backup every week</b>
+      {on && info?.failed ? (
+        <i className="bad">Last one failed</i>
+      ) : (
+        info?.last && <i className="soft">{day(info.last)}</i>
+      )}
+      <span className="note">{on ? "On" : "Off"}</span>
+    </button>
   );
-  if (work?.name === "Restoring")
-    return (
-      <div className="backup-cover" role="status">
-        <Logo size={64} />
-        <b>Restoring</b>
-        {bar}
-      </div>
-    );
+}
+const kinds: [key: keyof About, one: string][] = [
+  ["games", "Game"],
+  ["reviews", "Review"],
+  ["puzzles", "Puzzle"],
+  ["days", "Day"],
+];
+const count = (n: number) => n.toLocaleString("en"),
+  kind = (one: string, n: number) => one + (n === 1 ? "" : "s");
+/** Stands in the place of the buttons while the work runs, and fills. */
+const Working = ({ name, done: share }: Work) => (
+  <div
+    className="working"
+    role="progressbar"
+    aria-label={name}
+    aria-valuenow={Math.round(share * 100)}
+    style={done(share)}
+  >
+    {name}
+  </div>
+);
+export function BackupSettings({ work, kept, used, now, save, open }: Backups) {
+  const buttons = [
+    <button key="save" autoFocus={used.current === "save"} onClick={save}>
+      Save a backup
+    </button>,
+    <button
+      key="open"
+      autoFocus={used.current === "open"}
+      onClick={() => open()}
+    >
+      Restore
+    </button>,
+  ];
+  // On a new PC there is nothing to save yet, but maybe something to bring.
+  if (!now.games && !now.puzzles && !now.days) buttons.reverse();
   return (
     <section className="backup" aria-label="Backup">
-      <h3>
-        Backup
-        {found && found.head.made > 0 && <time>{day(found.head.made)}</time>}
-      </h3>
-      <Holdings now={now} next={next} />
+      <Weekly />
+      <div className="seg">
+        {work ? (
+          <Working {...work} />
+        ) : (
+          <>
+            {buttons}
+            {kept && (
+              <button
+                autoFocus={used.current === "undo"}
+                onClick={() => open(true)}
+              >
+                Undo restore · {day(kept)}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <ul className="backup-holdings">
+        {kinds.map(([key, one]) => (
+          <li key={key}>
+            <span>
+              <b>{count(now[key])}</b>
+            </span>
+            {kind(one, now[key])}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+/** A backup that was opened, and what it would change. */
+export function Offer({ work, found, now, next, restore, cancel }: Backups) {
+  const { made } = found!.head;
+  return (
+    <>
+      <Say>
+        {(made > 0 ? "This backup is from " + day(made, "long") + ". " : "") +
+          "I’ll keep a copy of what you have now."}
+      </Say>
+      <ul className="rows tall backup backup-holdings" aria-label="Backup">
+        {kinds.map(([key, one]) => {
+          const then = next![key],
+            turn = Math.sign(then - now[key]);
+          return (
+            <li className="entry" key={key} data-turn={turn}>
+              <b>{kind(one, then)}</b>
+              <span>
+                {!!turn && <s>{count(now[key])}</s>} <b>{count(then)}</b>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
       {work ? (
-        <div className="backup-work" role="status">
-          {work.name}
-          {bar}
-        </div>
-      ) : found ? (
-        <div className="backup-actions">
-          <button className="backup-replace" onClick={restore}>
-            <Icon name="undo" />
-            Replace everything
-          </button>
-          <button className="outline" autoFocus onClick={() => ask(undefined)}>
-            Cancel
-          </button>
+        // Nothing else can be pressed until the window comes back.
+        <div className="acts cover">
+          <Working {...work} />
         </div>
       ) : (
-        <div className="backup-actions">
-          <button
-            className={empty ? "outline" : "primary"}
-            autoFocus={used.current === "save"}
-            onClick={save}
-          >
-            <Icon name="download" />
-            Save a backup
+        <div className="acts">
+          <button autoFocus onClick={cancel}>
+            Cancel
           </button>
-          <button
-            className={empty ? "primary" : "outline"}
-            autoFocus={used.current === "open"}
-            onClick={() => open()}
-          >
-            <Icon name="upload" />
-            Restore
+          <button className="sure" onClick={restore}>
+            Replace everything
           </button>
-          {kept && (
-            <button
-              className="backup-undo"
-              autoFocus={used.current === "undo"}
-              onClick={() => open(true)}
-            >
-              Undo restore · {day(kept)}
-            </button>
-          )}
         </div>
       )}
-      {!work && !found && <Weekly />}
-    </section>
+    </>
   );
 }
