@@ -183,7 +183,7 @@ test("a game that starts later knows whose move it is", () => {
       [5, false, 2, "Endgame"],
     ],
   );
-  assert.equal(written(g, 0), "41… Kd7");
+  assert.equal(written(g, 0), "41... Kd7");
   assert.equal(written(g, 1), "42. Kd3");
   assert.equal(written(all[0], 4), "3. " + all[0].sans[4]);
 });

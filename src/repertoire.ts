@@ -448,6 +448,6 @@ export const inLine = (sans: string[], from = 0) =>
   sans
     .map((san, i) => (i && (from + i) % 2 ? san : numbered(from + i, san)))
     .join(" ");
-/** A move with its number, "4. O-O" or "4… h6". */
+/** A move with its number, "4. O-O" or "4... h6". */
 export const numbered = (ply: number, san: string) =>
-  (ply >> 1) + 1 + (ply % 2 ? "… " : ". ") + san;
+  (ply >> 1) + 1 + (ply % 2 ? "... " : ". ") + san;

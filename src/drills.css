@@ -4,7 +4,7 @@
 /* As large as the board wants it, and no larger than the panel allows: in a
    window that is nearly square there is little room beside the board. */
 .drill {
-  --large: min(var(--half) * 1.1, (100cqi - var(--first)) * 0.16);
+  --large: min(var(--half) * 1.1, (100cqi - var(--first)) * 0.15);
 }
 /* A number in ink, as long as there is something left of it. */
 .drill .gauge {
@@ -31,7 +31,7 @@
   background: var(--tile2);
 }
 .drill .gauge > div > b {
-  padding: 0 0.5rem 0 calc(var(--first) + 0.5rem);
+  padding: 0 0.875rem 0 calc(var(--first) + 0.5rem);
   background: var(--ink);
   color: var(--page);
 }
@@ -140,17 +140,19 @@
 .hangs .vision-field[data-due] .square:not(:has(.piece)) {
   cursor: default;
 }
+/* The square shows through its mark, so light stays light and dark dark, also
+   when half of the board is marked. */
 .drill .square[data-mark]::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: #86c04b;
+  background: #86c04bb8;
 }
 .drill .square[data-mark="bad"]::before {
-  background: #d5524c;
+  background: #d9463fd9;
 }
 .drill .square[data-mark="here"]::before {
-  background: #f2c84b;
+  background: #f2c84be6;
 }
 .drill .square[data-mark] > small {
   color: #17191a;

@@ -226,7 +226,7 @@ export function MistakePage({ games, theme, go, open, topics }: PageProps) {
                 g.foe +
                 ".")
           : x.rest.count +
-            " mistakes in " +
+            (x.rest.count === 1 ? " mistake in " : " mistakes in ") +
             count +
             " games, and none of the usual ones."}
       </Say>

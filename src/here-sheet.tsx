@@ -1,11 +1,12 @@
 // Over a review: the player takes the position to an opponent of the app.
 import { useState } from "react";
 import { running, takeUp } from "./bots";
+import { unfinished } from "./day";
 import { Face } from "./figures";
 import { replay, type Root } from "./game";
 import { Choice, Over, Rest, Row, Say } from "./kit";
 import type { Color } from "./match";
-import { isMirror, kin, rivalById, rivals, type Rival } from "./rivals";
+import { isMirror, kin, rivals, type Rival } from "./rivals";
 
 export function HereSheet({
   root,
@@ -23,7 +24,9 @@ export function HereSheet({
   enter: () => void;
   close: () => void;
 }) {
-  const [other] = useState(running);
+  const [other] = useState(
+    () => running() && unfinished(localStorage.getItem("bot.live")),
+  );
   const [bot, pick] = useState(() => {
     const id = known || localStorage.getItem("bot.choice");
     return isMirror(id) ? echo : rivals.find((b) => b.id === id) || rivals[2];
@@ -32,7 +35,7 @@ export function HereSheet({
     replay(root).p.turn === "white" ? "White" : "Black",
   );
   if (other) {
-    const b = rivalById(other.bot);
+    const { bot: b, m, p } = other;
     return (
       <Over name="Finish your game first" close={close}>
         <Say
@@ -43,7 +46,7 @@ export function HereSheet({
             </>
           }
         >
-          {`Move ${Math.floor(other.moves.length / 2) + 1}. You have ${other.side}.`}
+          {`Move ${p.fullmoves}. You have ${m.side}.`}
         </Say>
         <div className="acts">
           <button className="go" autoFocus onClick={enter}>
@@ -61,7 +64,7 @@ export function HereSheet({
             key={kin(b.id)}
             lead={<Face id={b.id} />}
             note={b.elo}
-            on={b === bot}
+            on={kin(b.id) === kin(bot.id)}
             press={() => pick(b)}
           >
             {b.name}

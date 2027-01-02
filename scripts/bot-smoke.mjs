@@ -236,7 +236,10 @@ try {
     );
   await click("Add");
   await reviewed();
-  await page.locator(".tally").getByText("Brilliant", { exact: true }).click();
+  await page
+    .locator(".tally")
+    .getByRole("button", { name: "Brilliant", exact: true })
+    .click();
   assert.equal(
     await page.locator(".square .badge").getAttribute("aria-label"),
     "Brilliant",

@@ -10,7 +10,17 @@ import { Board } from "./board";
 import { Delta, Spark } from "./chart";
 import { Face } from "./figures";
 import { tagIn } from "./game";
-import { Rest, Row, Rows, Say, Stage, Track, type Mark } from "./kit";
+import {
+  Go,
+  Rest,
+  Row,
+  Rows,
+  Say,
+  Stage,
+  Track,
+  useKeys,
+  type Mark,
+} from "./kit";
 import { statedRating, type Slip } from "./mistakes";
 import type { Puzzle } from "./online";
 import { phases, readLog } from "./progress";
@@ -466,13 +476,7 @@ export function Themes({
       ?.querySelector("[aria-current]")
       ?.scrollIntoView({ block: "center" });
   }, []);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector(".modal")) leave();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  });
+  useKeys({ Escape: leave });
   return (
     <Stage
       name="puzzles themes"
@@ -516,9 +520,9 @@ export function Themes({
       </Rest>
       <div className="acts">
         <button onClick={leave}>Puzzles</button>
-        <button className="go" autoFocus onClick={() => begin(id)}>
+        <Go eager press={() => begin(id)}>
           {name}
-        </button>
+        </Go>
       </div>
     </Stage>
   );

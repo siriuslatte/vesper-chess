@@ -115,8 +115,11 @@ function App({ initial, env, restored, first }: Start) {
   const [aim, setAim] = useState<Target>();
   const [chosen, setChosen] = useState(localStorage.getItem("me") || "");
   const [watching, watch] = useState(false);
+  /** The game the list begins with, right after it was open. */
+  const was = useRef<string>(undefined);
   function destination(to: Room) {
     localStorage.setItem("screen", to);
+    was.current = room === "review" ? id : undefined;
     if (to !== "openings") setEntry(undefined);
     enter(to);
     show("");
@@ -163,6 +166,11 @@ function App({ initial, env, restored, first }: Start) {
     () => owner(items, chosen || linked.accounts[0]?.name),
     [items, chosen, linked.accounts],
   );
+  /** Which of the players in imported games the student is. */
+  function playAs(name: string) {
+    localStorage.setItem("me", name);
+    setChosen(name);
+  }
   /** Opens a room with something to do in it. */
   function go(to: Target) {
     if (to.room === "review") {
@@ -189,9 +197,30 @@ function App({ initial, env, restored, first }: Start) {
   }, []);
   // Puzzles for a time without a connection.
   useEffect(restock, []);
-  // A click with the mouse leaves no focus on its button. Enter is then for
-  // what the page is about, and not for the same button once more.
   useEffect(() => {
+    let last: HTMLButtonElement | undefined,
+      name = "";
+    // The second half of a double click is for what the first one pressed. By
+    // then something else may stand in the same place.
+    const first = (e: MouseEvent) => {
+      if (!e.detail) return;
+      const at = (e.target as Element).closest("button") ?? undefined,
+        words = at?.textContent ?? "";
+      if (
+        e.detail > 1 &&
+        last &&
+        at &&
+        (at !== last || (at.closest(".acts") && words !== name))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        at.blur();
+      }
+      last = at;
+      name = words;
+    };
+    // A click with the mouse leaves no focus on its button. Enter is then for
+    // what the page is about, and not for the same button once more.
     const free = (e: MouseEvent) => {
       const at = document.activeElement;
       if (
@@ -201,8 +230,12 @@ function App({ initial, env, restored, first }: Start) {
       )
         at.blur();
     };
+    window.addEventListener("click", first, true);
     window.addEventListener("click", free);
-    return () => window.removeEventListener("click", free);
+    return () => {
+      window.removeEventListener("click", first, true);
+      window.removeEventListener("click", free);
+    };
   }, []);
   const s = items.find((x) => x.id === id) || items[0];
   // Games of the student review themselves while nobody is looking.
@@ -213,14 +246,23 @@ function App({ initial, env, restored, first }: Start) {
   // Where the student is and when they last did something there.
   const there = useRef({ room, playing: false, last: Date.now() });
   useEffect(() => {
-    const look = () => {
+    const look = (solving = false) => {
       there.current.last = Date.now();
-      there.current.playing = there.current.room === "bots" && !!running();
+      there.current.playing =
+        room === "bots" ? !!running() : room === "home" && solving;
     };
     there.current.room = room;
     look();
-    // The room itself has to do its part with the click first.
-    const soon = () => setTimeout(look);
+    // The room itself has to do its part with the click first. An exercise on
+    // Home counts from the first touch, not from the first look at the page.
+    const soon = (e: Event) => {
+      const exercise = ".stage.home.puzzles",
+        on =
+          there.current.playing ||
+          (e.target instanceof Element &&
+            !!e.target.closest(`${exercise} :is(.field, .acts)`));
+      setTimeout(() => look(on && !!document.querySelector(exercise)));
+    };
     window.addEventListener("pointerup", soon);
     window.addEventListener("keyup", soon);
     return () => {
@@ -463,6 +505,7 @@ function App({ initial, env, restored, first }: Start) {
   /** Opens a room from the bar. A second click begins it anew. */
   function enterFrom(to: Room) {
     setAim(undefined);
+    setEntry(undefined);
     setVisit(visit + 1);
     // New reviews first, when there are some.
     if (to === "library") setShelfTab(news.length ? "new" : "all");
@@ -472,7 +515,11 @@ function App({ initial, env, restored, first }: Start) {
   // game that has the colors of its opponent.
   const [trying, tryOut] = useState(false);
   useEffect(() => tryOut(false), [modal]);
-  const close = () => show(""),
+  const close = () => {
+      show("");
+      // A file that was only looked at does not wait for the next visit.
+      if (!taking) pick(undefined);
+    },
     turnAuto = (on: boolean) => {
       localStorage.setItem("autoReview", on ? "on" : "off");
       setAuto(on);
@@ -481,6 +528,26 @@ function App({ initial, env, restored, first }: Start) {
       () => ({ page: opt.page, rivals: opt.rivals && !trying }),
       [opt.page, opt.rivals, trying],
     );
+  // A game can be pasted anywhere, also when nothing has the focus. Text for a
+  // field, such as the name of an account, belongs there.
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      if (modal || asking || !e.clipboardData || typing(e.target!)) return;
+      e.preventDefault();
+      void read(e.clipboardData.getData("text"));
+    };
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
+  });
+  // A message goes by itself once somebody had the time to read it.
+  useEffect(() => {
+    if (!message) return;
+    let left = 8;
+    const timer = setInterval(() => {
+      if (document.hasFocus() && !--left) tell("");
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [message]);
   const find = (id: string) => items.find((x) => x.id === id);
   return (
     <Skin value={theme}>
@@ -500,13 +567,6 @@ function App({ initial, env, restored, first }: Start) {
             e.preventDefault();
             if (e.dataTransfer.files[0]) file(e.dataTransfer.files[0]);
             else if (!typing(e.target)) read(e.dataTransfer.getData("text"));
-          }}
-          onPaste={(e) => {
-            // Text for a field, such as the name of an account, belongs there.
-            if (!modal && !asking && !typing(e.target)) {
-              e.preventDefault();
-              read(e.clipboardData.getData("text"));
-            }
           }}
         >
           <header className="top">
@@ -594,6 +654,7 @@ function App({ initial, env, restored, first }: Start) {
             <Openings
               key={visit + (entry?.sans.join() || "")}
               {...{ theme, entry, items, me }}
+              today={aim?.room === "openings" ? aim.line : undefined}
               turn={() => enterFrom("endgames")}
               book={environment.book}
               analyze={(line) =>
@@ -615,10 +676,7 @@ function App({ initial, env, restored, first }: Start) {
               {...{ items, me, go, open, linked }}
               analyze={launch}
               add={() => show("Add games")}
-              choose={(name) => {
-                localStorage.setItem("me", name);
-                setChosen(name);
-              }}
+              choose={playAs}
             />
           ) : room === "puzzles" ? (
             <Puzzles
@@ -667,6 +725,9 @@ function App({ initial, env, restored, first }: Start) {
               connect={
                 linked.accounts.length ? undefined : () => show("Accounts")
               }
+              last={was.current}
+              trouble={linked.problem}
+              accounts={() => show("Accounts")}
             />
           ) : (
             <StudyView
@@ -728,7 +789,12 @@ function App({ initial, env, restored, first }: Start) {
             />
           ) : modal === "Accounts" ? (
             <Over name="Accounts" close={close}>
-              <Accounts x={linked} auto={auto} setAuto={turnAuto} />
+              <Accounts
+                x={linked}
+                setAuto={turnAuto}
+                choose={playAs}
+                {...{ auto, items, me }}
+              />
             </Over>
           ) : modal === "Position editor" ? (
             <Editor initial={editorFen} {...{ theme, launch, tell, close }} />

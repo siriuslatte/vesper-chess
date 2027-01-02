@@ -1,10 +1,11 @@
 // Connecting a chess account and keeping the library up to date with it.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { breather } from "./breathe";
 import { Guide } from "./coach";
 import { Face } from "./figures";
 import { begin, dig, digging, halted, reached, shareOf } from "./history";
 import { Rest, Row, Say, Seg, Switch } from "./kit";
+import { names, same } from "./mistakes";
 import { sites, speeds, type Site, type Speed } from "./online";
 import type { Study } from "./store";
 import {
@@ -405,12 +406,20 @@ export function Accounts({
   x,
   auto,
   setAuto,
+  items,
+  me,
+  choose,
 }: {
   x: Linked;
   /** Whether games review themselves in the background. */
   auto: boolean;
   setAuto: (on: boolean) => void;
+  items: Study[];
+  /** The student's own name in imported games. */
+  me: string;
+  choose: (name: string) => void;
 }) {
+  const people = useMemo(() => names(items), [items]);
   const list = x.accounts.map((a) => (
       <One key={a.site + a.name} {...{ a, x }} />
     )),
@@ -421,6 +430,22 @@ export function Accounts({
       <Switch on={auto} turn={setAuto}>
         Review my games by themselves
       </Switch>
+      {people.length > 0 && (
+        <label className="entry">
+          <b>You play as</b>
+          <select
+            aria-label="You play as"
+            title="Your name in imported games"
+            value={people.find(([name]) => same(name, me))?.[0] ?? ""}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">Not sure</option>
+            {people.slice(0, 40).map(([name]) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {many ? (
         <Rest label="Connected accounts" unit="calc(var(--rank) * 2)">
           {list}

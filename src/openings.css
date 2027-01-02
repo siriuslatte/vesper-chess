@@ -106,9 +106,6 @@
 .openings .title h1 {
   line-height: 1.27;
 }
-.openings .title small {
-  display: inline-block;
-}
 /* The moves of a line stand at the coach's feet. */
 .openings .foot {
   height: auto;
@@ -164,17 +161,18 @@
 /* Greys that touch are never the same one, and the last way stands over the
    yellow field. What is under the mouse still comes before this. */
 .openings .chosen:where(:has(+ .rows)) .entry:where(:nth-last-child(odd)),
-.openings .nexts:where(:has(+ .ways)) > .entry:where(:nth-last-child(odd)),
+.openings
+  .rows:where(:has(+ .ways, + .nexts > :nth-child(2):last-child))
+  > .entry:where(:nth-last-child(odd)),
 .openings .ways > :nth-child(even) {
   background: var(--tile);
 }
 .openings .chosen:where(:has(+ .rows)) .entry:where(:nth-last-child(even)),
-.openings .nexts:where(:has(+ .ways)) > .entry:where(:nth-last-child(even)),
+.openings
+  .rows:where(:has(+ .ways, + .nexts > :nth-child(2):last-child))
+  > .entry:where(:nth-last-child(even)),
 .openings .ways > :nth-child(odd) {
   background: var(--tile2);
-}
-.openings .nexts > .entry:enabled:hover {
-  background: var(--hover);
 }
 /* Each way stands over one of the fields below it. */
 .openings .ways > * {
@@ -195,12 +193,6 @@
 .openings.drill .rest {
   flex: 0 0 calc(var(--half) * 4);
   padding-top: calc(var(--half) / 6);
-}
-.openings [aria-live] > p {
-  max-width: 36rem;
-}
-.openings [aria-live] > p + p {
-  margin-top: 0.5rem;
 }
 @container panel (width < 40rem) {
   .openings .more {

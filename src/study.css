@@ -53,6 +53,7 @@
 .facts .note {
   color: var(--ink);
   text-align: left;
+  user-select: text;
 }
 /* A line of the engine under the numbers about it. */
 .depth > p {
@@ -138,6 +139,10 @@
 .names i {
   color: var(--soft);
 }
+.names .taken > .man {
+  width: 1.25rem;
+  height: 1.25rem;
+}
 .names time {
   margin-left: auto;
 }
@@ -156,7 +161,7 @@ time {
   color: var(--ink);
   font-weight: 600;
 }
-.turn time[data-pace="fast"] {
+.turn time[data-pace="rushed"] {
   color: var(--bad);
 }
 .move[data-given],
@@ -236,7 +241,8 @@ time {
 .tries {
   display: flex;
   gap: 1rem;
-  overflow: hidden;
+  overflow: auto hidden;
+  scrollbar-width: none;
 }
 .tries > span {
   display: flex;

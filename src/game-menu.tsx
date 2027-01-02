@@ -42,7 +42,7 @@ export function GameMenu({
     <Over name="Game details" close={close}>
       <Rest className="facts" label="About the game">
         {facts(g).map(([k, v]) => (
-          <Row key={k} note={v}>
+          <Row key={k} note={v} title={v}>
             {k}
           </Row>
         ))}

@@ -2,7 +2,7 @@
 // message about a finished review, and settings that count at once.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { moment } from "../test-window.mjs";
+import { misfits, moment } from "../test-window.mjs";
 const DAY = 86400000,
   first = Date.UTC(2025, 0, 10, 12);
 const text = (white, black, n) =>
@@ -45,11 +45,17 @@ export const start = {
     return true;
   },
 };
+const sizes = [
+  [1044, 681],
+  [1440, 900],
+  [3440, 1392],
+];
 export default async function check(t) {
   const { app, page, home, room, button, shot, size, requests, assert } = t;
   const own = join(home, "Vesper Chess QA"),
     toast = (what) =>
       page.locator(".toast", { hasText: what }).first().waitFor(),
+    dialog = (name) => page.getByRole("dialog", { name, exact: true }),
     saved = (key) => page.evaluate((k) => localStorage.getItem(k), key);
   /** Waits for something outside the page. */
   const until = async (what, test) => {
@@ -59,14 +65,35 @@ export default async function check(t) {
       await new Promise((ok) => setTimeout(ok, 100));
     }
   };
+  /** Everything is in sight, whatever the size of the window. */
+  const fits = async (what) => {
+    for (const [w, h] of sizes) {
+      await size(w, h);
+      await page.waitForTimeout(150);
+      assert.deepEqual(await page.evaluate(misfits), [], what + " at " + w);
+      await shot(what + "-" + w);
+    }
+    await size(1440, 900);
+  };
   const count = async () => {
-    await room("Library");
-    const tab = page.getByRole("tab", { name: /All games/ });
-    await tab.click();
-    return Number((await tab.innerText()).match(/\d+/)[0]);
+    await room("Games");
+    await page.getByLabel("Show", { exact: true }).selectOption("all");
+    const sum = await page.locator(".band .lead").innerText();
+    return Number(sum.replaceAll(",", ""));
+  };
+  const adding = dialog("Add games"),
+    accounts = dialog("Accounts");
+  const add = async () => {
+    await room("Games");
+    await button("Add games").click();
+    await adding.waitFor();
+  };
+  const openAccounts = async () => {
+    await add();
+    await adding.getByRole("button", { name: /^Accounts/ }).click();
+    await accounts.waitFor();
   };
   const had = await count();
-  await room("Home");
   // Text for a field stays there. Anywhere else it is a game.
   const paste = (where, what) =>
     page.locator(where).evaluate((e, what) => {
@@ -80,32 +107,31 @@ export default async function check(t) {
         }),
       );
     }, what);
-  assert.equal(await paste(".home .connect input", "Blake"), true);
+  assert.equal(await paste('[aria-label="Search games"]', "Blake"), true);
   assert.equal(await page.locator(".toast").count(), 0);
-  assert.equal(await paste(".home .hello", "nothing like a game"), false);
+  await room("Home");
+  assert.equal(await paste(".stage.home .panel", "nothing like a game"), false);
   await toast("Check PGN");
   await page.locator(".toast").click();
 
   // The account: the newest games, then all of them.
-  await page.locator(".home").getByLabel("User name").fill("blake");
-  await button("Connect").click();
+  await openAccounts();
+  await accounts.getByLabel("User name").fill("blake");
+  await accounts.getByRole("button", { name: "Connect", exact: true }).click();
   await toast("new games imported");
-  await button("Accounts").click();
-  const box = page.locator(".accounts");
-  await box.getByRole("button", { name: "Import all games" }).click();
-  await box.getByRole("button", { name: "Pause" }).click();
-  await box.getByRole("button", { name: "Resume" }).waitFor();
-  assert.equal(await box.locator("progress").count(), 1);
-  await size(1044, 681);
-  await shot("history");
+  await accounts.getByRole("button", { name: "Import all games" }).click();
+  await accounts.getByRole("button", { name: "Pause" }).click();
+  await accounts.getByRole("button", { name: "Resume" }).waitFor();
+  assert.equal(await accounts.locator("progress").count(), 1);
+  await fits("history");
   // Closed and opened again, it is still paused.
   await page.reload();
-  await page.locator(".home").waitFor();
-  await button("Accounts").click();
-  await box.getByRole("button", { name: "Resume" }).click();
+  await page.locator(".stage.home").waitFor();
+  await openAccounts();
+  await accounts.getByRole("button", { name: "Resume" }).click();
   await toast("All games of Blake are here");
-  await box.getByText("All games are here").waitFor();
-  await shot("history-done");
+  await accounts.getByText("All games are here").waitFor();
+  await fits("history-done");
   await button("Close").click();
   assert.equal(await count(), had + list.length);
   assert.equal(
@@ -124,27 +150,27 @@ export default async function check(t) {
         [...many, '[Event "x"]\n\n1. e4 e5 2. Ke3 *'].join("\n\n"),
       ),
     };
-  await button("Import PGN").click();
-  await page.locator('.modal input[type="file"]').setInputFiles(file);
-  await page.getByRole("heading", { name: "601 new games" }).waitFor();
-  assert.equal(await page.locator(".bunch .item").count(), 60);
-  await shot("file");
-  await button("Import all").click();
+  await add();
+  await adding.locator('input[type="file"]').setInputFiles(file);
+  await adding.getByRole("heading", { name: "601 new games" }).waitFor();
+  const first = adding.getByRole("group", { name: "Games in the file" });
+  assert.equal(await first.getByRole("button").count(), 60);
+  await fits("file");
+  await adding.getByRole("button", { name: "Import all" }).click();
   await toast("600 games imported · 1 could not be read");
   assert.equal(await count(), had + list.length + 600);
-  await shot("library");
   // The same games again, after they were put away.
   file.buffer = Buffer.from(many.slice(0, 3).join("\n\n"));
-  await button("Import PGN").click();
-  await page.locator('.modal input[type="file"]').setInputFiles(file);
+  await add();
+  await adding.locator('input[type="file"]').setInputFiles(file);
   await toast("in your library already");
   await button("Close").click();
 
   // Every setting counts at once, and an impossible one does not count.
   await button("Settings").click();
-  const modal = page.locator(".modal");
+  const modal = dialog("Settings");
   await modal.getByRole("button", { name: "Review", exact: true }).click();
-  await modal.getByRole("switch", { name: "Evaluation bar" }).uncheck();
+  await modal.getByRole("switch", { name: "Evaluation bar" }).click();
   assert.equal(JSON.parse(await saved("options")).bar, false);
   await modal.getByRole("button", { name: "Engines", exact: true }).click();
   const hash = modal.getByLabel("Hash MB each");
@@ -160,7 +186,7 @@ export default async function check(t) {
   await notice.click();
   assert.equal(await saved("reviewNotice"), "off");
   await notice.click();
-  await shot("settings");
+  await fits("settings");
   await button("Close").click();
 
   // A review is ready while the student looks elsewhere.
@@ -173,7 +199,7 @@ export default async function check(t) {
     return title;
   });
   assert.equal(title, "Your review is ready");
-  await page.locator(".review-workspace").waitFor();
+  await page.locator(".stage.review").waitFor();
   assert.equal(await saved("recent"), "season-3");
 
   // The size of the window is remembered.
@@ -190,7 +216,7 @@ export default async function check(t) {
   // A week is over: a backup appears without a word.
   await page.clock.install();
   await page.reload();
-  await page.locator(".home").waitFor();
+  await page.locator(".stage.home").waitFor();
   await page.clock.fastForward(100000);
   const weekly = () =>
     existsSync(join(own, "backups"))
@@ -202,9 +228,9 @@ export default async function check(t) {
   assert.equal(await page.locator(".toast").count(), 0);
   assert.equal(await page.evaluate(() => window.desk.weeklyDue()), false);
   await button("Settings").click();
-  await page
+  await modal
     .locator(".backup-weekly")
     .getByText(/20\d\d/)
     .waitFor();
-  await shot("weekly");
+  await fits("weekly");
 }

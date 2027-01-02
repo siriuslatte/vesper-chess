@@ -83,7 +83,8 @@ async function run(name) {
     });
     page.on("pageerror", (e) => errors.push(String(e)));
     page.setDefaultTimeout(moment);
-    await page.locator(".stage").waitFor();
+    // The welcome of the first start is a second one, in front of Home.
+    await page.locator(".stage").first().waitFor();
     if (start.season || start.storage) {
       const storage = {
         // No puzzles are fetched ahead, so a check can count its requests.
@@ -114,7 +115,7 @@ async function run(name) {
         [start.season ? season() : [], storage],
       );
       await page.reload();
-      await page.locator(".stage").waitFor();
+      await page.locator(".stage").first().waitFor();
     }
     const square = (s) => page.locator("[data-square=" + s + "]").first();
     await check({

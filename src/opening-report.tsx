@@ -443,7 +443,11 @@ function counted(who: Who, depth: ReturnType<typeof depths>, later: boolean) {
         " on move " +
         usual.move +
         (usual.move === 8 && later ? " or later" : "")
-      : ", between moves " + there[0].move + " and " + last) +
+      : ", between moves " +
+        there[0].move +
+        " and " +
+        last +
+        (last === 8 && later ? " or later" : "")) +
     "."
   );
 }

@@ -33,67 +33,84 @@
   transform: translate(-0.25rem, 0.25rem);
 }
 
-/* The two clocks stand at the edge of the board. Ink is whose turn it is. */
+/* The two players stand where the board ends: each has one more square of it,
+   and a clock that is seen without looking. */
 .match .bot-player {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--first) minmax(0, 1fr) auto;
   flex: none;
   align-items: center;
-  height: var(--half);
+  height: var(--rank);
+  padding-right: var(--pad);
+}
+.match .bot-player > :first-child {
+  width: var(--rank);
+  height: var(--rank);
+}
+.match .bot-player > div {
+  padding-left: 0.5rem;
+}
+.match .bot-player h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.match .holds {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.5rem;
+  white-space: nowrap;
 }
 .match .bot-player > strong {
-  flex: none;
-  width: calc(var(--rank) * 2);
-  background: var(--tile);
+  color: var(--soft);
   font-size: 1.375rem;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: var(--half);
-  text-align: center;
 }
 .match .bot-player > [role="timer"] {
-  font-size: 1.75rem;
+  font-size: calc(var(--rank) * 0.76);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.match [data-active] {
+  background: var(--tile);
 }
 .match [data-active] > strong {
-  background: var(--ink);
-  color: var(--page);
+  color: inherit;
 }
-.match [data-active] > [data-low] {
+/* Yellow is what to do next. While it is the student's turn, that is a move. */
+.match .mine[data-active] {
+  background: var(--go);
+  color: #17191a;
+}
+.match .mine:has([data-low]) {
   background: var(--wrong);
   color: #fff;
 }
-.match .taken {
-  display: flex;
-  align-items: center;
-  padding-left: 0.5rem;
-}
-.match .taken > .man {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-.match .taken > .man + .man {
-  margin-left: -0.5rem;
-}
-.match .taken > b {
-  margin-left: 0.25rem;
-}
-.match .word {
-  margin-left: auto;
-  padding-right: var(--pad);
-  font-weight: 600;
-  white-space: nowrap;
-}
 .match .seat {
+  display: grid;
+  place-items: end center;
+  background: var(--dark);
+}
+.match .seat > svg {
+  width: 90%;
+  height: auto;
+}
+.match .holds > :is(span:not(.taken), b) {
   flex: none;
-  align-self: end;
-  height: calc(var(--half) * 0.92);
-  margin: 0 var(--pad) 0 auto;
 }
-.match .word + .seat {
-  margin-left: calc(0.75rem - var(--pad));
+@container panel (width < 30rem) {
+  .match .holds {
+    gap: 0.25rem;
+  }
+  .match .taken > .man + .same {
+    margin-left: -1.0625rem;
+  }
 }
-.match .seat > .guide {
-  width: auto;
-  height: 100%;
+/* Only what the game waits for is a whole rank high. */
+.match .acts:not(:has(> .go)) {
+  height: var(--half);
 }
 .match .bot-speech[data-old] {
   color: var(--soft);

@@ -226,6 +226,7 @@ export function Rush({ skin, leave, modes, kept, keep, retry }: Props) {
             }
           />
         }
+        news={+lost}
         title={
           run.now
             ? side + " to move"

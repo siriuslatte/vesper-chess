@@ -21,7 +21,7 @@ import { Face, Poster } from "./figures";
 import { ofToday, truths } from "./greeting";
 import { INITIAL_FEN, position } from "./game";
 import { unseen } from "./inbox";
-import { Rest, Row, Rows, Say, Stage, useColors } from "./kit";
+import { Go, Rest, Row, Rows, Say, Stage, useColors } from "./kit";
 import { levelOf } from "./ladder";
 import { turn as onMove } from "./match";
 import { dueSlips, names, slips, usualRating } from "./mistakes";
@@ -210,7 +210,12 @@ export function Today({
       tasks.find((t) => t.left && t.id === "game" && x.waits) ||
       tasks.find((t) => t.left && !all.length && t.go.room === x.tip.go.room) ||
       tasks.find((t) => t.left),
-    at = tasks.find((t) => t.id === picked) || first;
+    at = tasks.find((t) => t.id === picked) || first,
+    exercise = (at?.id === "fixes" || at?.id === "puzzles") && at.id;
+  // An exercise stays on the board, whatever a review brings in meanwhile.
+  useEffect(() => {
+    if (exercise) pick(exercise);
+  }, [exercise]);
   const colors = useColors(at?.id === "game" ? x.waits?.bot.id : undefined);
   const people = useMemo(
     () => (me || linked.accounts.length ? [] : names(items)),
@@ -251,7 +256,7 @@ export function Today({
       ))}
     </Rows>
   );
-  if (at && (at.id === "fixes" || at.id === "puzzles"))
+  if (at && exercise)
     return (
       <Puzzles
         key={at.id}
@@ -267,7 +272,6 @@ export function Today({
           left: at.left,
           // The last one of a step stays until "Next" as well.
           changed: () => {
-            pick(at.id);
             again((n) => n + 1);
           },
           next: () => pick(undefined),
@@ -292,9 +296,7 @@ export function Today({
     <Board grid={p.board} theme={skin} {...{ flip, ...more }} />
   );
   const act = (name: string, press: () => void) => (
-    <button className="go" onClick={press}>
-      {name}
-    </button>
+    <Go press={press}>{name}</Go>
   );
   if (at?.id === "openings") {
     const drill = x.lines[0],
@@ -311,7 +313,9 @@ export function Today({
       drill
         ? brief(courseFor(drill)?.idea || "")
         : "Pick one opening and learn why each move is played.",
-      act(drill ? "Start" : "Choose one", () => go(at.go)),
+      act(drill ? "Start" : "Choose one", () =>
+        go(drill ? { room: "openings", line: drill.id } : at.go),
+      ),
     );
   }
   if (at?.id === "endgames") {

@@ -56,6 +56,16 @@ const lines = {
   ...Object.fromEntries(set.map((p) => [p.PuzzleId, p.Moves.split(" ")])),
   QqX3y: ["g7h8", ...single.puzzle.solution],
 };
+const levels = {
+  ...Object.fromEntries(set.map((p) => [p.PuzzleId, p.Rating])),
+  QqX3y: single.puzzle.rating,
+};
+/** The rating after one of the first puzzles, solved (1) or failed (0). */
+const after = (rating, id, solved) =>
+  rating +
+  Math.round(60 * (solved - 1 / (1 + 10 ** ((levels[id] - rating) / 400))));
+/** How far a number has moved, as it is written beside it. */
+const signed = (n) => (n < 0 ? "−" : "+") + Math.abs(n);
 const asked = [];
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://local");
@@ -99,189 +109,292 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.setDefaultTimeout(moment);
   const button = (name) =>
-    page.getByRole("button", { name, exact: true }).first();
-  const square = (s) => page.locator("[data-square=" + s + "]");
+      page.getByRole("button", { name, exact: true }).first(),
+    /** Opens a room from the bar. */
+    room = (name) => page.locator('header [title="' + name + '"]').click(),
+    square = (s) => page.locator("[data-square=" + s + "]"),
+    group = (name) => page.getByRole("group", { name, exact: true }),
+    flat = (text) => text.replace(/\s+/g, " ").trim(),
+    /** What stands there, on one line. */
+    read = async (what) => flat(await what.innerText()),
+    /** A row of a list, by something it says, and all rows as they read. */
+    row = (list, text) => group(list).locator(".entry", { hasText: text }),
+    rows = async (list) =>
+      (await group(list).locator(".entry").allInnerTexts()).map(flat),
+    title = page.locator(".say h1"),
+    says = (text) => page.locator(".say h1", { hasText: text }).waitFor(),
+    told = page.locator(".told p"),
+    verdict = page.locator(".verdict"),
+    wrong = page.locator(".verdict.wrong"),
+    go = page.locator(".acts .go"),
+    exercise = page.locator("[data-task]"),
+    /** Where the student is, beside an exercise. */
+    standing = page.locator(".standing");
   const move = async (m) => {
     // The board takes a move once the piece is the student's to play.
     await page.locator("[data-square=" + m.slice(0, 2) + "].own").waitFor();
     await square(m.slice(0, 2)).click();
     await square(m.slice(2, 4)).click();
   };
-  const task = () => page.locator(".lesson").getAttribute("data-task");
+  const task = () => exercise.getAttribute("data-task");
   const solve = async () => {
     const id = await task(),
       moves = lines[id];
     for (let i = 1; i < moves.length; i += 2) await move(moves[i]);
-    await page.locator(".outcome").waitFor();
+    await button("Next").waitFor();
     return id;
   };
-  const rating = async () =>
-    Number(
-      (await page.locator(".outcome b").first().innerText()).match(/\d+/)[0],
-    );
+  /** Days of this week with some training, on the page of the week. */
+  const trained = (days) =>
+    page
+      .locator(".entry", {
+        hasText: new RegExp("^" + days + " of 7\\s*Days trained$"),
+      })
+      .waitFor();
   // Home opens first, with a plan and nothing done yet.
-  await page.locator(".home .step").first().waitFor();
-  assert.equal(await page.locator(".home .step").count(), 4);
-  // A greeting by the time of day, and nothing under it.
-  assert.match(
-    await page.locator(".hello h1").innerText(),
-    /^(Good (morning|afternoon|evening)|Still up\?)$/,
-  );
-  assert.equal(await page.locator(".hello p").count(), 0);
-  assert.match(await page.locator(".streak").innerText(), /^0\s/);
-  assert.equal(await page.locator(".road .mark").count(), 4);
+  await row("Today", "Puzzles").waitFor();
+  const plan = await rows("Today");
+  assert.deepEqual(plan.slice(0, -1), [
+    "Add your games Chess.com, Lichess",
+    "10 Puzzles 1200",
+    "1 Opening line Your first",
+    "1 Endgame Queen and king",
+  ]);
+  assert.match(plan.at(-1), /^1 Game \S.* \d+$/);
   await page.screenshot({ path: ".tmp/train-home.png" });
-  await page.locator(".step").filter({ hasText: "Solve 10 puzzles" }).click();
-  // One puzzle solved, one failed.
-  await page.locator(".lesson[data-task]").waitFor();
+  // No day of the week has any training, and four parts of the road lie ahead.
+  await room("Progress");
+  await button("Week").click();
+  await trained(0);
+  await button("Goal").click();
+  const road = group("Road to candidate master").getByRole("button");
+  await road.first().waitFor();
+  assert.equal(await road.count(), 4);
+  // One puzzle solved on Home, where it counts at once.
+  await room("Home");
+  await row("Today", "Puzzles").click();
+  await exercise.waitFor();
   const first = await solve();
   assert.match(
-    await page.locator(".say h3").innerText(),
-    /Solved!|Exactly!|Well spotted!|That’s it!/,
+    await title.innerText(),
+    /^(Solved!|Exactly!|Well spotted!|That’s it!)$/,
   );
-  const up = await rating();
+  const up = after(1200, first, 1);
   assert.ok(up > 1200, "A solved puzzle raises the rating");
-  assert.equal(await page.locator(".outcome em.up").count(), 1);
+  assert.equal(await read(row("Today", "Puzzles")), "9 Puzzles " + up);
   await page.keyboard.press("Enter");
-  await page.waitForFunction(
-    (old) => document.querySelector(".lesson")?.dataset.task !== old,
-    first,
-  );
+  await page.waitForFunction((old) => {
+    const next = document.querySelector("[data-task]")?.dataset.task;
+    return next && next !== old;
+  }, first);
+  // One failed in the room of the puzzles.
+  await room("Puzzles");
+  await page.locator(".stage:not(.home) [data-task]").waitFor();
   const second = await task();
   assert.notEqual(second, first);
+  assert.equal(
+    await read(standing),
+    up + " Rating " + signed(up - 1200) + " today",
+  );
   await move(set.find((p) => p.PuzzleId === second).wrong);
-  await page.locator(".verdict.wrong").waitFor();
-  assert.match(await page.locator(".verdict").innerText(), /^Not /);
-  assert.equal(await page.locator(".dots .lost").count(), 1);
+  await wrong.waitFor();
+  assert.match(await verdict.innerText(), /^Not /);
+  assert.equal(
+    await page
+      .getByRole("img", { name: "0 of 1 right", exact: true })
+      .locator('[data-mark="wrong"]')
+      .count(),
+    1,
+  );
   // A hint asks first, then marks what it asked about.
+  const marked = page.locator('[data-square][style*="213, 82, 76"]');
   await button("Hint").click();
-  assert.match(await page.locator(".say p").innerText(), /\?$/);
+  assert.match(await page.locator(".told p:not(.verdict)").innerText(), /\?$/);
+  assert.equal(await marked.count(), 0);
   await button("Show me").click();
+  await marked.first().waitFor();
   await button("Solution").click();
-  await page.locator(".outcome").waitFor();
-  const down = await rating();
+  await button("Next").waitFor();
+  const down = after(up, second, 0);
   assert.ok(down < up, "A failed puzzle lowers it");
-  assert.match(await page.locator(".say h3").innerText(), /how it goes/);
+  assert.equal(await read(standing), down + " Rating " + signed(down - up));
+  assert.match(await title.innerText(), /how it goes/);
   await page.screenshot({ path: ".tmp/train-puzzle.png" });
   // The coach goes through it, one move at a time.
   await button("Explain").click();
   for (let i = 0; i < lines[second].length; i++) {
-    assert.ok((await page.locator(".say p").innerText()).length > 5);
+    assert.ok((await told.innerText()).length > 5);
     await button("Next step").click();
   }
-  await button("Next puzzle").waitFor();
-  await button("Back to the puzzles").click();
-  assert.equal(Number(await page.locator(".level b").innerText()), down);
-  const cards = await page.locator(".modes").first().innerText();
-  assert.match(cards, /1 solved today/);
-  assert.match(cards, /Nothing due right now/);
-  assert.match(cards, /Review a game to fill this/);
+  await button("Next puzzle").click();
+  const third = set
+    .map((p) => p.PuzzleId)
+    .find((id) => id !== first && id !== second);
+  await page.locator("[data-task=" + third + "]").waitFor();
+  // The next one stands beside the rating, the day and the other ways to train.
+  assert.equal(
+    await read(standing),
+    down + " Rating " + signed(down - 1200) + " today",
+  );
+  const mine = row("Ways to train", "Your mistakes");
+  assert.equal(await read(mine), "Your mistakes Review a game first");
+  assert.equal(
+    await read(row("Ways to train", "Try again")),
+    "Try again Nothing due right now",
+  );
+  await standing.click();
+  assert.equal(
+    await read(row("Your puzzles", "Solved today")),
+    "1 Solved today 1 missed",
+  );
+  await standing.click();
   console.log("Home, a solved puzzle, a failed one and the rating passed");
   // A rare theme comes from Lichess itself.
-  await page
-    .locator(".theme-grid button")
-    .filter({ hasText: "Smothered mate" })
-    .click();
-  await page.locator(".lesson[data-task=QqX3y]").waitFor();
-  assert.match(await page.locator(".say").innerText(), /White to move/);
+  await row("Ways to train", "By theme").click();
+  await row("Themes", "Smothered mate").click();
+  assert.equal(await go.innerText(), "Smothered mate");
+  await go.click();
+  await page.locator("[data-task=QqX3y]").waitFor();
+  await says("White to move");
   await solve();
+  const level = after(down, "QqX3y", 1);
+  assert.equal(await read(standing), level + " Rating " + signed(level - down));
   const themed = asked.filter((a) => a.url.pathname === "/next");
   assert.ok(themed.length);
   assert.equal(themed[0].url.searchParams.get("angle"), "smotheredMate");
   // A blunder from a reviewed game comes back as an exercise.
-  await button("Import PGN").click();
+  await room("Games");
+  await button("Add games").click();
   await page
-    .locator("textarea")
+    .getByLabel("PGN")
     .fill('[White "Arden"]\n[Black "Blake"]\n\n1. f3 e5 2. g4 Qh4# 0-1');
-  await button("Import game").click();
-  await button("Review again").waitFor({ timeout: patience });
-  await button("Puzzles").click();
-  const mine = page.locator(".mode").filter({ hasText: "Your mistakes" });
-  assert.match(await mine.innerText(), /1 position from your games/);
+  await button("Add").click();
+  await page
+    .locator(".tally")
+    .getByText("Accuracy", { exact: true })
+    .waitFor({ timeout: patience });
+  await page
+    .getByRole("progressbar", { name: "Review" })
+    .waitFor({ state: "detached", timeout: patience });
+  await room("Puzzles");
+  await exercise.waitFor();
+  assert.equal(await read(mine), "Your mistakes 1 left");
   await mine.click();
-  await page.locator('.lesson[data-task$=":2"]').waitFor();
-  assert.match(
-    await page.locator(".say").innerText(),
-    /You played g4 on move 2/,
-  );
+  await page.locator('[data-task$=":2"]').waitFor();
+  assert.match(await told.innerText(), /^You played 2\. g4\./);
   await move("g2g4");
-  await page.locator(".verdict.wrong").waitFor();
+  await wrong.waitFor();
   assert.match(
-    await page.locator(".verdict").innerText(),
+    await verdict.innerText(),
     /^That is what you played in the game\. /,
   );
   await button("Solution").click();
-  await page.locator(".said").waitFor();
-  assert.match(await page.locator(".said h3").innerText(), /In the game: g4/);
-  assert.match(await page.locator(".outcome").innerText(), /Comes back/);
+  await button("Next").waitFor();
+  assert.equal(await page.locator(".story h3").innerText(), "In the game: g4");
+  assert.match(
+    await read(standing),
+    /^Arden – Blake Comes back (later today|tomorrow)$/,
+  );
   await page.screenshot({ path: ".tmp/train-mistake.png" });
   await button("Open game").click();
-  await page.locator(".bubble h2").getByText(/^g4 /).waitFor();
+  await says(/^g4 /);
   assert.equal(await page.getByText("Find a stronger move").count(), 0);
   console.log("A theme from Lichess and a mistake from a reviewed game passed");
   // An endgame against the tablebase: one slip, then the whole win.
+  await room("Learn");
   await button("Endgames").click();
-  const total = await page.locator(".endgame-grid button").count();
+  // A second click on the kind lists all of them.
+  await group("Kind").locator('[aria-pressed="true"]').click();
+  await page.locator(".endgames .scroller h3").first().waitFor();
+  const total = await page.locator("[data-lesson]").count();
   assert.ok(total >= 45);
-  const card = page
-    .locator(".endgame-grid button")
-    .filter({ hasText: "The square" });
+  const card = page.locator("[data-lesson=square]"),
+    learned = page.getByTitle("Lessons played without a mistake"),
+    lesson = page.getByText("The square, First steps", { exact: true });
   const play = async () => {
     for (const m of tables.line.filter((_, i) => i % 2 === 0)) {
       await move(m);
       if (m.length > 4) await page.locator(".promotion button").first().click();
     }
-    await page.locator(".say h3").getByText("That’s won").waitFor();
+    await says("That’s won");
   };
+  // The first click puts a lesson on the board.
   await card.click();
+  await says("The square");
+  await go.click();
+  await lesson.waitFor();
   await move("b1c2");
-  await page.locator(".verdict.wrong").waitFor();
+  await wrong.waitFor();
   assert.match(
-    await page.locator(".verdict").innerText(),
+    await verdict.innerText(),
     /^Kc2 lets the win slip\. The answer is Kc4, and it is a draw\./,
   );
   await move(tables.line[0]);
   await page.locator(".verdict.right").waitFor();
-  assert.match(
-    await page.locator(".verdict").innerText(),
-    /h4 is the only move/,
-  );
+  assert.match(await verdict.innerText(), /h4 is the only move/);
   await page.screenshot({ path: ".tmp/train-endgame.png" });
   await button("Restart").click();
-  await page.locator(".verdict").waitFor({ state: "detached" });
+  await verdict.waitFor({ state: "detached" });
   await move("b1c2");
-  await page.locator(".verdict.wrong").waitFor();
+  await wrong.waitFor();
   await play();
-  assert.match(await page.locator(".say p").innerText(), /1 slip on the way/);
-  await button("All endgames").click();
-  const learned = (n) => new RegExp("\\b" + n + " / " + total + "$");
-  assert.match(await page.locator(".level").innerText(), learned(0));
-  assert.match(await card.innerText(), /Try again/);
-  await card.click();
-  await play();
-  assert.match(
+  assert.equal(
     await page.locator(".say p").innerText(),
-    /Without a single slip/,
+    "1 slip on the way. It comes back tomorrow.",
   );
-  await button("All endgames").click();
-  assert.match(await page.locator(".level").innerText(), learned(1));
-  assert.match(await card.innerText(), /Learned/);
+  await page.getByTitle("All endgames").click();
+  assert.equal(await learned.innerText(), "0 of " + total + " learned");
+  assert.match(await card.getAttribute("aria-label"), /, Try again$/);
+  // It is still on the board, so one click opens it.
+  await card.click();
+  await lesson.waitFor();
+  await play();
+  assert.equal(
+    await page.locator(".say p").innerText(),
+    "Without a single slip. It comes back tomorrow.",
+  );
+  await page.getByTitle("All endgames").click();
+  assert.equal(await learned.innerText(), "1 of " + total + " learned");
+  assert.match(await card.getAttribute("aria-label"), /, Learned$/);
   console.log("An endgame with a slip, then played clean, passed");
-  // Home has counted all of it.
-  await button("Home").click();
-  const plan = await page.locator(".plan").innerText();
-  assert.match(plan, /3\/10/);
-  assert.match(plan, /Fix 1 mistake from your games\s*Done/);
-  assert.match(plan, /Endgame: [^\n]+\s*Done/);
-  assert.match(await page.locator(".streak").innerText(), /^1\s/);
-  assert.match(
-    await page.locator(".week").innerText(),
-    /4 puzzles · 2 endgames · 1 game/,
-  );
-  assert.match(await page.locator(".resume").innerText(), /Arden – Blake/);
-  await page.getByLabel("Your name in imported games").selectOption("Arden");
+  // Home asks which of the two players is the student.
+  await room("Home");
+  await says("Which one is you?");
+  assert.deepEqual(await rows("Your name in imported games"), [
+    "Arden 1 game",
+    "Blake 1 game",
+  ]);
+  await row("Your name in imported games", "Arden").click();
   assert.equal(await page.evaluate(() => localStorage.getItem("me")), "Arden");
+  // It has counted all of it. What is done has no number in front.
+  await row("Today", "Puzzles").waitFor();
+  assert.deepEqual(await rows("Today"), [
+    "Mistakes 1",
+    "7 Puzzles " + level,
+    "1 Opening line Your first",
+    "Endgames 2",
+    "Games 1",
+  ]);
+  assert.equal(
+    await row("Today", "Puzzles").getAttribute("aria-current"),
+    "true",
+  );
+  await exercise.waitFor();
   await page.screenshot({ path: ".tmp/train-home-done.png" });
+  // So has the week, where the game is one that Arden lost.
+  await room("Progress");
+  await button("Week").click();
+  await trained(1);
+  assert.equal(
+    await page
+      .locator("[data-day]", { hasText: "Today" })
+      .getByRole("button")
+      .first()
+      .getAttribute("title"),
+    "3 puzzles, 1 own mistake, 2 endgames, 1 review",
+  );
+  await button("Lost against Blake").waitFor();
+  await page.locator(".entry", { hasText: /^1\s*Game\s*1 lost$/ }).waitFor();
   // Requests hold a level, a theme or a lesson position, nothing about the student.
   for (const { url, agent } of asked) {
     assert.equal(agent, "opening-trainer/1.0");
@@ -306,23 +419,22 @@ try {
   // Endgames go on with Stockfish.
   server.closeAllConnections();
   await new Promise((ok) => server.close(ok));
-  await button("Puzzles").click();
-  await page.locator(".mode.lead").click();
-  await page.locator(".lesson[data-task]").waitFor();
+  await room("Puzzles");
+  await exercise.waitFor();
   const last = await solve();
   assert.ok(![first, second].includes(last), last + " came twice");
   await page.keyboard.press("Enter");
-  await page.getByText("No puzzles came through").waitFor();
-  await button("Back").click();
-  await button("Endgames").click();
-  await page
-    .locator(".endgame-grid button")
-    .filter({ hasText: "Queen and king" })
-    .click();
-  await page.getByText(/Stockfish is judging the moves/).waitFor();
+  await says("No puzzles came through");
+  await button("Load again").waitFor();
+  await room("Learn");
+  await says("Queen and king");
+  await go.click();
+  await page.getByText("No connection. Stockfish judges the moves.").waitFor();
   await move("a1a6");
-  await page.locator(".solve .strip span").nth(1).waitFor();
-  assert.equal(await page.locator(".verdict.wrong").count(), 0);
+  await group("Moves")
+    .filter({ hasText: /Qa6\s*K[a-h][1-8]/ })
+    .waitFor();
+  assert.equal(await wrong.count(), 0);
   console.log("Offline puzzles and an endgame judged by Stockfish passed");
   assert.deepEqual(errors, []);
 } catch (e) {

@@ -20,7 +20,7 @@ import { defaults, type Query } from "./shared";
 import type { Study } from "./store";
 import { grade, when } from "./training";
 import { chosen, dueSlips, slips, type Slip } from "./mistakes";
-import { reminder } from "./day";
+import { faced, reminder } from "./day";
 import {
   change,
   read,
@@ -425,7 +425,21 @@ function Session({
           if (rating) setClimb((c) => [...c, rating]);
           return shown;
         }}
-        next={() => (day && day.left < 1 ? day.next() : setAt(at + 1))}
+        next={() => {
+          if (day && day.left < 1) return day.next();
+          // A review may have brought in more of them in the meantime.
+          const ahead = queue
+            .slice(at)
+            .flatMap((t) => ("slip" in t ? [t.slip.id] : []));
+          if (day && run.mode === "mistakes" && ahead.length < 2)
+            setQueue([
+              ...queue,
+              ...slips
+                .filter((s) => !ahead.includes(s.id))
+                .map((slip) => ({ kind: "slip" as const, slip })),
+            ]);
+          setAt(at + 1);
+        }}
         train={(theme) => swap({ mode: "theme", theme })}
       />
     );
@@ -685,9 +699,17 @@ function Solve({
     );
     return () => clearTimeout(t);
   }, [step, auto, done, turn]);
+  // The button that ended it is gone. Another one in its place takes no Enter.
+  useEffect(() => {
+    const at = document.activeElement;
+    if (done && at instanceof HTMLButtonElement) at.blur();
+  }, [done]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector(".modal, .promotion")) return;
+      // A button that was reached with the keyboard keeps its Enter.
+      if (e.key === "Enter" && (e.target as Element).closest?.("button"))
+        return;
       const left = e.key === "ArrowLeft",
         on = e.key === "ArrowRight";
       if (e.key === "Escape") {
@@ -696,7 +718,6 @@ function Solve({
         return;
       }
       if (!done || (e.key !== "Enter" && !(stop && (left || on)))) return;
-      // Enter would also press whichever button still has the focus.
       e.preventDefault();
       if (left) visit(Math.max(0, tour! - 1));
       else if (stop && tour! + 1 < stops.length) visit(tour! + 1);
@@ -926,7 +947,7 @@ function Solve({
         title={title}
         news={[title, !!help, tries.current].join()}
       >
-        <div className="told" aria-live="polite">
+        <div className="told">
           {!!sans.length && (
             <MoveLine
               className="strip soft"
@@ -935,8 +956,10 @@ function Solve({
               cell={(i) => <span>{sans[i]}</span>}
             />
           )}
-          {!done && !hint && !said && step < 2 && (memory || day) && (
-            <p>{memory || day!.words}</p>
+          {!done && !hint && step < 2 && (memory || (day && !said)) && (
+            <p>
+              {memory ? (said ? faced(slip!, base!.p) : memory) : day!.words}
+            </p>
           )}
           {hint && <p>{hint.text}</p>}
           {stop ? (

@@ -7,7 +7,7 @@
   display: grid;
   grid-template: minmax(0, 1fr) auto / var(--first) minmax(0, 1fr);
   flex: 1 1 auto;
-  height: calc-size(auto, round(up, size - 1px, var(--half)));
+  height: calc-size(auto, round(up, size - 0.1px, var(--half)));
   min-height: calc(var(--half) * var(--least, 3));
   padding-right: var(--pad);
 }
@@ -80,10 +80,10 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.words > p {
+.words p {
   max-width: 36rem;
 }
-.words > p + p {
+.words p + p {
   margin-top: 0.5rem;
 }
 .title {
@@ -98,6 +98,8 @@
   white-space: nowrap;
 }
 .title h1 small {
+  /* A title in two lines breaks before this part, not inside it. */
+  display: inline-block;
   font-size: 1em;
   font-weight: 400;
   color: var(--soft);
@@ -143,6 +145,10 @@
   fill: var(--edge);
 }
 
+/* What is open has to be closed before the board goes on. */
+.stage:is(:has(> .modal), :has(~ .modal)) > .field {
+  pointer-events: none;
+}
 /* The name of what is open over the panel. */
 .head {
   display: flex;
@@ -190,10 +196,10 @@
 .scroller > .entry:where(button, label):nth-child(odd) {
   background: var(--tile);
 }
-.rows + .rows > .entry:where(button, label):nth-last-child(odd) {
+.rows:where(.rows + *) > .entry:where(button, label):nth-last-child(odd) {
   background: var(--tile);
 }
-.rows + .rows > .entry:where(button, label):nth-last-child(even) {
+.rows:where(.rows + *) > .entry:where(button, label):nth-last-child(even) {
   background: var(--tile2);
 }
 .rows.tall > .entry {
@@ -339,7 +345,7 @@ textarea::placeholder {
 
 /* Fields that are pressed, chosen, or to be careful with. */
 button.entry:enabled:hover,
-label.entry:hover,
+.entry:is(label):hover,
 .seg > :is(button, select):enabled:hover,
 .choice > :is(button, select):enabled:hover,
 .acts > button:enabled:hover {
@@ -370,6 +376,9 @@ label.entry:hover,
 .go:disabled {
   background: var(--tile) !important;
   color: var(--off);
+}
+.acts > .go:disabled:nth-child(even) {
+  background: var(--tile2) !important;
 }
 .sure {
   background: var(--bad) !important;
@@ -415,6 +424,26 @@ label.entry:hover,
 }
 .scroller > * {
   scroll-snap-align: start;
+}
+
+/* Pieces that were taken, equal ones close together. */
+.taken {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  /* The pictures have some air around the piece. */
+  margin-left: -0.25rem;
+}
+.taken > .man {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.taken > .man + .man {
+  margin-left: -0.5rem;
+}
+.taken > .man + .same {
+  margin-left: -0.9375rem;
 }
 
 /* Squares that fill one after the other. */
@@ -530,6 +559,8 @@ label.entry:hover,
 select,
 ::picker(select) {
   appearance: base-select;
+  scrollbar-width: thin;
+  scrollbar-color: var(--off) transparent;
 }
 select::picker-icon {
   content: "";

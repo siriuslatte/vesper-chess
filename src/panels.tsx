@@ -13,7 +13,7 @@ import { Badge } from "./badge";
 import { Guide } from "./coach";
 import { sans, type RecordGame } from "./game";
 import { dated } from "./games";
-import { Over, Rest, Row as Entry, Rows, Say } from "./kit";
+import { Over, Rest, Row as Entry, Rows, Say, useFrame } from "./kit";
 import type { Terms } from "./level";
 import { written } from "./notation";
 import { lasted, phases } from "./progress";
@@ -129,12 +129,14 @@ export function Story({
 }) {
   const { key, title, parts } = recap,
     ref = useRef<HTMLParagraphElement>(null),
-    [cut, setCut] = useState<{ of: unknown; to: number }>(),
-    most = cut?.of === parts ? cut.to : parts.length;
+    // A larger window has room for more of it.
+    frame = useFrame(),
+    [cut, setCut] = useState<{ of: unknown; at: unknown; to: number }>(),
+    most = cut?.of === parts && cut.at === frame ? cut.to : parts.length;
   useLayoutEffect(() => {
     const words = ref.current!.parentElement!;
     if (words.scrollHeight > words.clientHeight + 1 && most > 1)
-      setCut({ of: parts, to: most - 1 });
+      setCut({ of: parts, at: frame, to: most - 1 });
   });
   return (
     <Say
@@ -198,7 +200,7 @@ export function Tally({
   /** Goes to a move with this label, of one side or of either. */
   choose: (label: string, side?: "White" | "Black") => void;
   /** Says who the student was, in a game that does not tell. */
-  claim: (side: "White" | "Black") => void;
+  claim?: (side: "White" | "Black") => void;
 }) {
   // The student comes first.
   const sides = you === "black" ? [false, true] : [true, false],
@@ -242,21 +244,23 @@ export function Tally({
           {about}
           <Icon name="more" />
         </button>
-        {sides.map((w) =>
-          you ? (
-            <b key={+w} className={w === (you === "white") ? "me" : ""}>
-              {w === (you === "white") ? "You" : nameOf(g, w)}
-            </b>
-          ) : (
+        {sides.map((w) => {
+          const mine = !!you && w === (you === "white"),
+            field = {
+              className: mine ? "me" : "",
+              children: mine ? "You" : nameOf(g, w),
+            };
+          return claim ? (
             <button
               key={+w}
-              title="This is me"
+              title={mine ? "This is not me" : "This is me"}
               onClick={() => claim(w ? "White" : "Black")}
-            >
-              {nameOf(g, w)}
-            </button>
-          ),
-        )}
+              {...field}
+            />
+          ) : (
+            <b key={+w} {...field} />
+          );
+        })}
       </div>
       {pair(complete ? "Accuracy" : "Accuracy so far", (w) =>
         average(rows, (x) => x.white === w),
@@ -270,7 +274,8 @@ export function Tally({
         )}
       {pair(
         "Game rating",
-        (w) => (complete ? String(rated(of(w), w, terms) ?? "—") : "…"),
+        // It needs the moves of both sides.
+        (w) => (complete ? String(rated(rows, w, terms) ?? "—") : "…"),
         "Like on Chess.com: from both ratings and the accuracy. A game without ratings is judged by its moves.",
       )}
       <hr />

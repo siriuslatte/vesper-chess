@@ -3,10 +3,22 @@
   display: contents;
 }
 /* Two lines still have room in a row, where one is too short. */
-.accounts .entry > :is(b, .connect-error) {
+.accounts .entry > :is(b, .note, .connect-error) {
   line-height: 1.25rem;
   white-space: normal;
   text-wrap: balance;
+}
+/* The chosen name stands at the end of its row. */
+.accounts .entry > select {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  align-self: stretch;
+  gap: 0.625rem;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--soft);
 }
 /* Who it is, and beside that two fields over each other. */
 .accounts .account-head {

@@ -37,7 +37,9 @@ export default async function check(t) {
   );
   await title(/^(White|Black) to move$/);
   await page
-    .locator(".told", { hasText: /^You played \S+ against \w+\. / })
+    .locator(".told", {
+      hasText: /^You played \d+\.(\.\.)? \S+ against \w+\. /,
+    })
     .waitFor();
   await fits("mistake");
   const first = await task();

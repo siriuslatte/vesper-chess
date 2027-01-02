@@ -242,3 +242,9 @@
     margin-right: 6.625rem;
   }
 }
+/* What went wrong with an account has two lines at most. */
+.library .trouble b {
+  line-height: 1.25rem;
+  white-space: normal;
+  text-wrap: balance;
+}

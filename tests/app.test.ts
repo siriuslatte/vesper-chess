@@ -200,7 +200,8 @@ test("reviews wait for a student who plays or solves, not for an empty chair", (
   assert.ok(!occupied({ ...x, playing: false }));
   assert.ok(!occupied({ ...x, now: 1000 + AWAY }));
   assert.ok(occupied({ ...x, room: "puzzles", playing: false }));
-  assert.ok(!occupied({ ...x, room: "home" }));
+  assert.ok(occupied({ ...x, room: "home" }));
+  assert.ok(!occupied({ ...x, room: "home", playing: false }));
   assert.ok(!occupied({ ...x, room: "review" }));
 });
 const book = Array.from("abcde", (k) =>

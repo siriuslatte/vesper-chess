@@ -32,6 +32,7 @@ import {
   grouped,
   mark,
   narrowed,
+  playedOn,
   shelf,
   summary,
   type Card,
@@ -42,27 +43,15 @@ import type { Study } from "./store";
 import { siteName, speedName } from "./sync";
 import { spelled } from "./training";
 import "./library.css";
-/** When a game was played, with the year if that is long ago or not known. */
-const day = (c: Card, known = false) => {
-  // Only a pasted game needs its tag. The others know when they were played,
-  // and their tag may be the day in another time zone.
-  const date = c.s.match || c.s.source ? "" : c.g.headers.get("Date") || "";
-  const d = /^\d{4}\.\d\d\.\d\d$/.test(date)
-    ? new Date(date.replaceAll(".", "-") + "T12:00")
-    : new Date(c.s.date);
-  return d.toLocaleDateString("en", {
-    day: "numeric",
-    month: "short",
-    year: known || Date.now() - d.getTime() < 3e10 ? undefined : "numeric",
-  });
-};
 const sources = {
   "chess.com": siteName["chess.com"],
   lichess: siteName.lichess,
   bot: "Bots",
   file: "Pasted",
 };
-const SHOWN = 90;
+const SHOWN = 90,
+  /** How far down a game is looked for, as every row above it is drawn. */
+  FAR = 900;
 const results = {
   won: ["Won", "good"],
   drawn: ["Drawn", "soft"],
@@ -154,7 +143,7 @@ const facts = (c: Card) =>
     [c.s.source && siteName[c.s.source.site], c.speed && speedName[c.speed]]
       .filter(Boolean)
       .join(" "),
-    day(c),
+    playedOn(c),
     c.moves + (c.moves === 1 ? " move" : " moves"),
     c.s.match?.coach && "With coach",
   ].filter(Boolean);
@@ -241,7 +230,7 @@ const Game = memo(function Game({
           {state && <span className="soft">{state}</span>}
           {(c.mine || !tall) && mark}
           <span className={fresh ? "when new" : "when"}>
-            {fresh ? "New" : !tall && day(c, known)}
+            {fresh ? "New" : !tall && playedOn(c, known)}
           </span>
         </span>
         {tall && (
@@ -270,7 +259,10 @@ export function Library({
   queue,
   open,
   add,
+  last,
   connect,
+  trouble,
+  accounts,
   change,
   erase,
 }: {
@@ -285,8 +277,14 @@ export function Library({
   queue: { now?: string; left: number; on: boolean };
   open: (s: Study) => void;
   add: () => void;
-  /** Opens the window with the connected accounts. */
+  /** The game that was open right before. */
+  last?: string;
+  /** Connects the first account. */
   connect?: () => void;
+  /** What keeps the games of an account from coming in. */
+  trouble: string;
+  /** Opens the window with the connected accounts. */
+  accounts: () => void;
   /** Changes something about a few games, such as putting them away. */
   change: (ids: string[], patch: Partial<Study>) => void;
   /** Removes games for good. */
@@ -297,7 +295,7 @@ export function Library({
       tab: start === "archive" ? start : "all",
     }),
     // The game on the board.
-    [at, choose] = useState<string>(),
+    [at, choose] = useState(last),
     [picked, pick] = useState<Set<string>>(new Set()),
     [asking, ask] = useState(false),
     [wide, unfold] = useState(false),
@@ -348,6 +346,11 @@ export function Library({
   useEffect(() =>
     choose((id) => (order.some((c) => c.s.id === id) ? id : now?.s.id)),
   );
+  // The game that was open may stand further down than the list begins with.
+  useLayoutEffect(() => {
+    if (place >= more && place < FAR) show(place + SHOWN);
+    else if (place >= FAR) choose(undefined);
+  }, []);
   const seen = useMemo(() => scene(now), [now]),
     colors = useColors(now?.s.match?.bot);
   // Another choice of games is read from its first one.
@@ -449,7 +452,7 @@ export function Library({
     /** So few games that the coach asks for more of them. */
     few = view.tab === "all" && !narrow && n > 0 && n < 5,
     /** The lines above the games of a short list. */
-    lines = +(view.tab !== "new") + +(fresh.length > 0),
+    lines = +(view.tab !== "new") + +(fresh.length > 0) + +!!trouble,
     /** Its games are twice as high if all of them have room in the eleven half
      * ranks that every window has for them. */
     tall = !few && lines + 2 * n < 12;
@@ -535,6 +538,11 @@ export function Library({
     kind = "games" + (sum.reviewed ? " marked" : "") + (tall ? "" : " dated");
   const head = (
     <>
+      {trouble && (
+        <button className="entry trouble" title="Accounts" onClick={accounts}>
+          <b className="bad">{trouble}</b>
+        </button>
+      )}
       {n > (few ? 2 : 0) && view.tab !== "new" && <Band sum={sum} />}
       {fresh.length > 0 && (
         <div className="entry">
@@ -570,11 +578,12 @@ export function Library({
     ? connect
       ? [
           "Where do you play?",
-          "Connect your account, and your games come in by themselves.",
+          "Connect your Chess.com or Lichess account, and your games come in by themselves.",
         ]
       : [
           "Play a few games",
-          "They come in by themselves, and I review them for you.",
+          "They come in by themselves" +
+            (queue.on ? ", and I review them for you." : "."),
         ]
     : now
       ? seen.title
@@ -709,9 +718,7 @@ export function Library({
           </Say>
           {few && connect && (
             <Rows>
-              <Row note="Chess.com, Lichess" press={connect}>
-                Connect an account
-              </Row>
+              <Row press={connect}>Connect an account</Row>
             </Rows>
           )}
         </>

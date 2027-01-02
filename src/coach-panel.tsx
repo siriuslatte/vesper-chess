@@ -11,7 +11,7 @@ import type { Memory } from "./memory";
 import { Said, type Browse } from "./panels";
 import type { Row } from "./review";
 import type { Step } from "./steps";
-import type { Talk } from "./talk";
+import { because, type Talk } from "./talk";
 import { moodOf, verdicts } from "./voice";
 import type { Case } from "./weakness";
 export function Coach({
@@ -110,7 +110,11 @@ export function Coach({
         {step ? (
           <>
             {lesson && memory && memory.text + " "}
-            <Said text={step.text} browse={point} {...{ r, playing }} />
+            <Said
+              text={after ? because(step.text) : step.text}
+              browse={point}
+              {...{ r, playing }}
+            />
           </>
         ) : (
           <Said text={story.why} {...{ r, browse }} />

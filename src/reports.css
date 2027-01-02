@@ -101,7 +101,7 @@
 .repertoire .entry > .note {
   flex: 1 0 auto;
 }
-.repertoire .flow + .note {
+.reports .flow + .note {
   flex: none;
 }
 
@@ -243,6 +243,11 @@
 @container panel (width < 30rem) {
   .repertoire .exits span > i {
     display: none;
+  }
+  /* A move such as dxe1=Q+ fits into a field of this width. */
+  .reports :is(.examples, .exits) > * {
+    padding: 0 0.125rem;
+    font-size: 0.875rem;
   }
 }
 /* The longest name of a week has both years in it. */

@@ -118,6 +118,8 @@ export function recap(g: Game): Recap {
         },
       ],
     };
+  /** A game with a brilliant move may be without any bad one. */
+  const turned = worst.loss > 0.05;
   const { point } = talk(scene(worst));
   /** The same thing in other words, by the length of the game. */
   const vary = (options: string[]) => options[sans.length % options.length];
@@ -177,7 +179,7 @@ export function recap(g: Game): Recap {
               },
             ]
           : []),
-        { weight: 1, text: turn },
+        ...(turned ? [{ weight: 1, text: turn }] : []),
       ],
     };
   /** The student's chances after a move. */
@@ -214,7 +216,7 @@ export function recap(g: Game): Recap {
         said(star) +
         " was brilliant, and that’s the move to remember from this game",
     );
-  add(9, turn);
+  if (turned) add(9, turn);
   // What was given and what was taken.
   const punished = theirs.filter((r) => rows[r.i + 1]?.loss <= 0.02).length;
   if (theirs.length >= 2)

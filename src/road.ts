@@ -38,6 +38,8 @@ const START = { puzzles: 800, rating: 400, endgames: 0, openings: 0 };
 export function marks(now: {
   puzzles?: number;
   rating?: number;
+  /** The rating is the level of the reviewed games, for lack of a real one. */
+  guessed?: boolean;
   endgames: number;
   openings: number;
 }): Mark[] {
@@ -62,7 +64,13 @@ export function marks(now: {
         : legOf(value, goal, step).to,
   });
   return [
-    mark("rating", "Rating", now.rating, master.games, steps.rating),
+    mark(
+      "rating",
+      now.guessed ? "Game rating" : "Rating",
+      now.rating,
+      master.games,
+      steps.rating,
+    ),
     mark("puzzles", "Puzzles", now.puzzles, master.tactics, steps.rating),
     mark("endgames", "Endgames", now.endgames, master.endgames, steps.endgames),
     mark("openings", "Openings", now.openings, master.openings, steps.openings),
@@ -70,7 +78,8 @@ export function marks(now: {
 }
 /** The marks from the games and from what is saved on this computer. */
 export function standing(items: Study[], me: string) {
-  const rating = usualRating(items, me) ?? form(played(items, me)).rating,
+  const real = usualRating(items, me),
+    rating = real ?? form(played(items, me)).rating,
     kept = read(localStorage.getItem("puzzles")),
     endgames = loadBook("endgames");
   let lines = {};
@@ -79,6 +88,7 @@ export function standing(items: Study[], me: string) {
   } catch {}
   return marks({
     rating: rating && Math.round(rating / 10) * 10,
+    guessed: !real && !!rating,
     puzzles: kept.played ? kept.rating : undefined,
     endgames: lessons.filter((l) => learned(endgames[l.id])).length,
     openings: Object.keys(lines).length,

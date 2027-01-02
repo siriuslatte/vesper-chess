@@ -115,6 +115,14 @@ export type Source = "a" | "b" | "k" | "t";
 const MARK = /\[\[([abkt])(\d+)\|([^\]]+)\]\]/g;
 const MOVE = /\[\[[abkt]\d+\|/;
 export const plain = (text: string) => text.replace(MARK, "$3");
+/** What speaks for the better move, where a title has named it already. */
+export function because(better: string) {
+  const rest = better.replace(
+    /^\[\[b0\|[^\]]+\]\] was (the move|stronger|better)[:.] /,
+    "",
+  );
+  return rest === better ? better : sentence(rest);
+}
 export type Bit = { text: string; of?: Source; n?: number };
 /** The text in pieces, with the moves of a line on their own. */
 export function bits(text: string): Bit[] {

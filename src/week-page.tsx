@@ -16,7 +16,7 @@ import { INITIAL_FEN, mainTrace, position, sans } from "./game";
 import type { Mine, PageProps } from "./games";
 import { Row, Rows, Say, Stage } from "./kit";
 import { written } from "./pace";
-import { readLog, type Day, type Target } from "./progress";
+import { activeDays, readLog, streak, type Day, type Target } from "./progress";
 import { describe } from "./shelf";
 import { read } from "./tactics";
 import { below } from "./scales";
@@ -107,6 +107,7 @@ export function WeekPage({
       level: levelOf(trend.at(-1)!.games),
       rated: trend.at(-1)!.games.filter((g) => g.rating !== undefined),
       span: spanOf(week, now),
+      run: streak(activeDays(saved.log, items), now),
       tip: focus(all, week),
       more: first !== undefined && first < week.from,
       /** Whether a week lies before everything there is. */
@@ -237,7 +238,13 @@ export function WeekPage({
     if (now === "accuracy") {
       if (sum.accuracy === undefined)
         return judged
-          ? { title: "Nothing reviewed", ...ask, need: ask }
+          ? sum.reviewed
+            ? {
+                title: count(sum.reviewed, "reviewed game"),
+                text: "Review three, and I can tell you more.",
+                need: ask,
+              }
+            : { title: "Nothing reviewed", ...ask, need: ask }
           : {
               title: sum.games ? count(sum.games, "game") : ask!.title,
               text:
@@ -580,6 +587,7 @@ export function WeekPage({
         </Row>
         <Row
           lead={x.trained + " of 7"}
+          note={!away && x.run > 1 ? x.run + " in a row" : undefined}
           on={now === "work"}
           press={() => show("work")}
         >

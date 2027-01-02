@@ -37,6 +37,20 @@ const tag = (g: RecordGame, k: string) => {
   const v = g.headers.get(k) || "";
   return v === "?" ? "" : v;
 };
+/** When a game was played, with the year if that is long ago or not known. */
+export function playedOn(c: Card, known = false) {
+  // Only a pasted game needs its tag. The others know when they were played,
+  // and their tag may be the day in another time zone.
+  const date = c.s.match || c.s.source ? "" : c.g.headers.get("Date") || "";
+  const d = /^\d{4}\.\d\d\.\d\d$/.test(date)
+    ? new Date(date.replaceAll(".", "-") + "T12:00")
+    : new Date(c.s.date);
+  return d.toLocaleDateString("en", {
+    day: "numeric",
+    month: "short",
+    year: known || Date.now() - d.getTime() < 3e10 ? undefined : "numeric",
+  });
+}
 /** Bullet, blitz, rapid or daily, from the clock a game was played with. */
 export function speedOf(control: string): Speed | undefined {
   if (control.includes("/")) return "daily";

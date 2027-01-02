@@ -66,11 +66,11 @@
   font-weight: 700;
 }
 .vision .vision-halves > [data-mark="good"] > b {
-  background: #86c04b;
+  background: #86c04bb8;
   color: #17191a;
 }
 .vision .vision-halves > [data-mark="bad"] > b {
-  background: #d5524c;
+  background: #d9463fd9;
   color: #fff;
 }
 

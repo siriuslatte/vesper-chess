@@ -103,6 +103,18 @@ const chances = new Set<Kind>([
   "skewer",
   "discovery",
 ]);
+/** "You played 23. Nh4 against Blake." */
+export function faced(slip: Slip, p: Chess) {
+  const foe = slip.title.match(/^Against (.*)/)?.[1];
+  return (
+    "You played " +
+    p.fullmoves +
+    (p.turn === "white" ? ". " : "... ") +
+    slip.played +
+    (foe ? " against " + foe : "") +
+    "."
+  );
+}
 /**
  * What the coach says about a mistake before it is solved: what was played,
  * what came of it, and whether it happens often. The better move stays out.
@@ -112,12 +124,11 @@ export function reminder(slip: Slip, p: Chess, games: Played[]) {
     best = sans(p, row.best.pv.slice(0, 1))[0]?.replace(/[+#]$/, ""),
     { why } = explain(p, row, slip.last, undefined, undefined, p.turn),
     game = games.find((g) => g.id === slip.study),
-    kind = game && cases(game).find((c) => c.i === row.i)?.kind,
-    foe = slip.title.match(/^Against (.*)/)?.[1];
+    kind = game && cases(game).find((c) => c.i === row.i)?.kind;
   // Only the first sentence of the reason: what it did to the game is no help.
   return brief(
     [
-      "You played " + slip.played + (foe ? " against " + foe : "") + ".",
+      faced(slip, p),
       (best && why.includes(best)) || row.best.mate ? "" : brief(plain(why), 0),
       // "You missed a fork again" would say what to look for.
       game && !chances.has(kind!) && remember(games, game, row, p)?.text,

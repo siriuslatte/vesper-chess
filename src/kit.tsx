@@ -137,7 +137,22 @@ export function Over({
       before = at?.matches(":focus-visible") && at;
     if (!box.current!.contains(at)) box.current!.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      // Only the one on top, when something else lies below it.
+      if (
+        !["Escape", "Enter"].includes(e.key) ||
+        [...document.querySelectorAll(".modal")].at(-1) !== box.current
+      )
+        return;
+      if (e.key === "Enter") {
+        // Its yellow thing, unless something else has the focus.
+        const go = box.current!.querySelector<HTMLElement>(
+          ":scope > .acts > .go:enabled",
+        );
+        if (e.repeat || !go || e.target !== box.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return go.click();
+      }
       // The first one is for a list that stands open.
       if (box.current!.querySelector("select:open")) return;
       e.stopPropagation();
@@ -197,6 +212,31 @@ export function useKeys(keys: Partial<Record<string, () => void>>) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+}
+/** The yellow thing of a page. Enter presses it, wherever the focus is. */
+export function Go({
+  press,
+  disabled,
+  eager,
+  children,
+}: {
+  press: () => void;
+  disabled?: boolean;
+  /** Takes the focus as well, where something has to be answered. */
+  eager?: boolean;
+  children: ReactNode;
+}) {
+  useKeys({ Enter: disabled ? undefined : press });
+  return (
+    <button
+      className="go"
+      autoFocus={eager}
+      disabled={disabled}
+      onClick={press}
+    >
+      {children}
+    </button>
+  );
 }
 /** How the game stands, White's share against Black's, along the board. */
 export const Meter = ({
@@ -266,7 +306,7 @@ export function Say({
   foot?: ReactNode;
   /** Height in half ranks, at least. */
   least?: number;
-  /** He hops a little whenever this changes. */
+  /** He hops a little whenever this changes, and the words are read out. */
   news?: string | number;
   className?: string;
   children?: ReactNode;
@@ -283,7 +323,10 @@ export function Say({
       style={{ "--least": least } as CSSProperties}
     >
       {who}
-      <div className="words">
+      <div
+        className="words"
+        aria-live={news === undefined ? undefined : "polite"}
+      >
         {title !== undefined && (
           <div className="title">
             {badge && <Badge name={badge} />}

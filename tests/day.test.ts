@@ -36,8 +36,16 @@ test("the reminder of a mistake never names the better move", () => {
     const { p } = replay(s),
       text = reminder(s, p, games),
       [best] = sans(p, s.row.best.pv.slice(0, 1));
-    assert.ok(text.startsWith("You played " + s.played), text);
-    assert.ok(text.length <= 168, text);
+    assert.ok(
+      text.startsWith(
+        "You played " +
+          p.fullmoves +
+          (p.turn === "white" ? ". " : "... ") +
+          s.played,
+      ),
+      text,
+    );
+    assert.ok(text.length <= 176, text);
     assert.ok(!text.includes(" " + best.replace(/[+#]$/, "")), text);
     assert.doesNotMatch(text, /You (missed|could have)/);
   }

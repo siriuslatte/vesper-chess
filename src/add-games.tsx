@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { tagIn } from "./game";
 import type { Bunch } from "./collection";
 import { outcome } from "./games";
-import { Over, Rest, Row, Rows, Say } from "./kit";
+import { Go, Over, Rest, Row, Rows, Say } from "./kit";
 import "./add-games.css";
 /** A file with many games on its way into the library. */
 export type Taking = { share: number; came: number };
@@ -48,14 +48,22 @@ export function AddGames({
         </div>
       </Over>
     );
-  if (bunch)
+  if (bunch) {
+    const chapters =
+      new Set(bunch.first.map((pgn) => tagIn(pgn, "Event"))).size > 1;
     return (
       <Over name="Add games" title={count(bunch.fresh)} close={close}>
         <Rest label="Games in the file">
           {bunch.first.map((pgn, i) => (
             <Row
               key={i}
-              note={outcome(tagIn(pgn, "Result") || "")}
+              // Chapters of a study have their name here.
+              note={[
+                chapters && tagIn(pgn, "Event"),
+                outcome(tagIn(pgn, "Result") || ""),
+              ]
+                .filter((x) => x && x !== "?")
+                .join(", ")}
               press={() => one(pgn)}
             >
               {tagIn(pgn, "White") || "White"} –{" "}
@@ -64,12 +72,11 @@ export function AddGames({
           ))}
         </Rest>
         <div className="acts">
-          <button className="go" onClick={all}>
-            Import all
-          </button>
+          <Go press={all}>Import all</Go>
         </div>
       </Over>
     );
+  }
   return (
     <Over name="Add games" close={close}>
       <textarea

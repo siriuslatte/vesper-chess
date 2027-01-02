@@ -19,9 +19,13 @@ function issueOf(fen: string) {
       return "The side that just moved is in check";
     if (x.includes("ERR_PAWNS_ON_BACKRANK"))
       return "Move the pawns off the last ranks";
+    if (x.includes("six FEN")) return "A FEN has six parts";
+    if (x.includes("Castling")) return "Castling needs king and rook at home";
+    if (x.includes("En passant")) return "The en passant square is wrong";
     return "This position cannot happen";
   }
 }
+const tidy = (text: string) => text.trim().replace(/\s+/g, " ");
 const sides = [
   ["w", "White"],
   ["b", "Black"],
@@ -46,13 +50,17 @@ export function Editor({
   initial: string;
   close: () => void;
 }) {
-  const [fields, set] = useState(initial.split(" ")),
+  const [fields, put] = useState(initial.split(" ")),
     [brush, select] = useState("P"),
-    // The line of text while someone writes in it.
+    // What someone typed, as long as it is no position.
     [raw, write] = useState<string>();
+  const set = (to: string[]) => {
+    put(to);
+    write(undefined);
+  };
   const grid = parseBoardFen(fields[0]).unwrap(),
     fen = fields.join(" "),
-    issue = issueOf(fen);
+    issue = issueOf(raw === undefined ? fen : tidy(raw));
   const update = (i: number, v: string) =>
     set(fields.map((x, n) => (n === i ? v : x)));
   return (
@@ -124,7 +132,8 @@ export function Editor({
           <label className="entry">
             <b>En passant</b>
             <input
-              value={fields[3]}
+              value={fields[3].replace("-", "")}
+              placeholder="None"
               maxLength={2}
               spellCheck={false}
               onChange={(e) => update(3, e.target.value || "-")}
@@ -149,13 +158,12 @@ export function Editor({
               value={raw ?? fen}
               spellCheck={false}
               onFocus={(e) => e.target.select()}
-              onBlur={() => write(undefined)}
+              aria-invalid={raw !== undefined}
+              onBlur={() => raw?.trim() || write(undefined)}
               onChange={(e) => {
-                const text = e.target.value.trim().replace(/\s+/g, " ");
-                write(e.target.value);
-                if (issueOf(text)) return;
-                set(text.split(" "));
-                write(undefined);
+                const text = tidy(e.target.value);
+                if (issueOf(text)) write(e.target.value);
+                else set(text.split(" "));
               }}
             />
           </label>

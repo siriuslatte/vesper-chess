@@ -276,9 +276,11 @@ export function DuelPage({ games, theme, go, open, topics }: PageProps) {
           </>
         ),
         text: won
-          ? pick.good
-            ? "From " + move + " on you were clearly winning."
-            : "Before " + move + " you were still clearly winning."
+          ? "Before " +
+            move +
+            " you were " +
+            (pick.good ? "" : "still ") +
+            "clearly winning."
           : "Before " +
             move +
             " you were clearly lost" +

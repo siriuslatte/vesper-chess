@@ -652,7 +652,9 @@ const Tenth = ({ at }: { at: number }) => (
 function Course({ points }: { points: Point[] }) {
   const [at, look] = useState<number>(),
     last = points.length - 1,
-    now = at === undefined ? undefined : points[at],
+    // The line may be shorter than it was when somebody pointed at it.
+    spot = Math.min(at ?? last, last),
+    now = at === undefined ? undefined : points[spot],
     // An increment can lift a clock above where it began.
     high = Math.max(1, ...points.flatMap((p) => [p.me, p.foe ?? 0])),
     top =
@@ -701,14 +703,14 @@ function Course({ points }: { points: Point[] }) {
         aria-label="Move"
         aria-valuemin={1}
         aria-valuemax={last + 1}
-        aria-valuenow={points[at ?? last].move}
+        aria-valuenow={points[spot].move}
         aria-valuetext={(({ move, me, foe }) =>
           "Move " +
           move +
           ", you " +
           percent(me) +
           (foe === undefined ? "" : ", opponents " + percent(foe)))(
-          points[at ?? last],
+          points[spot],
         )}
         onPointerMove={find}
         onPointerLeave={() => look(undefined)}

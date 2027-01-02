@@ -195,23 +195,19 @@ export default async function check(t) {
     await mine.and(page.locator('[aria-current="true"]')).waitFor();
     assert.equal(await line(mine), "Your mistakes " + left + " left");
     ids.push(await task.getAttribute("data-task"));
-    const [, san, foe] = (await line(told)).match(
-      /^You played (\S+) against (\w+)\./,
+    const [, move, foe] = (await line(told)).match(
+      /^You played (\d+\.(?:\.\.)? \S+) against (\w+)\./,
     );
     assert.equal(
       await page.locator(".standing b").innerText(),
       "Against " + foe,
     );
-    played.push(san + " against " + foe);
+    played.push(move + " against " + foe);
     await act("Solution").click();
     await act("Next").click();
   }
-  assert.equal(played[0], "Nh7 against Gale");
-  assert.deepEqual(
-    [...played].sort(),
-    // Without the number of the move.
-    cases.map((c) => c.slice(c.indexOf(" ") + 1)).sort(),
-  );
+  assert.match(played[0], /^\d+\.(\.\.)? Nh7 against Gale$/);
+  assert.deepEqual([...played].sort(), [...cases].sort());
   const order = ids.map((id) => id.match(/\d+/g).map(Number));
   assert.deepEqual(
     order,
@@ -246,7 +242,7 @@ export default async function check(t) {
   await press("ArrowRight");
   assert.equal(
     await act("Open game").getAttribute("title"),
-    "32… Kxd5 against Birch",
+    "32... Kxd5 against Birch",
   );
   const wrong = await position();
   await act("Open game").click();

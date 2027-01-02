@@ -30,7 +30,7 @@ import {
 } from "./game";
 import { clocksOf, controlOf } from "./games";
 import { grows, moved, onOpening, reviewed, versions } from "./keeping";
-import { Meter, Rest, Row, Rows, Say, Stage, useColors } from "./kit";
+import { Go, Meter, Rest, Row, Rows, Say, Stage, useColors } from "./kit";
 import { bookNote, handOver } from "./lessons";
 import { growth, remember } from "./memory";
 import { ownRows } from "./mistakes";
@@ -72,15 +72,18 @@ import {
   type Query,
   type Search,
 } from "./shared";
+import { spoils, Taken } from "./spoils";
 import { moments, pointer, steps } from "./steps";
 import type { Env, Study } from "./store";
 import { startOf, strands } from "./strands";
-import { joined, plain, talk } from "./talk";
+import { because, joined, plain, talk } from "./talk";
 import { Timeline } from "./timeline";
 import { catalog, courseOf, familyOf, named, spelled } from "./training";
 import { moodOf, verdicts } from "./voice";
 import { clockOf, Ideas, Ways } from "./ways";
 import "./study.css";
+/** The first moves most games begin with. */
+const openers = ["e2e4", "d2d4", "g1f3", "c2c4", "g2g3", "b2b3"];
 export const appearance = {
   page: "side" as "side" | "light" | "dark",
   rivals: true,
@@ -415,6 +418,7 @@ export function StudyView({
     if (!length || busy) return;
     const c = with_;
     lay("");
+    if (line) reset();
     setTab("Overview");
     everything();
     if (!onMain) go(pathAt(Math.min(ply, length)));
@@ -476,7 +480,7 @@ export function StudyView({
   }, []);
   useEffect(() => {
     active.current?.scrollIntoView({ block: "nearest" });
-  }, [path, tab, filter, retry, line?.step]);
+  }, [path, tab, filter, retry, line?.step, leaf]);
   useEffect(() => {
     const n = ++counter.current;
     result(undefined);
@@ -812,11 +816,12 @@ export function StudyView({
   /** A player over the moves of their color. */
   function player(w: boolean) {
     const time = clock(w),
-      more = balance([p])[0] * (w ? 1 : -1);
+      { taken, lead } = spoils(p, w, main.history[0], true);
     return (
       <span data-turn={((p.turn === "white") === w && !end) || undefined}>
         <b>{w === (you === "white") && you ? "You" : nameOf(g, w)}</b>
-        {more > 0 && !retry && <i>+{more}</i>}
+        {!retry && <Taken list={taken} />}
+        {lead > 0 && !retry && <i>+{lead}</i>}
         {time && <time>{face(time)}</time>}
       </span>
     );
@@ -925,7 +930,7 @@ export function StudyView({
       ? s.attempts
           .slice(tried)
           .filter((x) => x.i === r.i)
-          .slice(-4)
+          .reverse()
       : [];
   const top = !!length && (
     <div className="seg moments" role="group" aria-label="Review">
@@ -938,7 +943,7 @@ export function StudyView({
       {series.slice(from, from + 3).map((x) => (
         <button
           key={x.i}
-          title={spoken[x.i] + ", " + x.label}
+          title={`${spoken[x.i]}, ${x.label}, ${series.indexOf(x) + 1} of ${series.length}`}
           aria-current={
             (tab === "Coach" && onMain && x.i === ply - 1) || undefined
           }
@@ -954,7 +959,7 @@ export function StudyView({
       <button
         aria-current={tab === "Analysis" || undefined}
         onClick={() => {
-          if (line) reset();
+          if (line || retry) reset();
           setTab("Analysis");
         }}
       >
@@ -1102,9 +1107,7 @@ export function StudyView({
     </div>
   );
   const back = !onMain && (
-    <button className="go" onClick={() => jump(Math.min(ply, length))}>
-      Back to the game
-    </button>
+    <Go press={() => jump(Math.min(ply, length))}>Back to the game</Go>
   );
   const panel =
     retry && r ? (
@@ -1162,9 +1165,7 @@ export function StudyView({
             Solution
           </button>
           {solved ? (
-            <button className="go" onClick={() => then()}>
-              Next
-            </button>
+            <Go press={() => then()}>Next</Go>
           ) : (
             <button
               onClick={() => {
@@ -1204,7 +1205,7 @@ export function StudyView({
           {told && (
             <p>
               <Said
-                text={better || told.why}
+                text={better ? because(better) : told.why}
                 r={full!}
                 browse={browse}
                 playing={line}
@@ -1233,14 +1234,10 @@ export function StudyView({
           {told ? (
             <>
               <button onClick={reset}>Back</button>
-              <button className="go" onClick={then}>
-                Next
-              </button>
+              <Go press={then}>Next</Go>
             </>
           ) : (
-            <button className="go" onClick={reset}>
-              Back
-            </button>
+            <Go press={reset}>Back</Go>
           )}
         </div>
       </>
@@ -1261,6 +1258,7 @@ export function StudyView({
           <p className="soft">
             {engine?.name || "Stockfish"}
             {analysis && ", depth " + analysis.lines[0].depth}
+            {thinking && "…"}
           </p>
           {source}
         </Say>
@@ -1271,9 +1269,26 @@ export function StudyView({
             count={c.pv}
           />
         )}
-        {/* Without moves their place stays free. */}
-        {moves || <Rest>{null}</Rest>}
-        {course}
+        {moves || (
+          <Rest label="First moves">
+            {makeFen(p.toSetup()) === INITIAL_FEN &&
+              openers.map((m) => {
+                const list = sans(p, [m]);
+                return (
+                  <Row
+                    key={m}
+                    lead="1."
+                    note={spelled(named(names, list)?.name || "")}
+                    press={() => void move(m)}
+                  >
+                    {list[0]}
+                  </Row>
+                );
+              })}
+          </Rest>
+        )}
+        {/* Five lines leave no room for both. */}
+        {c.pv < 5 && course}
         {steer}
         {busy ? (
           running
@@ -1282,17 +1297,19 @@ export function StudyView({
             {back ? (
               back
             ) : resume ? (
-              <button className="go" onClick={() => run()}>
-                {resume}
-              </button>
+              <Go press={() => run()}>{resume}</Go>
             ) : (
               <>
-                <button onClick={() => editor(makeFen(p.toSetup()))}>
-                  Set up
-                </button>
-                <button className="go" disabled={!!end} onClick={onwards}>
+                {r ? (
+                  <button onClick={() => setTab("Coach")}>Coach</button>
+                ) : (
+                  <button onClick={() => editor(makeFen(p.toSetup()))}>
+                    Set up
+                  </button>
+                )}
+                <Go disabled={!!end} press={onwards}>
                   Play on
-                </button>
+                </Go>
               </>
             )}
           </div>
@@ -1323,10 +1340,14 @@ export function StudyView({
           running
         ) : (
           <div className="acts">
-            {back}
-            <button className={back ? "" : "go"} onClick={() => run()}>
-              Start review
-            </button>
+            {back ? (
+              <>
+                <button onClick={() => run()}>Start review</button>
+                {back}
+              </>
+            ) : (
+              <Go press={() => run()}>Start review</Go>
+            )}
           </div>
         )}
       </>
@@ -1358,10 +1379,17 @@ export function StudyView({
             );
             if (found) look(found.i);
           }}
-          claim={(own) => {
-            patch({ own });
-            setFlip(own === "Black");
-          }}
+          claim={
+            // A bot game and an account say it themselves.
+            s.match || s.source
+              ? undefined
+              : (side) => {
+                  // The same name once more takes it back.
+                  const own = side === s.own ? undefined : side;
+                  patch({ own });
+                  setFlip(own === "Black");
+                }
+          }
         />
         {busy ? (
           running
@@ -1377,16 +1405,11 @@ export function StudyView({
               </button>
             )}
             {s.report?.complete ? (
-              <button
-                className="go"
-                onClick={() => look((series[0] || own[0] || rows[0]).i)}
-              >
+              <Go press={() => look((series[0] || own[0] || rows[0]).i)}>
                 Start review
-              </button>
+              </Go>
             ) : (
-              <button className="go" onClick={() => run()}>
-                Resume review
-              </button>
+              <Go press={() => run()}>Resume review</Go>
             )}
           </div>
         )}
@@ -1434,11 +1457,11 @@ export function StudyView({
           <button onClick={() => browse("Best line", r.best.pv)}>
             Best line
           </button>
-          <button className="go" onClick={onward}>
+          <Go press={onward}>
             {at + 1 < plan.length || series.some((x) => x.i >= ply)
               ? "Next"
               : "Finish"}
-          </button>
+          </Go>
         </div>
       </>
     ) : (
@@ -1464,16 +1487,11 @@ export function StudyView({
           <div className="acts">
             {back ||
               (ply ? (
-                <button className="go" onClick={() => run()}>
-                  Resume review
-                </button>
+                <Go press={() => run()}>Resume review</Go>
               ) : (
-                <button
-                  className="go"
-                  onClick={() => (series[0] ? look(series[0].i) : jump(1))}
-                >
+                <Go press={() => (series[0] ? look(series[0].i) : jump(1))}>
                   Next
-                </button>
+                </Go>
               ))}
           </div>
         )}

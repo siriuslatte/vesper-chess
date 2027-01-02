@@ -18,7 +18,7 @@ The only network requests fetch opening lessons, puzzles, endgame verdicts, the 
 
 ## Built with AI
 
-Vesper was built with the help of AI. Nearly all of its code, tests and texts were written by AI coding assistants, Anthropic's Claude and OpenAI's GPT, directed and tried out by the project's owner. The logo, the bot portraits and the default piece images were drawn or generated with AI tools as well.
+Vesper was built with the help of AI. Nearly all of its code, tests and texts were written by AI coding assistants, Anthropic's Claude and OpenAI's GPT, directed and tried out by the project's owner. The logo, the coach and the default piece images were drawn or generated with AI tools as well.
 
 Use it with that in mind. Every change is tested, but no person has read every line. The numbers it shows, such as accuracy, game rating and bot ratings, are estimates of this project. Vesper is an independent project and is not affiliated with Chess.com or Lichess.
 

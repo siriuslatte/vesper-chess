@@ -37,7 +37,7 @@ import { ownRows, slips, takenUp } from "../src/mistakes";
 import { cost, planned, premoves } from "../src/premove";
 import { played } from "../src/progress";
 import { rivalById, rivals } from "../src/rivals";
-import { describe } from "../src/shelf";
+import { describe, playedOn } from "../src/shelf";
 import type { Study } from "../src/store";
 import {
   answer,
@@ -475,10 +475,7 @@ test("the library shows the day a game was played, whatever its tag says", () =>
           : next(url, context),
     });
     try {
-      const { createElement } = await import("react"),
-        { renderToStaticMarkup } = await import("react-dom/server"),
-        { Library } = await import("../src/library"),
-        { dateOf } = await import("../src/panels");
+      const { dateOf } = await import("../src/panels");
       const pgn = '[Date "2026.12.24"]\n[Result "1-0"]\n\n1. e4 1-0',
         card = (more: Partial<Study>) => {
           const s: Study = {
@@ -490,19 +487,7 @@ test("the library shows the day a game was played, whatever its tag says", () =>
             date: Date.now(),
             ...more,
           };
-          const day = renderToStaticMarkup(
-            createElement(Library, {
-              items: [s],
-              book: "",
-              theme: { images: {} } as never,
-              me: "",
-              queue: { left: 0, on: false },
-              open() {},
-              add() {},
-              change() {},
-              erase() {},
-            }),
-          ).match(/moves · (\w+ \d+)/)?.[1];
+          const day = playedOn(describe(s, "", ""));
           // The review of the game says the same.
           assert.equal(dateOf(parseGames(pgn)[0], s), day + ", 2026");
           return day;

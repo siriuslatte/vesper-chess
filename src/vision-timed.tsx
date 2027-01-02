@@ -203,7 +203,8 @@ export function Timed({
     ),
     // Among a few of them the longest look says nothing.
     compares = drill === "squares" && right.length > 7,
-    hops = hopsTo(way).get(at) || 0,
+    // The last one stays until the next way is there.
+    hops = hopsTo(way).get(at) || 1,
     unit = drill === "squares" ? "square" : "point",
     // Full squares move up by a line, so there is always one to fill.
     from = ROW * Math.max(0, Math.floor(answers.length / ROW) - LINES + 1);

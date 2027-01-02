@@ -219,7 +219,8 @@ export type Target =
   | { room: "insights"; tab: InsightTab }
   | { room: "puzzles"; theme: string }
   | { room: "endgames"; lesson?: string }
-  | { room: "openings" }
+  /** With a line to begin with, by its id, or just the page. */
+  | { room: "openings"; line?: string }
   | { room: "bots" }
   | { room: "review"; id: string }
   | { room: "library"; tab: "new" | "all" };

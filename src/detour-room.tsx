@@ -283,13 +283,11 @@ function Round({
           : clean === marks.length
             ? "You knew what to do without the book"
             : clean + " of " + marks.length + " at the first try"
-        : busy
-          ? "Let me look at that…"
-          : met
-            ? foe + " leaves your line with " + turn.san
-            : mine
-              ? "Your move"
-              : undefined,
+        : met
+          ? foe + " leaves your line with " + turn.san
+          : mine
+            ? "Your move"
+            : undefined,
     );
   useKeys({ Escape: leave, Enter: over ? again : undefined });
   async function show() {
@@ -336,7 +334,7 @@ function Round({
             }
           />
         }
-        title={title || ""}
+        title={busy ? "Let me look at that…" : title || ""}
         news={title}
         foot={spelled(line.drill.name)}
       >
@@ -348,8 +346,8 @@ function Round({
             </p>
           ) : (
             <>
-              {said && <Verdict {...said} />}
               {met && !busy && <p>{note}</p>}
+              {said && <Verdict {...said} />}
             </>
           )}
         </div>

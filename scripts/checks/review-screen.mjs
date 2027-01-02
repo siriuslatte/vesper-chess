@@ -467,7 +467,7 @@ export default async function check(t) {
     await page
       .locator("[data-square=d1]")
       .evaluate((x) => x.style.backgroundImage),
-    /225, 116, 87/,
+    /213, 82, 76/,
   );
   // No arrow over the move that was played, when nothing was better.
   assert.equal(await arrows.count(), 0);

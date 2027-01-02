@@ -41,11 +41,13 @@ export function Hangs(props: Props) {
   );
 }
 const counts = ["No", "One", "Two", "Three", "Four"];
-/** "Knight on f5", or several of them. */
+/** "Knight on f5", or two of them. More are only counted. */
 const named = ({ spot, left }: Missed) => {
-  const text = left
-    .map((s) => spot.p.board.getRole(s) + " on " + sq(s))
-    .join(", ");
+  const list = left.map((s) => spot.p.board.getRole(s) + " on " + sq(s)),
+    text =
+      list.length > 2
+        ? list[0] + " and " + (list.length - 1) + " more"
+        : list.join(", ");
   return text[0].toUpperCase() + text.slice(1);
 };
 const reasons = ({ spot, left }: Missed) =>

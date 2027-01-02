@@ -153,6 +153,8 @@ type Props = {
   items: Study[];
   /** The student's name in imported games, if known. */
   me: string;
+  /** A learned line to review right away. */
+  today?: string;
 };
 /** An opening with every named variation in it. */
 type Shelf = { title: string; course?: Course; list: Named[] };
@@ -250,6 +252,7 @@ export function Openings({
   spar,
   items,
   me,
+  today,
 }: Props) {
   const all = useMemo(() => catalog(book), [book]);
   const families = useMemo(() => {
@@ -276,12 +279,20 @@ export function Openings({
   const [page, turnTo] = useState<{ shelf: Shelf; drill: Drill } | undefined>(
     found && { shelf: shelfOf(found.name), drill: drillOf(found, side) },
   );
-  const [session, setSession] = useState<{
-    drill: Drill;
-    lesson?: Lesson;
-    learn: boolean;
-    run: number;
-  }>();
+  const [session, setSession] = useState<
+    | {
+        drill: Drill;
+        lesson?: Lesson;
+        learn: boolean;
+        run: number;
+      }
+    | undefined
+  >(
+    // Home sends the line that is due today.
+    today && saved.extra[today]
+      ? { drill: saved.extra[today], learn: false, run: 0 }
+      : undefined,
+  );
   const [detour, surprise] = useState<Known>();
   // Each start is a new run. Saving progress must not restart the lesson.
   const runs = useRef(0);
@@ -1740,9 +1751,9 @@ function Session({
                   </b>{" "}
                   {sentence(foeText.text)}
                   <span className="more">
-                    {foeText.text.slice(sentence(foeText.text).length)}
-                  </span>{" "}
-                  <Credit page={foeText.page} />
+                    {foeText.text.slice(sentence(foeText.text).length)}{" "}
+                    <Credit page={foeText.page} />
+                  </span>
                 </p>
               )}
             </div>
