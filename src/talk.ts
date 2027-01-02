@@ -101,6 +101,8 @@ export type Scene = {
   plan?: string;
   /** The whole game, to know what came before and what came of it. */
   rows?: Row[];
+  /** The first move the two played themselves, in a game taken up later. */
+  from?: number;
   history?: Chess[];
   /**
    * "short" leaves out what became of the game, for a move tried in an
@@ -2764,7 +2766,7 @@ export function talk(s: Scene): Talk {
     // The same slip before, in this game.
     let times = 1;
     if (s.history)
-      for (const x of rows.slice(0, r.i))
+      for (const x of rows.slice(s.from ?? 0, r.i))
         if (
           x &&
           x.white === r.white &&

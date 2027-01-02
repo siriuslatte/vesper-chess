@@ -272,6 +272,7 @@ export function StudyView({
           : undefined,
       plan: last ? handOver(p, student, course) : undefined,
       rows,
+      from: s.match?.from,
       history: main.history,
       clock:
         control && before !== undefined && left !== undefined
@@ -296,7 +297,14 @@ export function StudyView({
           result: g.headers.get("Result"),
           opening: op && familyOf(op),
         }),
-      [game, you, shown?.complete && shown, seen >> 4],
+      [
+        game,
+        you,
+        // It is told once more when every move has had its first look, and
+        // when the review was paused.
+        (shown?.complete || !stage) && shown,
+        seen < length ? seen >> 4 : -1,
+      ],
     );
   const reviewMode = tab !== "Analysis";
   // Earlier games of the student. The latest are enough to remember.
@@ -320,6 +328,7 @@ export function StudyView({
         white: you === "white",
         rows,
         fen: main.root.fen === INITIAL_FEN ? undefined : main.root.fen,
+        from: s.match?.from,
       }),
       [s.id, you, rows, main],
     ),
@@ -464,11 +473,12 @@ export function StudyView({
       if (job.current === id || !job.current) front.current = false;
     }
   }
+  // Opening a game is looking at its review, also when it gets ready here.
   useEffect(() => {
-    const old = s.report;
-    // Opening a game is looking at its review.
     if (s.fresh) patch({ fresh: false });
-    if (old?.complete && !s.example) looked(s.id);
+    if (s.report?.complete && !s.example) looked(s.id);
+  }, [s.fresh, s.report?.complete]);
+  useEffect(() => {
     const first = onOpening(s, c);
     if (first) run(first);
     return () => {
@@ -518,7 +528,8 @@ export function StudyView({
     return () => clearTimeout(timer);
   }, [path, tab, c, env.paths, line?.title, retry]);
   function reset() {
-    counter.current++;
+    // Only a try in practice is dropped. The look at this position goes on.
+    if (retry) counter.current++;
     setRetry(false);
     prove(undefined);
     setHint("");
@@ -541,6 +552,11 @@ export function StudyView({
   }
   function go(to: number[], keepAuto = false) {
     reset();
+    if (to !== path) {
+      // What the engine said belongs to the position before.
+      counter.current++;
+      result(undefined);
+    }
     setPath(to);
     if (keepAuto) setAuto(true);
   }
@@ -633,10 +649,15 @@ export function StudyView({
     });
   }
   /** The evaluation of the line the board shows. */
-  const scoreOf = (moves: string[]) =>
-    r && ([moves[0] === r.actual.pv[0] ? r.actual : r.best, r.white] as const);
+  const scoreOf = (moves: string[]): Playback["score"] =>
+    r &&
+    (r.threat && moves.slice(1).join() === r.threat.pv.join()
+      ? // A trap has a value of its own, one move later and for the other side.
+        [r.threat, !r.white, -1]
+      : [moves[0] === r.actual.pv[0] ? r.actual : r.best, r.white]);
   /** A move the coach names, shown on the board while he goes on. */
-  const point: typeof browse = (_title, moves, _offset, step = 1) =>
+  const point: typeof browse = (_title, moves, _offset, step = 1) => {
+    setAuto(false);
     setLine({
       title: plan[at].name,
       base: path.slice(0, ply - 1),
@@ -647,6 +668,7 @@ export function StudyView({
       guided: true,
       score: scoreOf(moves),
     });
+  };
   /** Goes to a move with the coach beside it. */
   function look(i: number) {
     go(pathAt(i + 1));

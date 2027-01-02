@@ -159,7 +159,9 @@ function Lobby({
           ) : drill === "colors" ? (
             <Halves />
           ) : drill === "knight" ? (
+            // Each picture is a board of its own, so none of them is a move.
             <Field
+              key="knight"
               {...{ skin, flip }}
               grid={Grid.empty()}
               walker={{ square: flip ? "g8" : "b1", k: flip ? "n" : "N" }}
@@ -167,7 +169,7 @@ function Lobby({
               goal={flip ? "c3" : "f6"}
             />
           ) : (
-            <Field {...{ skin, flip }} grid={middlegame} />
+            <Field key="follow" {...{ skin, flip }} grid={middlegame} />
           )}
         </button>
       }

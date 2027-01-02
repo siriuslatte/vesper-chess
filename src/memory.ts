@@ -20,7 +20,13 @@ export type Memory = {
   good?: boolean;
 };
 /** A game as far as the memory needs it. */
-export type Now = Pick<Played, "id" | "date" | "white" | "rows" | "fen">;
+export type Now = Pick<Played, "id" | "date" | "white" | "rows" | "fen"> & {
+  /** The first move the two played themselves, in a game taken up later. */
+  from?: number;
+};
+/** What the student did in it, without the moves from before it was taken up. */
+const own = (now: Now) =>
+  cases(now as Played).filter((c) => c.i >= (now.from ?? 0));
 const WEEK = 7 * 864e5,
   LAST = 20;
 const nth =
@@ -76,7 +82,7 @@ export function remember(
   const past = before(games, now);
   if (!past.length) return;
   const all = past.flatMap(cases).reverse(),
-    here = cases(now as Played),
+    here = own(now),
     slip = here.find((c) => c.i === r.i);
   if (slip) {
     const same = all.filter((c) => c.kind === slip.kind),
@@ -127,12 +133,16 @@ const square = (s: string) => s.charCodeAt(0) - 97 + 8 * (+s[1] - 1);
 export function growth(games: Played[], now: Now): string {
   const past = before(games, now),
     w = weaknesses(past).find((x) => things[x.kind]);
-  if (!w || now.rows.filter((r) => r.white === now.white).length < 20)
+  if (
+    !w ||
+    now.rows.filter((r) => r.white === now.white && r.i >= (now.from ?? 0))
+      .length < 20
+  )
     return "";
   // Something that goes wrong now and then says little when it does not.
   if (past.filter((g) => cases(g).some((c) => c.kind === w.kind)).length < 3)
     return "";
-  const n = cases(now as Played).filter((c) => c.kind === w.kind).length,
+  const n = own(now).filter((c) => c.kind === w.kind).length,
     was = often(w.kind, past);
   if (!was) return "";
   return n ? was + " It happened again here." : was + " Not once in this one.";

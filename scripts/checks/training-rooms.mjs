@@ -82,6 +82,8 @@ export default async function check({
   };
   await room("Puzzles");
   await mode("What hangs here?").waitFor();
+  // The list stands there while the first puzzle is still on its way.
+  await page.locator("[data-task]").waitFor();
   await fits("puzzles");
   // A round begins with a click on the board. Giving up shows what hangs.
   await mode("What hangs here?").click();

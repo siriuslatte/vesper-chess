@@ -21,7 +21,8 @@ function issueOf(fen: string) {
       return "Move the pawns off the last ranks";
     if (x.includes("six FEN")) return "The FEN is not complete";
     if (x.includes("Castling")) return "Castling needs king and rook at home";
-    if (x.includes("En passant")) return "En passant does not fit this position";
+    if (x.includes("En passant"))
+      return "En passant does not fit this position";
     return "This position cannot happen";
   }
 }

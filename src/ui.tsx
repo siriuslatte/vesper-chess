@@ -752,7 +752,13 @@ function App({ initial, env, restored, first }: Start) {
               save={(what) =>
                 what === "review"
                   ? exportGame()
-                  : void download(what === "original" ? s.original : s.pgn)
+                  : // A game recorded on the board began without any moves.
+                    void download(
+                      what === "original" &&
+                        parseGames(s.original)[0].moves.children.length
+                        ? s.original
+                        : s.pgn,
+                    )
               }
               editor={(fen) => {
                 setEditorFen(fen);

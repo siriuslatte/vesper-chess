@@ -101,6 +101,14 @@ export default async function check(t) {
     wrong = page.locator(".verdict.wrong");
   await size(...sizes[1]);
 
+  // Home shows a board for each task. Another picture is no move.
+  for (const task of ["Opening", "Endgame"]) {
+    const row = group("Today").locator(".entry", { hasText: task });
+    await row.click();
+    await row.and(page.locator("[aria-current]")).waitFor();
+  }
+  assert.deepEqual(await heard(), [], "Another task on Home is silent");
+
   // The volume, with something to hear when it changes.
   await button("Settings").click();
   const toggle = page.getByRole("switch", { name: "Sounds" });

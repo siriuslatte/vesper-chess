@@ -19,7 +19,7 @@ import {
 import { lessons, upNext } from "./endings";
 import { Face, Poster } from "./figures";
 import { ofToday, truths } from "./greeting";
-import { INITIAL_FEN, position } from "./game";
+import { INITIAL_FEN, makeFen, position } from "./game";
 import { unseen } from "./inbox";
 import { Go, Rest, Row, Rows, Say, Stage, useColors } from "./kit";
 import { levelOf } from "./ladder";
@@ -296,7 +296,13 @@ export function Today({
     </Stage>
   );
   const board = (p = position(INITIAL_FEN), flip = false, more = {}) => (
-    <Board grid={p.board} theme={skin} {...{ flip, ...more }} />
+    // Each picture is a board of its own, so going to another is no move.
+    <Board
+      key={makeFen(p.toSetup())}
+      grid={p.board}
+      theme={skin}
+      {...{ flip, ...more }}
+    />
   );
   const act = (name: string, press: () => void) => (
     <Go press={press}>{name}</Go>
