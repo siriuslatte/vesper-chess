@@ -209,7 +209,7 @@ const gist = (text: string) => {
         "$1",
       );
 };
-/** The move that gives a line its name, "3… Bc5". */
+/** The move that gives a line its name, "3... Bc5". */
 const last = (sans: string[]) => inLine(sans.slice(-1), sans.length - 1);
 // People reach some lines far more often than others. It takes a moment to
 // count, so every line is counted once.

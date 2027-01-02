@@ -10,7 +10,7 @@ import { Guide } from "./coach";
 import { Man } from "./figures";
 import { heard } from "./hear";
 import { sans, sq } from "./game";
-import { Say, Stage, Track, useKeys } from "./kit";
+import { Go, Say, Stage, Track, useKeys } from "./kit";
 import { ScoreSheet } from "./score";
 import { sound } from "./sound";
 import { Field, type Mark } from "./vision-board";
@@ -199,16 +199,7 @@ export function Follow({
     setStep(0);
     setPhase("moves");
   };
-  useKeys({
-    Escape: leave,
-    Enter: {
-      look: now && hide,
-      moves: undefined,
-      ask: undefined,
-      told: next,
-      done: again,
-    }[phase],
-  });
+  useKeys({ Escape: leave });
   const won = games.filter((g) => g.ok).length,
     verdict = useVerdict(longest > before, !won),
     length = now?.sans.length || level,
@@ -322,7 +313,7 @@ export function Follow({
             <Call>{now!.sans[step - 1]}</Call>
           </>
         )}
-        <p aria-live="polite">
+        <p>
           {phase === "done"
             ? (won ? verdict : "The next games will be shorter.") +
               " " +
@@ -397,28 +388,22 @@ export function Follow({
           Board vision
         </button>
         {phase === "done" ? (
-          <button className="go" autoFocus onClick={again}>
+          <Go eager press={again}>
             Play again
-          </button>
+          </Go>
         ) : phase === "told" ? (
           <>
             <button disabled={show !== undefined} onClick={() => setShow(0)}>
               Replay
             </button>
-            <button className="go" onClick={next}>
-              {games.length >= GAMES ? "Finish" : "Next"}
-            </button>
+            <Go press={next}>{games.length >= GAMES ? "Finish" : "Next"}</Go>
           </>
         ) : phase === "look" ? (
-          <button key="hide" className="go" disabled={!now} onClick={hide}>
+          <Go disabled={!now} press={hide}>
             Hide the pieces
-          </button>
+          </Go>
         ) : (
-          <button
-            key="show"
-            disabled={phase !== "ask"}
-            onClick={() => judge(false, "")}
-          >
+          <button disabled={phase !== "ask"} onClick={() => judge(false, "")}>
             Show me
           </button>
         )}

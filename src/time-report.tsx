@@ -175,11 +175,10 @@ function Report({
       rush: true,
       long: x.long.length > 0,
     };
-  const [topic, turn] = useState(
-      place.topic && there[place.topic]
-        ? place.topic
-        : (Object.keys(there) as Topic[]).find((t) => there[t])!,
-    ),
+  const first = (Object.keys(there) as Topic[]).find((t) => there[t])!,
+    [chosen, turn] = useState(place.topic || first),
+    // With other games a row can lose its answer.
+    topic = there[chosen] ? chosen : first,
     [at, look] = useState(place.at),
     [all, showAll] = useState(false);
   const pick = (i?: number) => look((place.at = i)),
@@ -189,8 +188,9 @@ function Report({
     };
   // The part of the game with the most time, and the pace that fails the most.
   const top = (values: number[]) => values.indexOf(Math.max(...values)),
-    phase = x.phases[at ?? top(x.phases.map((p) => p.share))],
-    pace = x.paces[at ?? top(x.paces.map((p) => p.me.rate ?? -1))];
+    phase = x.phases[at ?? -1] ?? x.phases[top(x.phases.map((p) => p.share))],
+    pace =
+      x.paces[at ?? -1] ?? x.paces[top(x.paces.map((p) => p.me.rate ?? -1))];
   /** What the board can show: a few moves, or two games too few for a chart. */
   const moments: (Think | Low)[] =
       topic === "rush"
@@ -729,7 +729,7 @@ function Course({ points }: { points: Point[] }) {
           }[e.key];
           if (!step) return;
           e.preventDefault();
-          look(Math.max(0, Math.min(last, (at ?? last) + step)));
+          look(Math.max(0, Math.min(last, spot + step)));
         }}
       >
         <svg viewBox="0 0 800 800" aria-hidden>

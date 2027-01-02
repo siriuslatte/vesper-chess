@@ -91,7 +91,8 @@ export function Today({
   const [now, tell] = useState(() => clock());
   useEffect(() => ticking(tell), []);
   // Whatever is solved here changes what is left.
-  const [count, again] = useState(0);
+  const [count, again] = useState(0),
+    [picked, pick] = useState<Step["id"]>();
   const games = useMemo(() => played(items, me), [items, me]),
     all = useMemo(() => slips(items, me), [items, me]),
     usual = useMemo(() => usualRating(items, me), [items, me]),
@@ -114,7 +115,8 @@ export function Today({
         readAim(localStorage.getItem("plan")),
         day,
         problems,
-        today.puzzles > 0,
+        // A review does not change the theme of what was chosen.
+        today.puzzles > 0 || picked === "puzzles",
       ),
       due = dueSlips(all, loadBook("slips")),
       news = unseen(items),
@@ -196,15 +198,14 @@ export function Today({
       facts: truths({ games, items, log, kept, problems }),
       weak: problems.find((w) => w.theme === aim.theme),
     };
-  }, [items, games, all, problems, usual, now, count]);
+  }, [items, games, all, problems, usual, now, count, picked]);
   // The goal of a day does not change once it was shown.
   useEffect(() => {
     try {
       localStorage.setItem("plan", JSON.stringify(x.aim));
     } catch {}
   }, [x.aim.day, x.aim.theme]);
-  const [picked, pick] = useState<Step["id"]>(),
-    { tasks } = x,
+  const { tasks } = x,
     // What was wished for on the first day comes first until there are games.
     first =
       tasks.find((t) => t.left && t.id === "game" && x.waits) ||
@@ -234,14 +235,16 @@ export function Today({
         }}
       />
     );
+  const alone =
+    !items.some((s) => !s.example && !s.match) && !linked.accounts.length;
   const rows = (
-    <Rows tall label="Today">
-      {!items.some((s) => !s.example && !s.match) &&
-        !linked.accounts.length && (
-          <Row lead={<Icon name="add" />} note="Chess.com, Lichess" press={add}>
-            Add your games
-          </Row>
-        )}
+    // Six high rows would push the buttons below them out of the window.
+    <Rows tall={tasks.length + +alone < 6} label="Today">
+      {alone && (
+        <Row lead={<Icon name="add" />} note="Chess.com, Lichess" press={add}>
+          Add your games
+        </Row>
+      )}
       {tasks.map((t) => (
         <Row
           key={t.id}
@@ -259,7 +262,8 @@ export function Today({
   if (at && exercise)
     return (
       <Puzzles
-        key={at.id}
+        // Another theme brings other puzzles.
+        key={at.id === "puzzles" ? at.id + " " + x.aim.theme : at.id}
         {...{ skin, items, me, analyze }}
         start={at.go}
         watch={(id, ply) => {
@@ -284,9 +288,8 @@ export function Today({
     words: ReactNode,
     acts: ReactNode,
     who?: ReactNode,
-    meter?: ReactNode,
   ) => (
-    <Stage name="home" {...{ field, meter, colors }}>
+    <Stage name="home" {...{ field, colors }}>
       <Say {...{ who, title }}>{words}</Say>
       {rows}
       <div className="acts">{acts}</div>
@@ -340,7 +343,6 @@ export function Today({
         (onMove(m) === m.side ? "Your move." : bot.name + " to move."),
       act("Resume", () => go({ room: "bots" })),
       <Face id={bot.id} />,
-      <div className="meter blank" />,
     );
   }
   if (at?.go.room === "review" && x.review) {

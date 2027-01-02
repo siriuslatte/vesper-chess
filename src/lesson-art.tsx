@@ -50,7 +50,7 @@ const scenes: Record<string, string> = {
     put("bP", 400, 345, 0.9) +
     put("bP", 535, 480, 0.9) +
     put("bP", 680, 345, 0.9) +
-    put("bB", 535, 650, 1.2),
+    put("bB", 535, 680, 0.95),
   // A bishop behind its own pawns.
   french:
     put("bB", 570, 510, 2.2) +
@@ -65,13 +65,13 @@ const scenes: Record<string, string> = {
   pirc:
     put("wP", 260, 360, 1.3) +
     put("wP", 480, 360, 1.3) +
-    put("bN", 560, 600, 1.75),
+    put("bN", 625, 635, 1.45),
   "kings-indian": put("bB", 400, 480, 2.4),
   // The knight cannot move, as the king is behind it.
   nimzo:
-    put("bB", 175, 350, 1.4) +
-    put("wN", 400, 480, 1.4) +
-    put("wK", 625, 610, 1.4),
+    put("bB", 160, 400, 1.2) +
+    put("wN", 400, 515, 1.2) +
+    put("wK", 640, 630, 1.2),
   qgd: put("bP", 545, 400, 1.9) + put("bP", 270, 580, 1.9),
   // The same wall, but the bishop is outside.
   slav:

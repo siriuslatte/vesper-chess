@@ -385,11 +385,10 @@ export default async function check(t) {
   assert.equal(await today.getAttribute("data-day"), key(now.getDate()));
   assert.ok(await button("Week after").isDisabled());
   await pictures("week-now", await weekly());
-  // A week without a puzzle asks for one and draws no empty chart.
+  // A week without a puzzle asks for one.
   assert.equal(await line(row("Puzzles")), "Puzzles Solve puzzles");
   await row("Puzzles").click();
   await page.locator(".stage.puzzles").waitFor();
-  assert.equal(await columns("Puzzles by day").count(), 0);
   await week();
   await rows.first().click();
   await button("Week before").click();
@@ -455,6 +454,12 @@ export default async function check(t) {
     "Sat: 10 solved, 4 failed",
     "Sun: 0 solved, 0 failed",
   ]);
+  // A week without a puzzle shows its days and draws no empty chart.
+  await act("This week").click();
+  await today.waitFor();
+  assert.equal(await columns("Puzzles by day").count(), 0);
+  await chosen(rows.first());
+  await button("Week before").click();
   await row("Days trained").click();
   assert.deepEqual(await titles(columns("Training").locator("[title]")), [
     "Puzzles 40",
@@ -634,7 +639,7 @@ export default async function check(t) {
   assert.equal(await line(title), "I haven’t looked at these games yet");
   await number("elo")();
   assert.equal(await line(title), "No rating in these games");
-  assert.match(await line(tile("games")), /^1 Games?$/);
+  assert.match(await line(tile("games")), /^1 Game$/);
   await pictures("bots", {
     elo: number("elo"),
     accuracy: number("accuracy"),

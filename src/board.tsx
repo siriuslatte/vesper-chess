@@ -109,10 +109,24 @@ function useTyping(
     now.current = to;
     show(to);
   };
+  // A whole move is played with its last letter. An Enter right behind it still
+  // belongs to the move, and not to the yellow thing of the room.
+  const sent = useRef(-Infinity);
   function enter(uci: string) {
     set("");
+    sent.current = performance.now();
     send(uci);
   }
+  useEffect(() => {
+    const late = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || performance.now() - sent.current > 700) return;
+      sent.current = -Infinity;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", late, true);
+    return () => window.removeEventListener("keydown", late, true);
+  }, []);
   useLayoutEffect(() => {
     if (!open) {
       if (now.current) set("");

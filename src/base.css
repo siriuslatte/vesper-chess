@@ -271,9 +271,6 @@ small {
 .night .meter > i {
   background: #3d4244;
 }
-.meter.blank {
-  background: none;
-}
 .panel {
   position: absolute;
   inset: var(--bar) 0 0 var(--side);

@@ -3,12 +3,12 @@
 // others from the puzzle set and the same games. The rules are in scan.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { parseBoardFen } from "chessops/fen";
-import type { Theme as Skin } from "./art";
+import { Icon, type Theme as Skin } from "./art";
 import { Board } from "./board";
 import { Squares } from "./chart";
 import { Guide } from "./coach";
 import { play, sans } from "./game";
-import { Say, Stage, useKeys } from "./kit";
+import { Go, Say, Stage, useKeys } from "./kit";
 import { note } from "./progress";
 import {
   cases,
@@ -149,14 +149,17 @@ function Round({
     [step, setStep] = useState(1),
     [own, setOwn] = useState<string>(),
     [marks, mark] = useState<boolean[]>([]),
-    [head, setHead] = useState("");
-  const now = list[Math.min(at, list.length - 1)],
+    [head, setHead] = useState(""),
+    // At the end, a position that is on the board again.
+    [look, setLook] = useState<number>();
+  const now = list[look ?? Math.min(at, list.length - 1)],
     over = at >= list.length,
+    told = phase === "told" || look !== undefined,
     line = useMemo(() => unfold(now.puzzle)!, [now]),
     total = now.tactic ? now.puzzle.moves.length : 1,
     base = line.history[Math.min(step, total)],
     memory = useRef(kept),
-    told = useMemo(() => (phase === "told" ? verdict(now) : ""), [phase, now]);
+    why = useMemo(() => (told ? verdict(now) : ""), [told, now]);
   const p = useMemo(() => {
     if (!own) return base;
     const q = base.clone();
@@ -211,10 +214,7 @@ function Round({
     setOwn(undefined);
     setHead("");
   }
-  useKeys({
-    Escape: leave,
-    Enter: over ? again : phase === "told" ? next : undefined,
-  });
+  useKeys({ Escape: leave });
   const score = marks.filter(Boolean).length,
     past = over ? saved().recent.tactic : undefined,
     // Which of the two kinds the wrong answers were about.
@@ -230,7 +230,7 @@ function Round({
           data-task={over ? undefined : now.id}
           data-phase={over ? "over" : phase}
         >
-          {past && past.length > 1 ? (
+          {past && past.length > 1 && !told ? (
             <Past values={past} most={LENGTH} />
           ) : (
             <Board
@@ -242,7 +242,7 @@ function Round({
               last={own || now.puzzle.moves[step - 1]}
               move={phase === "play" && step % 2 ? move : undefined}
               arrows={
-                phase === "told" && now.tactic && step < total && !own
+                told && now.tactic && step < total && !own
                   ? [now.puzzle.moves[step]]
                   : []
               }
@@ -282,8 +282,9 @@ function Round({
           )
         }
       >
-        <p aria-live="polite">
-          {over
+        {told
+          ? why
+          : over
             ? jumpy > blind
               ? "You saw ghosts more often than you missed something."
               : blind > jumpy
@@ -291,16 +292,29 @@ function Round({
                 : score === list.length
                   ? "Not one wrong. That is how it is done."
                   : "Even on both sides. Keep at it."
-            : phase === "told"
-              ? told
-              : phase === "ask" && "Is there something to win?"}
-        </p>
+            : phase === "ask" && "Is there something to win?"}
       </Say>
-      <Results
-        marks={marks}
-        size={list.length}
-        now={!over && phase !== "told"}
-      />
+      {over ? (
+        <div
+          className="track"
+          role="group"
+          aria-label={score + " of " + list.length + " right"}
+        >
+          {marks.map((ok, i) => (
+            <button
+              key={i}
+              data-mark={ok ? "right" : "wrong"}
+              aria-label={"Position " + (i + 1) + (ok ? ", right" : ", wrong")}
+              aria-pressed={i === look}
+              onClick={() => setLook(i === look ? undefined : i)}
+            >
+              <Icon name={ok ? "check" : "close"} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Results marks={marks} size={list.length} now={phase !== "told"} />
+      )}
       {/* The best result of this room may be another one at the end. */}
       <div className="ways" key={+over}>
         {modes}
@@ -309,21 +323,15 @@ function Round({
         <button title="All exercises" onClick={leave}>
           Puzzles
         </button>
+        {told && now.study && (
+          <button onClick={() => watch(now.study!, now.ply!)}>Open game</button>
+        )}
         {over ? (
-          <button className="go" autoFocus onClick={again}>
+          <Go key="again" eager press={again}>
             Play again
-          </button>
+          </Go>
         ) : phase === "told" ? (
-          <>
-            {now.study && (
-              <button onClick={() => watch(now.study!, now.ply!)}>
-                Open game
-              </button>
-            )}
-            <button className="go" onClick={next}>
-              Next
-            </button>
-          </>
+          <Go press={next}>Next</Go>
         ) : phase === "play" ? (
           <button
             disabled={step % 2 === 0}

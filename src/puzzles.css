@@ -12,8 +12,8 @@
   flex: 0 0 10%;
 }
 /* What is below always ends where the ways to train do. It gives way when the
-   coach has more to say. */
-.puzzles > .panel > .say {
+   coach has more to say. On Home nothing does, so there his words scroll. */
+.puzzles:not(.home) > .panel > .say {
   flex-shrink: 0;
 }
 .puzzles .below {

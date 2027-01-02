@@ -238,13 +238,15 @@ export function WeekPage({
     if (now === "accuracy") {
       if (sum.accuracy === undefined)
         return judged
-          ? sum.reviewed
-            ? {
-                title: count(sum.reviewed, "reviewed game"),
-                text: "Review three, and I can tell you more.",
-                need: ask,
+          ? ask && !sum.reviewed
+            ? { ...ask, need: ask }
+            : {
+                title: sum.reviewed
+                  ? count(sum.reviewed, "reviewed game")
+                  : "Too few reviews",
+                text: "An average takes three of them.",
+                need: ask || review,
               }
-            : { title: "Nothing reviewed", ...ask, need: ask }
           : {
               title: sum.games ? count(sum.games, "game") : ask!.title,
               text:
@@ -427,7 +429,7 @@ export function WeekPage({
             most={below(x.rated.map((g) => g.rating))}
             show={(v) => String(round(v))}
             list={x.rated.map((g) => ({
-              name: g.foe.length > 12 ? g.foe.slice(0, 11) + "…" : g.foe,
+              name: g.foe,
               value: g.rating,
               title: result(g) + ", rating " + round(g.rating!),
             }))}

@@ -114,7 +114,11 @@ export function Settings(props: SettingsProps) {
                 label="Pages"
                 value={page}
                 options={pages.map((p) => [p, p])}
-                choose={choose}
+                choose={(to) => {
+                  // The focus has no reason to go back to a button of the page.
+                  if (!work) backup.used.current = "";
+                  choose(to);
+                }}
               />
             )}
             {sub === "images" ? (

@@ -348,17 +348,25 @@ export function Library({
   );
   // The game that was open may stand further down than the list begins with.
   useLayoutEffect(() => {
-    if (place >= more && place < FAR) show(place + SHOWN);
-    else if (place >= FAR) choose(undefined);
+    if (place >= FAR) choose(order[0].s.id);
+    else if (place >= more) show(place + SHOWN);
   }, []);
   const seen = useMemo(() => scene(now), [now]),
     colors = useColors(now?.s.match?.bot);
   // Another choice of games is read from its first one.
   const box = useRef<HTMLDivElement>(null),
     came = useRef(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     box.current?.scrollTo(0, 0);
   }, [view]);
+  // The list holds on to the row at its top. A new line above it would hide.
+  const top = !!trouble + "," + cards.some((c) => c.s.fresh);
+  useEffect(() => {
+    const list = box.current;
+    if (!list || place || list.scrollTop > list.clientHeight / 2) return;
+    const frame = requestAnimationFrame(() => list.scrollTo(0, 0));
+    return () => cancelAnimationFrame(frame);
+  }, [top]);
   function done() {
     pick(new Set());
     ask(false);
@@ -420,7 +428,7 @@ export function Library({
     if (came.current || document.activeElement?.closest(".game"))
       row.querySelector<HTMLElement>(".name")!.focus({ preventScroll: true });
     came.current = false;
-  }, [now?.s.id]);
+  }, [now?.s.id, place < more]);
   // Another line above or below the list makes it shorter. The game that the
   // buttons are about stays in sight, and the high row is not cut in two.
   const frame = useFrame();

@@ -195,6 +195,10 @@ time {
 .transport > button:enabled:hover {
   background: var(--tile2);
 }
+/* A message leaves the arrows alone. */
+.review ~ .toast {
+  bottom: calc(var(--rank) + var(--half));
+}
 /* The next thing to do comes into being. */
 .acts > .filling {
   flex: 0 0 50%;
@@ -245,6 +249,7 @@ time {
   scrollbar-width: none;
 }
 .tries > span {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 0.25rem;

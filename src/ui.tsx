@@ -115,11 +115,12 @@ function App({ initial, env, restored, first }: Start) {
   const [aim, setAim] = useState<Target>();
   const [chosen, setChosen] = useState(localStorage.getItem("me") || "");
   const [watching, watch] = useState(false);
-  /** The game the list begins with, right after it was open. */
+  /** The game the list begins with, after it was open. */
   const was = useRef<string>(undefined);
   function destination(to: Room) {
     localStorage.setItem("screen", to);
-    was.current = room === "review" ? id : undefined;
+    if (room === "review") was.current = id;
+    else if (room === "library") was.current = undefined;
     if (to !== "openings") setEntry(undefined);
     enter(to);
     show("");
@@ -259,6 +260,10 @@ function App({ initial, env, restored, first }: Start) {
       const exercise = ".stage.home.puzzles",
         on =
           there.current.playing ||
+          // A typed move arrives at the page itself.
+          (e instanceof KeyboardEvent &&
+            e.key.length === 1 &&
+            e.target === document.body) ||
           (e.target instanceof Element &&
             !!e.target.closest(`${exercise} :is(.field, .acts)`));
       setTimeout(() => look(on && !!document.querySelector(exercise)));
@@ -510,16 +515,17 @@ function App({ initial, env, restored, first }: Start) {
     // New reviews first, when there are some.
     if (to === "library") setShelfTab(news.length ? "new" : "all");
     destination(to);
+    if (news.length) was.current = undefined;
   }
   // A board someone picks in the settings is to be seen right away, also in a
   // game that has the colors of its opponent.
   const [trying, tryOut] = useState(false);
   useEffect(() => tryOut(false), [modal]);
-  const close = () => {
-      show("");
-      // A file that was only looked at does not wait for the next visit.
-      if (!taking) pick(undefined);
-    },
+  // A file that was only looked at does not wait for the next visit.
+  useEffect(() => {
+    if (modal !== "Add games" && !taking) pick(undefined);
+  }, [modal]);
+  const close = () => show(""),
     turnAuto = (on: boolean) => {
       localStorage.setItem("autoReview", on ? "on" : "off");
       setAuto(on);
@@ -654,7 +660,7 @@ function App({ initial, env, restored, first }: Start) {
             <Openings
               key={visit + (entry?.sans.join() || "")}
               {...{ theme, entry, items, me }}
-              today={aim?.room === "openings" ? aim.line : undefined}
+              today={!entry && aim?.room === "openings" ? aim.line : undefined}
               turn={() => enterFrom("endgames")}
               book={environment.book}
               analyze={(line) =>

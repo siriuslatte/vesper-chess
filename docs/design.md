@@ -21,22 +21,23 @@ and the pieces are the only pictures.
   row.
 - The left side is always one of these: a board, a wall of pictures, or a chart
   on the squares of a board. It is never empty.
-- The strip between the board and the panel shows who is ahead. Where a face
-  would touch the board, the strip is there without a meaning
-  (`<div className="meter blank" />`).
+- The strip between the board and the panel shows who is ahead. It is there
+  only where that is known.
 
 ## The rules
 
 1. **One yellow field.** `--go` is the one thing to do next. It is the last
    block of the panel, at the bottom right, in every room. There is never a
    second one, and there is none while the thing to do is a move on the board.
-   Hints and solutions are not yellow.
+   Hints and solutions are not yellow. In a running game the student's own row
+   is the yellow field, as long as it is their move.
 2. **Ink is what is chosen.** Two light greys by turns are what can be pressed.
    White is what is only there to read.
 3. **Three sizes of letters:** 1.375rem bold for a title, a number that counts
    or the yellow field, 1.0625rem for everything else, 0.875rem below a picture
-   or on a chart. Only a running clock is larger, 1.75rem. Weight does the
-   rest. One font, no italics, no capitals for emphasis.
+   or on a chart. Only the clocks of a running game are larger, about as high
+   as a square. Weight does the rest. One font, no italics, no capitals for
+   emphasis.
 4. **Color means something.** Green is good, red is bad, and they are words or
    whole fields, never decoration. An opponent of the app brings its own colors
    for the squares. No gradients, no shadows, no glow, no round corners, no
@@ -78,6 +79,7 @@ All of them are in `src/kit.tsx` unless another file is named.
 | `Switch`                                                                      | A row that says On or Off.                                                                                                                                 |
 | `Track`                                                                       | Squares that fill one after the other.                                                                                                                     |
 | `Wall`                                                                        | Pictures on light and dark squares, in the place of the board.                                                                                             |
+| `Go`                                                                          | The yellow field. Enter presses it.                                                                                                                        |
 | `.acts`                                                                       | The last block: what to do. The last button is the yellow one.                                                                                             |
 | `Board`, `Diagram` in `src/board.tsx`                                         | The board, and a small one that only shows.                                                                                                                |
 | `Squares`, `Chart`, `Columns`, `Spark`, `Delta` in `src/chart.tsx`            | Numbers, drawn on the squares of an empty board or in a row.                                                                                               |

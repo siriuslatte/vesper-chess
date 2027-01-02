@@ -112,6 +112,14 @@
 .tactic .track > * {
   flex: 0 0 10%;
 }
+/* At the end each of them leads back to its position. */
+.tactic .track > :enabled:hover {
+  filter: brightness(0.9);
+}
+.tactic .track > [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--page);
+}
 /* Two answers, as large as the yellow field would be. */
 .tactic .acts[data-pair] > :first-child {
   flex: 0 0 25%;

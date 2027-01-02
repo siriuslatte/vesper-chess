@@ -340,7 +340,7 @@ export function Columns({
                 {few && (
                   <small>
                     <b>{x.value === undefined ? "—" : show(x.value)}</b>
-                    {x.name}
+                    <em>{x.name}</em>
                   </small>
                 )}
               </Tag>

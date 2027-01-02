@@ -57,12 +57,13 @@ export function AddGames({
           {bunch.first.map((pgn, i) => (
             <Row
               key={i}
+              title={tagIn(pgn, "Event") || undefined}
               // Chapters of a study have their name here.
               note={[
-                chapters && tagIn(pgn, "Event"),
                 outcome(tagIn(pgn, "Result") || ""),
+                chapters && tagIn(pgn, "Event"),
               ]
-                .filter((x) => x && x !== "?")
+                .filter((x) => x && x !== "*")
                 .join(", ")}
               press={() => one(pgn)}
             >

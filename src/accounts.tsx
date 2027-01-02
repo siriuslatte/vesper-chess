@@ -440,9 +440,11 @@ export function Accounts({
             onChange={(e) => choose(e.target.value)}
           >
             <option value="">Not sure</option>
-            {people.slice(0, 40).map(([name]) => (
-              <option key={name}>{name}</option>
-            ))}
+            {people
+              .filter(([name], i) => i < 40 || same(name, me))
+              .map(([name]) => (
+                <option key={name}>{name}</option>
+              ))}
           </select>
         </label>
       )}

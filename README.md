@@ -6,9 +6,11 @@ A chess trainer for Windows: a daily plan, puzzles, endgames, openings, bots tha
 
 ![Game review](docs/review.png)
 
-![Progress](docs/progress.png)
+![A game against Vega](docs/bot-game.png)
 
-![Play bots](docs/bot-roster.png)
+![The opponents](docs/bot-roster.png)
+
+![The way to candidate master](docs/progress.png)
 
 ## Install
 
@@ -66,7 +68,7 @@ Moves can also be typed on every board that takes them: `Nf3`, `exd5`, `O-O` or 
 
 **Retry** gives you the position back. When your try fails, the answer to it is played on the board with a red arrow and the coach says why. Then the position returns for another try, and the better move stays yours to find.
 
-The list of moves shows how long each one took, when the game has clock times. Long thinks are yellow, and mistakes made fast with plenty of time left are red. The limits are those of the Time page. Moves you try on the board stay in the list as lines of their own, below the move they replace.
+The list of moves shows how long each one took, when the game has clock times. Long thinks are bold, and mistakes made fast with plenty of time left are red. The limits are those of the Time page. Moves you try on the board stay in the list as lines of their own, below the move they replace.
 
 Every statement is checked on the board or follows an engine line. Material is counted when the captures are over. The words are put together in `src/talk.ts`, what he sees on the board is in `src/sense.ts`. No text is sent anywhere, and there is no read-aloud.
 
@@ -115,14 +117,14 @@ Forty-nine positions that decide real games, from the queen mate and the square 
 
 ## Learn openings
 
-**Openings** covers all 3,865 named variations, in 13 popular courses per color and a full list below them.
+**Openings** covers all 3,865 named variations: 13 popular courses per color as pictures, and **All openings** as a list.
 
 - Lessons are not installed. Choosing a variation fetches it, keeps it in memory and drops it when you pick another one or leave. Nothing of the lesson is written to disk. Your schedule and the moves of lines you trained are kept, so reviews work.
-- The moves after a named variation come from the [Lichess masters database](https://lichess.org/api#tag/Opening-Explorer). Stockfish checks rare moves on your side. Texts come from the coach's own notes, then [Wikibooks](https://en.wikibooks.org/wiki/Chess_Opening_Theory), then the board itself. The buttons under the line show what masters play next. Click one to study that branch.
+- The moves after a named variation come from the [Lichess masters database](https://lichess.org/api#tag/Opening-Explorer). Stockfish checks rare moves on your side. Texts come from the coach's own notes, then [Wikibooks](https://en.wikibooks.org/wiki/Chess_Opening_Theory), then the board itself. The rows below the line show what masters play next. Click one to study that branch.
 - Only opening moves are sent, never a name, a game or a rating. Requests to Lichess go one at a time. Without internet, or if Lichess stops answering, Stockfish continues the line and the board supplies the texts.
 - **Learn** shows each move with the reason behind it, and what people usually play next with a word on each. At the end stand the plans for your side, the ones that fit the board you have, and what the other side is hoping for. **Practice** asks for the moves from memory. A wrong move is checked by Stockfish and explained. A good move from another line is accepted as good and does not count as a mistake.
 - Finished lines come back for review after 1, 3, 7, 16, 35 and 80 days. Mistakes bring them back sooner.
-- The openings you play come first, with the number of games and the score from three games on. **Your lines** lists every line you learned with either color, the one to review first on top.
+- **You play these** holds the openings of your own games, with their number and the score from three games on. **Your lines** lists every line you learned with either color, the one to review first on top.
 - **Surprise me** plays the line with you until the other side does something else that people really play. Then you answer three moves on your own. A popular move that scores well is right, any other is judged by Stockfish.
 - **Play a bot** continues from the end of the line. **Train this opening** under **Game details** opens the variation a reviewed game followed.
 
@@ -134,7 +136,7 @@ Forty-nine positions that decide real games, from the queen mate and the square 
 - **Mistakes** lists every kind of mistake with how often it comes up per game, in slices of equally many games. **Better** or **Worse** needs twenty games and a difference of two and a half standard deviations between the newer and the older half. **Other mistakes** are costly moves whose cause the board does not prove. The board goes through the positions of the chosen kind or draws how often it came up over time, and one button practices them.
 - **Opponents** puts you next to the players of the same games: accuracy, phases, time and move labels. Bots count for everything but the time. **Won positions** are games in which you had at least 85% winning chances on your turn, **Lost positions** those with at most 15%. The board shows each of them and opens its game.
 - **After a loss** compares your accuracy in the next game with that after a win or a draw, when it began within an hour. **Late in the evening** compares games begun between ten at night and four with the others. Both stay inside one speed, need eight reviewed games on each side, and use only games whose time of play is known: those of an account, bot games, and pasted games that name their second in `UTCDate` and `UTCTime`.
-- **Week** goes from Monday to Sunday and back to your first day in the app. Each day has a square for every game and one for its training. Beside them stand the games, the best one, the most expensive move, the puzzles and the other training, and one thing to work on. The best game is the most accurate one you did not lose, with at least eight moves of your own outside the book. From three reviewed games on, the advice comes from that week alone.
+- **Week** goes from Monday to Sunday and back to your first day in the app. Each day has a square for every game and one for its training. Beside them stand the games, the best one, the most expensive move, the puzzles, the days you trained and how many of them in a row, and one thing to work on. The best game is the most accurate one you did not lose, with at least eight moves of your own outside the book. From three reviewed games on, the advice comes from that week alone.
 - **Goal** is the road to candidate master in four columns: your rating, which has to reach 2200, your puzzle rating (2600), the endgames you have learned (all 49) and the opening lines you know (24). Each one says how far the next stop is and trains for it. These goals are the project’s own, except for the rating: FIDE gives the title of Candidate Master from 2200 on.
 - **Openings** lists what you play with White and with Black, how it scores and how accurately you play it. Both numbers appear from three games on. The board shows where you or your opponent usually leave the known moves, with your move and, unless it was a good one, the better or usual one. Known moves are those a review labels Book. Games without a review follow the same rule: named lines and moves many people play.
 - **Weak spots** on the same page are the positions of the first twelve moves that cost you the most points across your reviewed games, whatever the move order. Each one opens the game or the line in the opening trainer, and most can be practiced on the spot.

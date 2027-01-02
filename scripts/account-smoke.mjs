@@ -1,7 +1,7 @@
 // Connects a Chess.com and a Lichess account in the real app and lets their
 // games come in. A small local server stands in for both sites, so the test
 // needs no internet and no real account.
-import { moment, painting, patience } from "./test-window.mjs";
+import { misfits, moment, painting, patience } from "./test-window.mjs";
 import { _electron } from "playwright-core";
 import { createServer } from "node:http";
 import { mkdirSync, rmSync } from "node:fs";
@@ -151,153 +151,189 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.setDefaultTimeout(moment);
   // No puzzles are fetched ahead, so the requests here are the ones asked for.
-  await page.locator(".home").waitFor();
+  await page.locator(".stage.home").waitFor();
   await page.evaluate(() => localStorage.setItem("pc.stock", "off"));
   const button = (name) =>
-    page.getByRole("button", { name, exact: true }).first();
-  const toast = (text) => page.locator(".toast").getByText(text).waitFor();
+      page.getByRole("button", { name, exact: true }).first(),
+    toast = (text) => page.locator(".toast").getByText(text).waitFor(),
+    room = (title) => page.locator(`header [title="${title}"]`).click(),
+    title = page.locator(".say h1"),
+    go = page.locator(".acts .go"),
+    flat = (text) => text.replace(/\s+/g, " ").trim(),
+    text = async (at) => flat(await at.innerText());
+  const filter = (name, value) =>
+    page.getByLabel(name, { exact: true }).selectOption(value);
+  const shown = () => page.locator(".game").count();
   /** How many games the library holds outside the archive. */
   const games = async () => {
-    await button("Library").click();
-    const tab = page.getByRole("tab", { name: /All games/ });
-    await tab.click();
-    const n = Number((await tab.innerText()).match(/\d+/)[0]);
-    assert.equal(await page.locator(".game").count(), n);
+    await room("Games");
+    await filter("Show", "all");
+    const n = Number(await page.locator(".band .lead").innerText());
+    assert.equal(await shown(), n);
     return n;
   };
-  const shown = () => page.locator(".game").count();
   /** Reviews that finished in the background and wait to be looked at. */
   const ready = (n) =>
     page.waitForFunction(
-      (want) =>
-        (document.querySelector("nav .count")?.textContent || "0") === want,
+      (want) => (document.querySelector("nav i")?.textContent || "0") === want,
       String(n),
       { timeout: patience },
     );
-  const form = page.locator(".form");
-  await form.locator(".connect").waitFor();
-  // Both sites to choose from, and no text to read first.
-  assert.match(await form.innerText(), /Chess\.com\s+Lichess\s+Connect/);
-  assert.equal(await form.locator("p").count(), 0);
+  const box = page.getByRole("dialog", { name: "Accounts" }),
+    account = box.locator(".account");
+  // Home asks for games as long as there are none.
+  const first = page.locator('[aria-label="Today"] .entry');
+  await first.filter({ hasText: "Add your games" }).click();
+  await page
+    .getByRole("dialog", { name: "Add games" })
+    .getByRole("button", { name: "Accounts" })
+    .click();
+  // Both sites to choose from, and hardly any text to read first.
+  await box.locator(".connect").waitFor();
+  assert.match(await text(box), /Chess\.com Lichess Connect$/);
+  assert.equal(await account.count(), 0);
+  assert.ok((await text(box.locator(".say .words"))).length < 80);
   await page.screenshot({ path: ".tmp/account-first.png" });
   // A name nobody has is refused, and nothing is kept.
-  await form.getByLabel("User name").fill("nobody-here");
-  await form.getByRole("button", { name: "Connect", exact: true }).click();
-  await form.getByRole("alert").waitFor();
-  assert.match(
-    await form.getByRole("alert").innerText(),
-    /There is no Chess\.com player with that name/,
-  );
-  await form.getByLabel("User name").fill("two words");
-  await form.getByRole("button", { name: "Connect", exact: true }).click();
-  await form.getByText("Type the user name only").waitFor();
+  const name = box.getByLabel("User name"),
+    connect = box.getByRole("button", { name: "Connect", exact: true });
+  await name.fill("nobody-here");
+  await connect.click();
+  await box
+    .getByRole("alert")
+    .getByText("There is no Chess.com player with that name")
+    .waitFor();
+  await name.fill("two words");
+  await connect.click();
+  await box.getByRole("alert").getByText("Type the user name only").waitFor();
   assert.equal(
     await page.evaluate(() => localStorage.getItem("accounts")),
     null,
   );
   // The real one brings its latest games, newest month first.
-  await form.getByLabel("User name").fill("arden");
-  await form.getByRole("button", { name: "Connect", exact: true }).click();
+  await name.fill("arden");
+  await connect.click();
   await toast("5 new games imported");
-  await form.locator(".linked").waitFor();
-  assert.match(await form.locator(".linked").innerText(), /Arden/);
-  assert.equal(await form.locator(".connect").count(), 0);
-  // They review themselves. The library counts the ones that are ready.
+  assert.match(
+    await text(account.locator(".account-head")),
+    /Arden Chess\.com Checked/,
+  );
+  await button("Close").click();
+  // They review themselves. The bar counts the ones that are ready.
   await ready(5);
-  await button("Home").click();
-  assert.match(await page.locator(".resume").innerText(), /5 new reviews/i);
+  await room("Home");
+  assert.equal(await first.filter({ hasText: "Add your games" }).count(), 0);
+  const news = first.filter({ hasText: "New reviews" });
+  assert.equal(await text(news.locator(".lead")), "5");
+  await news.click();
+  await button("See all").waitFor();
   await page.screenshot({ path: ".tmp/account-home.png" });
   // The newest one opens ready, on the owner's side.
-  await page
-    .locator(".step")
-    .filter({ hasText: "Look at your 5 new reviews" })
-    .click();
-  await button("Review again").waitFor();
-  assert.match(await page.locator("h1").innerText(), /Ruy Lopez/);
-  assert.match(
-    await page.locator(".sheet").innerText(),
-    /On Chess\.com\s+81\.5\s+64\.2/,
+  await go.getByText("Open review").click();
+  const tally = page.locator(".tally");
+  await tally.waitFor();
+  assert.match(await text(tally), /You Blitzer/);
+  // The owner comes first, and had the black pieces.
+  assert.match(await text(tally), /On Chess\.com 64\.2 81\.5/);
+  assert.equal(
+    await page
+      .locator(".board [data-square]")
+      .first()
+      .getAttribute("data-square"),
+    "h1",
   );
   await page.screenshot({ path: ".tmp/account-review.png" });
+  await tally.getByTitle("Game details").click();
+  const details = page.getByRole("dialog", { name: "Game details" });
+  await details.getByText("Review again").waitFor();
+  await page.keyboard.press("Escape");
+  await details.waitFor({ state: "detached" });
   // Under Analysis the bar never drops back to the middle between two moves:
   // it keeps a value while the engine looks at the new position.
   await button("Analysis").click();
-  await page.locator(".variation").first().waitFor();
+  await page.locator(".say .words").getByText("Ruy Lopez").waitFor();
+  const lines = page.getByRole("group", { name: "Engine lines" });
+  await lines.locator("button").first().waitFor();
   for (const step of ["Previous move", "Previous move", "Next move"]) {
     await page.getByTitle(step, { exact: true }).click();
     const seen = await page.evaluate(async () => {
-      const bar = document.querySelector(".bar"),
-        out = [];
+      const out = [];
       for (let t = performance.now(); performance.now() - t < 1200;) {
-        out.push(bar.querySelector("span").textContent);
+        out.push(document.querySelector(".meter").getAttribute("aria-label"));
         await new Promise((ok) => setTimeout(ok, 25));
       }
       return out;
     });
-    assert.ok(seen.length > 20 && seen.every(Boolean), step + ": " + seen);
+    assert.ok(
+      seen.length > 20 && seen.every((x) => /^Evaluation \S/.test(x)),
+      step + ": " + seen,
+    );
   }
   await button("Coach").click();
-  assert.equal(
-    await page.getByLabel("Side", { exact: true }).inputValue(),
-    "Black",
-  );
+  assert.deepEqual(await page.locator(".names b").allInnerTexts(), [
+    "Blitzer",
+    "You",
+  ]);
   // The next unseen one is a click away.
   await ready(4);
-  await page.locator(".more-news").click();
+  await button("Summary").click();
+  await page.getByRole("button", { name: "Next new (4)" }).click();
   await ready(3);
   console.log(
     "Wrong names, a first import and reviews in the background passed",
   );
   // The library: new reviews, filters, the archive and deleting.
-  await button("Library").click();
-  await page
-    .getByRole("tab", { name: /New reviews/, selected: true })
-    .waitFor();
+  assert.equal(await games(), 6, "Five games and the example");
+  assert.match(
+    await text(page.locator(".entry").filter({ hasText: "Mark all as seen" })),
+    /^3 new reviews/,
+  );
+  await filter("Show", "new");
   assert.equal(await shown(), 3);
   await page.screenshot({ path: ".tmp/account-new.png" });
   await button("Mark all as seen").click();
-  await page.getByText("No new reviews").waitFor();
-  assert.equal(await games(), 6, "Five games and the example");
-  await page.getByLabel("Source").selectOption("chess.com");
+  await title.getByText("No new reviews").waitFor();
+  assert.equal(await games(), 6);
+  // The filters one needs less stand behind "More" in a small window.
+  if (await button("More").isVisible()) await button("More").click();
+  await filter("Source", "chess.com");
   assert.equal(await shown(), 5);
-  await page.getByLabel("Side").selectOption("black");
+  await filter("Side", "black");
   assert.equal(await shown(), 2);
-  await page.getByLabel("Time").selectOption("bullet");
-  await page.getByText("No games match").waitFor();
-  await button("Clear the filters").click();
+  await filter("Time", "bullet");
+  await title.getByText("No games match").waitFor();
+  await go.getByText("Clear the filters").click();
   assert.equal(await shown(), 6);
-  await page.getByLabel("Result").selectOption("drawn");
+  await filter("Result", "drawn");
   assert.equal(await shown(), 5);
-  await page.getByLabel("Result").selectOption("any");
-  await page.getByLabel("Review").selectOption("reviewed");
+  await filter("Result", "any");
+  await filter("Review", "reviewed");
   assert.equal(await shown(), 5);
-  await page.getByLabel("Review").selectOption("any");
-  await page.getByLabel("Order").selectOption("oldest");
+  await filter("Review", "any");
+  await filter("Order", "oldest");
   const oldest = page.locator(".game").first();
-  assert.match(await oldest.innerText(), /Arden[\s\S]*Foe[\s\S]*Sep 9/);
+  assert.match(await text(oldest), /^Foe .*Sep 9/);
   await page.screenshot({ path: ".tmp/account-library.png" });
   // Put one away and bring it back.
-  await oldest.hover();
-  await oldest.getByTitle("Archive").click();
+  await button("Archive").click();
   assert.equal(await shown(), 5);
-  await page.getByRole("tab", { name: /Archive/ }).click();
+  await filter("Show", "archive");
   assert.equal(await shown(), 1);
-  await page.locator(".game").first().hover();
-  await page.getByTitle("Back to the library").click();
-  await page.getByText("The archive is empty").waitFor();
-  await page.getByRole("tab", { name: /All games/ }).click();
-  await page.getByLabel("Order").selectOption("oldest");
+  await page.locator(".acts").getByText("Put back").click();
+  await title.getByText("The archive is empty").waitFor();
+  await filter("Show", "all");
+  await filter("Order", "oldest");
   // Delete two for good. They do not come back with the next check.
-  for (const n of [0, 1]) {
-    await page.locator(".game").nth(n).hover();
-    await page.locator(".game").nth(n).getByLabel("Select").click();
-  }
-  assert.match(await page.locator(".chosen").innerText(), /2 selected/);
+  for (const n of [0, 1])
+    await page
+      .locator(".game")
+      .nth(n)
+      .getByRole("button", { name: "Select", exact: true })
+      .click();
+  const chosen = page.locator(".entry.chosen");
+  assert.match(await text(chosen), /^2 selected/);
   await button("Delete").click();
-  assert.match(
-    await page.locator(".chosen").innerText(),
-    /Delete 2 games for good/,
-  );
+  assert.match(await text(chosen), /^Delete 2 games for good\?/);
   await button("Delete for good").click();
   assert.equal(await shown(), 4);
   assert.equal(
@@ -307,13 +343,15 @@ try {
   );
   console.log("New reviews, filters, the archive and deleting passed");
   // The accounts window: older games, kinds of games, new ones.
-  await button("Home").click();
-  await form.getByTitle("Accounts").click();
-  const box = page.locator(".accounts");
-  await box.locator(".account").waitFor();
+  await room("Settings");
+  await page
+    .getByRole("dialog", { name: "Settings" })
+    .getByRole("button", { name: "Accounts" })
+    .click();
+  await account.waitFor();
   assert.match(
-    await box.locator(".account-head").innerText(),
-    /Arden\s*Chess\.com\s*Checked/,
+    await text(account.locator(".account-head")),
+    /Arden Chess\.com Checked/,
   );
   await page.screenshot({ path: ".tmp/account-window.png" });
   await button("Import 20 older games").click();
@@ -332,11 +370,9 @@ try {
     }),
     game("g-newer", "2026-12-21T10:00:00Z", "Arden", "Late"),
   );
-  // Home has a button of that name too, behind this window.
-  const look = box.getByRole("button", { name: "Check for new games" });
-  await look.click();
+  await button("Check for new games").click();
   await toast("1 new game imported");
-  await look.click();
+  await button("Check for new games").click();
   await toast("No new games");
   const kept = JSON.parse(
     await page.evaluate(() => localStorage.getItem("accounts")),
@@ -349,42 +385,51 @@ try {
   assert.equal(kept[0].oldest, Date.parse("2026-07-09T10:00:00Z"));
   // A second account, on the other site.
   await box.getByRole("button", { name: "Lichess" }).click();
-  await box.getByLabel("User name").fill("blake_l");
-  await box.getByRole("button", { name: "Connect", exact: true }).click();
+  await name.fill("blake_l");
+  await connect.click();
   await toast("2 new games imported");
-  assert.equal(await box.locator(".account").count(), 2);
-  await box.getByLabel("User name").fill("Blake_L");
-  await box.getByRole("button", { name: "Connect", exact: true }).click();
+  assert.equal(await account.count(), 2);
+  await name.fill("Blake_L");
+  await connect.click();
   await box.getByText("That account is already connected").waitFor();
+  // Both accounts and what went wrong have room in the smallest window.
+  assert.deepEqual(await page.evaluate(misfits), []);
+  await page.screenshot({ path: ".tmp/account-two.png" });
   // Disconnecting keeps the games.
   await box.getByTitle(/^Disconnect Arden/).click();
-  assert.equal(await box.locator(".account").count(), 1);
-  const auto = page.getByLabel("Review my games by themselves");
-  assert.ok(await auto.isChecked());
-  await auto.uncheck();
+  assert.equal(await account.count(), 1);
+  assert.match(await text(account), /^Blake_L Lichess/);
+  const auto = box.getByRole("switch", {
+      name: "Review my games by themselves",
+    }),
+    checked = () => auto.getAttribute("aria-checked");
+  assert.equal(await checked(), "true");
+  await auto.click();
+  assert.equal(await checked(), "false");
   assert.equal(
     await page.evaluate(() => localStorage.getItem("autoReview")),
     "off",
   );
-  await auto.check();
+  await auto.click();
+  assert.equal(await checked(), "true");
   await button("Close").click();
   assert.equal(await games(), 9, "Nine games of two accounts and the example");
-  await button("Home").click();
-  assert.doesNotMatch(await form.locator(".linked").innerText(), /Arden/);
   console.log(
     "Older games, kinds of games, new games and a second site passed",
   );
-  // Requests carry a user name that was typed in, and nothing else.
-  const paths = asked.map((a) => a.url.pathname);
+  // Requests carry a user name that was typed in, and nothing else. The ones
+  // for the puzzle on Home carry no name at all.
+  const sites = asked.filter((a) => !/^\/(puzzles|next)/.test(a.url.pathname)),
+    paths = sites.map((a) => a.url.pathname);
   assert.ok(paths.includes("/chesscom/player/Arden/games/2026/12"));
   assert.ok(!paths.some((p) => /nobody|two/.test(p) && p.includes("games")));
   for (const { url, agent } of asked) {
     assert.equal(agent, "opening-trainer/1.0");
-    assert.match(
-      url.pathname,
-      /^\/(chesscom\/player|lichess\/(user|games\/user))\//,
-    );
+    if (/^\/(puzzles|next)/.test(url.pathname))
+      assert.doesNotMatch(url.search, /arden|blake|nobody|two/i);
   }
+  for (const path of paths)
+    assert.match(path, /^\/(chesscom\/player|lichess\/(user|games\/user))\//);
   const stream = asked.find((a) => a.url.pathname.startsWith("/lichess/games"));
   assert.equal(stream.accept, "application/x-ndjson");
   assert.equal(stream.url.searchParams.get("pgnInJson"), "true");

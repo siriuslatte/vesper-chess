@@ -7,7 +7,7 @@ import type { Theme as Skin } from "./art";
 import { Guide } from "./coach";
 import { Man } from "./figures";
 import { sq } from "./game";
-import { Row, Rows, Say, Stage, useKeys } from "./kit";
+import { Go, Row, Rows, Say, Stage, useKeys } from "./kit";
 import { note } from "./progress";
 import { finished, readScan, shown, spots, why, type Spot } from "./scan";
 import { sound } from "./sound";
@@ -189,10 +189,7 @@ function Round({
     say("");
     setPhase("told");
   }
-  useKeys({
-    Escape: leave,
-    Enter: { ready: start, run: undefined, told: next, done: again }[phase],
-  });
+  useKeys({ Escape: leave });
   const marks: Record<string, Mark> = {};
   for (const s of found) marks[sq(s)] = "good";
   if (bad !== undefined) marks[sq(bad)] = "bad";
@@ -334,15 +331,15 @@ function Round({
           Puzzles
         </button>
         {phase === "ready" ? (
-          <button className="go" autoFocus onClick={start}>
+          <Go eager press={start}>
             Start
-          </button>
+          </Go>
         ) : phase === "run" ? (
           <button onClick={giveUp}>Solution</button>
         ) : phase === "told" ? (
-          <button className="go" autoFocus onClick={next}>
+          <Go eager press={next}>
             Next
-          </button>
+          </Go>
         ) : (
           <>
             {open?.spot.study && (
@@ -350,9 +347,9 @@ function Round({
                 Open game
               </button>
             )}
-            <button className="go" autoFocus onClick={again}>
+            <Go eager press={again}>
               Play again
-            </button>
+            </Go>
           </>
         )}
       </div>

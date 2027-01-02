@@ -156,23 +156,37 @@ export default async function check(t) {
   await fits("done");
   await road.nth(2).click();
   await page.locator(".stage.endgames").waitFor();
+  /** Starts anew with a few games, all of them against a bot. */
+  const only = async (few) => {
+    await page.evaluate(async (few) => {
+      localStorage.clear();
+      localStorage.setItem("pc.stock", "off");
+      const db = await new Promise((ok) => {
+          const r = indexedDB.open("vesper", 1);
+          r.onsuccess = () => ok(r.result);
+        }),
+        tx = db.transaction("studies", "readwrite"),
+        games = tx.objectStore("studies");
+      games.getAll().onsuccess = (e) => {
+        games.clear();
+        for (const { source, ...s } of e.target.result.slice(0, few)) {
+          const [, result] = s.pgn.match(/\[Result "([^"]*)"/);
+          games.put({ ...s, match: { bot: "bear", side: s.own, result } });
+        }
+      };
+      await new Promise((ok) => (tx.oncomplete = ok));
+      db.close();
+    }, few);
+    await page.reload();
+    await row("Add your games").waitFor();
+  };
+  // Somebody who only plays the bots has every row there is.
+  await only(12);
+  await row("Mistakes").waitFor();
+  assert.equal(await page.locator('[aria-label="Today"] .entry').count(), 6);
+  await fits("bots");
   // Nothing but the sample game: the way to one's own games stands first.
-  await page.evaluate(async () => {
-    localStorage.clear();
-    localStorage.setItem("pc.stock", "off");
-    const db = await new Promise((ok) => {
-      const r = indexedDB.open("vesper", 1);
-      r.onsuccess = () => ok(r.result);
-    });
-    await new Promise((ok) => {
-      const tx = db.transaction("studies", "readwrite");
-      tx.objectStore("studies").clear();
-      tx.oncomplete = ok;
-    });
-    db.close();
-  });
-  await page.reload();
-  await row("Add your games").waitFor();
+  await only(0);
   assert.equal(await row("Mistakes").count(), 0);
   await fits("new");
   await row("Add your games").click();

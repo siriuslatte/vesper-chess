@@ -650,13 +650,21 @@ function BoardMatch({
     if (m.coach && myTurn && !m.end)
       ready.current = { m, line: glance(m.moves) };
   }, [m]);
-  useEffect(() => {
-    list.current
-      ?.querySelector("[aria-current]")
-      ?.scrollIntoView({ block: "nearest" });
-  }, [look]);
   // Back and forth through the moves. The game goes on meanwhile.
   const total = m.moves.length;
+  // The move on the board stays in sight, also when the list gets less room.
+  useEffect(() => {
+    const el = list.current!,
+      follow = () => {
+        const at = el.querySelector("[aria-current]");
+        if (at) at.scrollIntoView({ block: "nearest" });
+        else el.scrollTop = 0;
+      },
+      watch = new ResizeObserver(follow);
+    follow();
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [look, total]);
   const show = (at: number) =>
     setLook(at >= total ? undefined : Math.max(0, at));
   useEffect(() => {
@@ -735,17 +743,7 @@ function BoardMatch({
       void window.desk.botStop();
     };
   }, []);
-  // The last move stays in sight when the list gets less room.
   useEffect(() => {
-    const el = list.current!,
-      watch = new ResizeObserver(() => {
-        el.scrollTop = el.scrollHeight;
-      });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
     if (m.end || error) return;
     const timer = tc.seconds
       ? window.setInterval(() => {
@@ -848,6 +846,14 @@ function BoardMatch({
         : myTurn && p.isCheck()
           ? "Check"
           : "";
+  /** How it went for the student. */
+  const ending =
+    m.end &&
+    (m.end.result === "1/2-1/2"
+      ? "drawn"
+      : (m.end.result === "1-0") === (m.side === "White")
+        ? "won"
+        : "lost");
   /** Someone at the edge of the board: a square of it, a name and a clock. */
   const player = (side: Color) => {
     const mine = side === m.side,
@@ -863,7 +869,17 @@ function BoardMatch({
           <Face id={b.id} />
         ) : m.coach && !doubt?.text ? (
           <span className="seat" title="With coach">
-            <Guide mood={doubt ? "think" : "calm"} />
+            <Guide
+              mood={
+                doubt
+                  ? "think"
+                  : ending === "lost"
+                    ? "oops"
+                    : ending === "won"
+                      ? "happy"
+                      : "calm"
+              }
+            />
           </span>
         ) : (
           <span className="seat">
@@ -1080,9 +1096,9 @@ function BoardMatch({
             "Are you sure?"
           ) : m.end ? (
             <>
-              {m.end.result === "1/2-1/2"
+              {ending === "drawn"
                 ? "Draw"
-                : (m.end.result === "1-0") === (m.side === "White")
+                : ending === "won"
                   ? "You won"
                   : b.name + " won"}{" "}
               <small>{endings[m.end.reason] ?? m.end.reason}</small>

@@ -143,6 +143,14 @@
   font-weight: 700;
   line-height: 1.75rem;
 }
+/* The name of a player can be wider than the square. */
+.columns em {
+  max-width: 100%;
+  padding: 0 0.125rem;
+  overflow: hidden;
+  font-style: normal;
+  text-overflow: ellipsis;
+}
 .columns .on-dark small {
   color: #fff;
 }

@@ -112,6 +112,10 @@
 .match .acts:not(:has(> .go)) {
   height: var(--half);
 }
+/* A message leaves the clock and what can be done alone. */
+.match ~ .toast {
+  bottom: calc(var(--rank) * 2);
+}
 .match .bot-speech[data-old] {
   color: var(--soft);
 }

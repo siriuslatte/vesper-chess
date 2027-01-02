@@ -4,7 +4,7 @@ import { Board as Grid } from "chessops/board";
 import { parseSquare } from "chessops/util";
 import { Guide } from "./coach";
 import { sq } from "./game";
-import { Say, Stage, useKeys } from "./kit";
+import { Go, Say, Stage, useKeys } from "./kit";
 import { sound } from "./sound";
 import { Field, Halves, HeatMap, secs, type Mark } from "./vision-board";
 import {
@@ -185,7 +185,7 @@ export function Timed({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  useKeys({ Escape: leave, Enter: done ? again : undefined });
+  useKeys({ Escape: leave });
   const grid = Grid.empty(),
     [lit] = Object.entries(marks);
   if (drill === "knight")
@@ -359,9 +359,9 @@ export function Timed({
           Board vision
         </button>
         {done ? (
-          <button className="go" autoFocus onClick={again}>
+          <Go eager press={again}>
             Play again
-          </button>
+          </Go>
         ) : (
           <button onClick={again}>Restart</button>
         )}

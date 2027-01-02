@@ -304,7 +304,11 @@ export function TrendPage({
       unit: "%",
       good: "up",
     },
-    games: { name: "Games", now: sum.games, was: was.games },
+    games: {
+      name: sum.games === 1 ? "Game" : "Games",
+      now: sum.games,
+      was: was.games,
+    },
     blunders: {
       name: "Blunders per game",
       now: sum.blunders,

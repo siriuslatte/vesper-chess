@@ -5,7 +5,7 @@ import { parseBoardFen } from "chessops/fen";
 import type { Theme as Skin } from "./art";
 import { Spark } from "./chart";
 import { Guide } from "./coach";
-import { Choice, Row, Rows, Say, Stage, useKeys } from "./kit";
+import { Choice, Go, Row, Rows, Say, Stage, useKeys } from "./kit";
 import { note } from "./progress";
 import { Field, Halves, HeatMap } from "./vision-board";
 import type { RoundProps } from "./vision-bits";
@@ -142,7 +142,7 @@ function Lobby({
   const slow = slowest(sight, 7).map((s) => s.square),
     fresh = drill === "squares" && !slow.length,
     flip = sight.look === "black";
-  useKeys({ Escape: leave, Enter: go });
+  useKeys({ Escape: leave });
   return (
     <Stage
       name="drill vision"
@@ -186,9 +186,9 @@ function Lobby({
         <button title="Back to the puzzles" onClick={leave}>
           Puzzles
         </button>
-        <button className="go" autoFocus onClick={go}>
+        <Go eager press={go}>
           {fresh ? "Learn them" : "Start"}
-        </button>
+        </Go>
       </div>
     </Stage>
   );

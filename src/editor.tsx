@@ -14,14 +14,14 @@ function issueOf(fen: string) {
     return "";
   } catch (e) {
     const x = String(e);
-    if (x.includes("ERR_KINGS")) return "Place one king of each color";
+    if (/ERR_(KINGS|EMPTY)/.test(x)) return "Place one king of each color";
     if (x.includes("ERR_OPPOSITE_CHECK"))
       return "The side that just moved is in check";
     if (x.includes("ERR_PAWNS_ON_BACKRANK"))
       return "Move the pawns off the last ranks";
-    if (x.includes("six FEN")) return "A FEN has six parts";
+    if (x.includes("six FEN")) return "The FEN is not complete";
     if (x.includes("Castling")) return "Castling needs king and rook at home";
-    if (x.includes("En passant")) return "The en passant square is wrong";
+    if (x.includes("En passant")) return "En passant does not fit this position";
     return "This position cannot happen";
   }
 }

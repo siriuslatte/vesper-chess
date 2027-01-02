@@ -1,7 +1,6 @@
 // The Openings page of the Progress room: what the student plays, how it goes,
 // where the known moves end, and the positions that keep costing points.
 import {
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -16,7 +15,7 @@ import { Columns } from "./chart";
 import { Guide } from "./coach";
 import { courses } from "./courses";
 import { exercisesIn, type PageProps } from "./games";
-import { Rest, Say, Seg, Stage, Switch, Wall } from "./kit";
+import { Rest, Say, Seg, Stage, Switch, useKeys, Wall } from "./kit";
 import { Scene } from "./lesson-art";
 import {
   better,
@@ -212,14 +211,15 @@ function Repertoire({
                 ? undefined
                 : instead(e, book, replies),
           })),
-      left = (who: Who) => list.filter((l) => l.left === who).length;
+      left = (who: Who) => list.filter((l) => l.left === who).length,
+      late = (who: Who) => list.some((l) => l.left === who && l.known >> 1 > 7);
     return {
       you: top("you"),
       foe: top("foe"),
       left: { you: left("you"), foe: left("foe") },
       depth: depths(list, 8),
       /** Whether the last column stands for more than its own move. */
-      later: list.some((l) => l.left && l.known >> 1 > 7),
+      later: { you: late("you"), foe: late("foe") },
     };
   }, [list, book]);
   // What is picked belongs to one opening. Another one begins anew.
@@ -233,7 +233,7 @@ function Repertoire({
         ? "you"
         : "foe"),
     /** The moves on which the book ended are counted instead of one shown. */
-    counts = !!here && here.at === undefined,
+    counts = !!here && here.at === undefined && x.left[who] > 0,
     // A review that ends meanwhile can make the list shorter.
     at = x[who][here?.at ?? 0] ? (here?.at ?? 0) : 0,
     // Games that ended inside the known moves were left by nobody.
@@ -254,7 +254,8 @@ function Repertoire({
             // A game is a square high as long as there are few.
             most={Math.max(7, below(x.depth.map((d) => d[who])))}
             list={x.depth.map((d) => ({
-              name: "Move " + d.move + (d.move === 8 && x.later ? "+" : ""),
+              name:
+                "Move " + d.move + (d.move === 8 && x.later[who] ? "+" : ""),
               value: d[who] || undefined,
               title: `Move ${d.move}: you ${d.you}, opponent ${d.foe}`,
             }))}
@@ -299,7 +300,7 @@ function Repertoire({
         )}
         <p>
           {counts
-            ? counted(who, x.depth, x.later)
+            ? counted(who, x.depth, x.later[who])
             : now
               ? told(who, now, line.sans.at(-1)!)
               : x.left.foe
@@ -527,13 +528,7 @@ function Spots({
     // One session of the mistake room holds forty exercises.
     ids = spots.flatMap((x) => x.exercise || []).slice(0, 40),
     x = spots.find((s) => s.epd === spot) || spots[0];
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector(".modal")) back();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
+  useKeys({ Escape: back });
   const end = chosen.list.at(-1)!,
     { g, ply } = x || { g: end.g, ply: end.known },
     line = useMemo(() => walk(g.sans.slice(0, ply)), [g, ply]),
