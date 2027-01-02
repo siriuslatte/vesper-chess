@@ -29,7 +29,7 @@ import { telling } from "./general-rows";
 import { HereSheet } from "./here-sheet";
 import { unseen, useReviews } from "./inbox";
 import { Insights } from "./insights";
-import { reviewed } from "./keeping";
+import { asItCame, reviewed } from "./keeping";
 import { Looks, Over, useFrame } from "./kit";
 import { echoFor } from "./ladder";
 import { Library } from "./library";
@@ -752,13 +752,7 @@ function App({ initial, env, restored, first }: Start) {
               save={(what) =>
                 what === "review"
                   ? exportGame()
-                  : // A game recorded on the board began without any moves.
-                    void download(
-                      what === "original" &&
-                        parseGames(s.original)[0].moves.children.length
-                        ? s.original
-                        : s.pgn,
-                    )
+                  : void download(what === "original" ? asItCame(s) : s.pgn)
               }
               editor={(fen) => {
                 setEditorFen(fen);

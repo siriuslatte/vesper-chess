@@ -103,7 +103,10 @@ export default async function check(t) {
 
   // Home shows a board for each task. Another picture is no move.
   for (const task of ["Opening", "Endgame"]) {
-    const row = group("Today").locator(".entry", { hasText: task });
+    // By its name, because the note can be a theme such as "Rook endgames".
+    const row = group("Today").locator(".entry", {
+      has: page.locator("b", { hasText: task }),
+    });
     await row.click();
     await row.and(page.locator("[aria-current]")).waitFor();
   }
@@ -299,11 +302,13 @@ export default async function check(t) {
     call = page.locator(".vision-call b"),
     scored = (n) => page.locator('.gauge [data-score="' + n + '"]').waitFor(),
     bad = page.locator('.vision-round .square[data-mark="bad"]');
-  /** The rounds that count for today. */
+  /** The rounds that count. On the page's clock midnight may have passed. */
   const drills = () =>
-    page.evaluate(
-      () =>
-        Object.values(JSON.parse(localStorage.activity || "{}")).at(-1)?.drills,
+    page.evaluate(() =>
+      Object.values(JSON.parse(localStorage.activity || "{}")).reduce(
+        (sum, day) => sum + day.drills,
+        0,
+      ),
     );
   await vision();
   await fits("start-new");
@@ -317,9 +322,11 @@ export default async function check(t) {
   await freeze();
   await page.keyboard.press("Enter");
   await stage("run");
+  const labels = page.locator(".vision-round .square small");
+  assert.equal(await labels.count(), 16);
   assert.equal(
-    await page.locator(".vision-round .square small").first().isVisible(),
-    false,
+    await labels.filter({ visible: true }).count(),
+    0,
     "The names on the board are hidden",
   );
   // A click at once is the rest of a double click, not an answer.
@@ -369,7 +376,7 @@ export default async function check(t) {
     RegExp("Your best yet! You looked for " + longest + " the longest\\.$"),
   );
   assert.match(await page.locator(".sum").innerText(), /^1\s+missed\b/);
-  assert.equal(await drills(), 1, "A finished round counts for today");
+  assert.equal(await drills(), 1, "A finished round counts");
   await back();
   assert.equal(await best("squares"), "15");
 

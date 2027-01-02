@@ -10,6 +10,7 @@ import {
 } from "../src/game";
 import { waiting } from "../src/inbox";
 import {
+  asItCame,
   grows,
   mended,
   moved,
@@ -227,6 +228,31 @@ test("a line can be recorded, and a move inside a game is a branch", () => {
   assert.deepEqual(branch.path, [0, 0, 1]);
   assert.equal(line(branch.value!.pgn!), line(s.pgn));
   assert.deepEqual(branch.was, { pgn: s.pgn });
+});
+test("a saved file has every move that was recorded on the board", () => {
+  const play = (s: Study, ...moves: string[]) =>
+    moves.reduce((s, m) => {
+      const g = parseGames(s.pgn)[0],
+        at = pathAt(mainTrace(g).nodes.length);
+      return { ...s, ...moved(s, g, at, m).value };
+    }, s);
+  const start = '[SetUp "1"]\n[FEN "6k1/8/8/8/8/8/P7/6K1 w - - 0 1"]\n\n*';
+  // It began as a position, or as a pasted game that was not over.
+  for (const [pgn, moves, all] of [
+    [start, ["a2a4", "g8f7"], "a4 Kf7"],
+    ["1. e4 *", ["e7e5", "g1f3"], "e4 e5 Nf3"],
+  ] as const) {
+    const s = play(study(pgn), ...moves);
+    assert.equal(line(s.original), pgn === start ? "" : "e4");
+    assert.equal(line(asItCame(s)), all);
+    assert.equal(asItCame(study(pgn)), pgn);
+  }
+  // A game that was played keeps its own text, whatever is tried behind it.
+  const s = game(),
+    { p } = mainTrace(parseGames(s.pgn)[0]),
+    tried = play(s, legal(p)[0]);
+  assert.notEqual(tried.pgn, s.pgn);
+  assert.equal(asItCame(tried), s.original);
 });
 test("a game that had got longer after its end is as it was played", () => {
   const s = game(),

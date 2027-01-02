@@ -447,7 +447,7 @@ export function Openings({
       });
     },
     review = () => start({ drill: due[0], learn: false });
-  const listed = !!shelf && !!(view.full || family),
+  const listed = !!shelf && !!((fits && view.full) || family),
     // A long list of variations is searched by itself.
     inside = listed && shelf.list.length > 12;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
