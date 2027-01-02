@@ -203,29 +203,26 @@ test("the library filters by source, result, side, speed and state", () => {
 test("ready reviews come first in the day's plan", () => {
   const base = { today: empty(), slips: 0, lines: 3, dueLines: 0 };
   const step = (x: Parameters<typeof plan>[0]) => plan(x).at(-1)!;
-  assert.deepEqual(
-    [step(base).title, step(base).go],
-    ["Play a game and review it", { room: "bots" }],
-  );
+  assert.deepEqual(step(base).go, { room: "bots" });
   const pending = step({ ...base, pending: "p" });
   assert.deepEqual(
-    [pending.title, pending.cta, pending.go, pending.done],
-    ["Review your latest game", "Review", { room: "review", id: "p" }, 0],
+    [pending.go, pending.done],
+    [{ room: "review", id: "p" }, 0],
   );
-  const one = step({ ...base, pending: "p", news: { count: 1, id: "n" } });
-  assert.deepEqual(
-    [one.title, one.go],
-    ["Look at your new review", { room: "review", id: "n" }],
-  );
-  const many = step({
-    ...base,
-    today: { ...empty(), reviews: 2 },
-    news: { count: 4, id: "n" },
+  assert.deepEqual(step({ ...base, pending: "p", news: "n" }).go, {
+    room: "review",
+    id: "n",
   });
+  // One review a day is enough, and a new one is still offered.
+  const looked = { ...empty(), reviews: 2 },
+    more = step({ ...base, today: looked, news: "n" });
   assert.deepEqual(
-    [many.title, many.done, many.goal],
-    ["Look at your 4 new reviews", 1, 1],
+    [more.go, more.done, more.goal],
+    [{ room: "review", id: "n" }, 1, 1],
   );
+  assert.deepEqual(step({ ...base, today: looked, pending: "p" }).go, {
+    room: "bots",
+  });
 });
 test("a deleted game of an account stays out", () => {
   const account = {

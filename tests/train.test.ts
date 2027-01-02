@@ -691,7 +691,7 @@ test("days of work make a streak and today's plan", () => {
     slips: 0,
     lines: 0,
     dueLines: 0,
-    endgame: { id: "queen", title: "Queen and king" },
+    endgame: "queen",
   });
   assert.deepEqual(
     first.map((s) => [s.id, s.done, s.goal]),
@@ -702,7 +702,6 @@ test("days of work make a streak and today's plan", () => {
       ["game", 0, 1],
     ],
   );
-  assert.match(first[1].title, /first opening line/);
   const busy = plan({
     today: {
       ...empty(),
@@ -719,8 +718,8 @@ test("days of work make a streak and today's plan", () => {
   assert.deepEqual(
     busy.map((s) => [s.id, s.done, s.goal]),
     [
-      ["puzzles", 10, 10],
       ["fixes", 2, 5],
+      ["puzzles", 10, 10],
       ["openings", 1, 2],
       ["endgames", 1, 1],
       ["game", 1, 1],

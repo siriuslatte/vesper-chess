@@ -1,109 +1,90 @@
-// What the games in the library add up to: a band over the list that follows
-// the filters, the headings between months, and small pictures for them.
-import { Spark } from "./bits";
-import type { Row } from "./review";
-import type { Summary, Tally } from "./shelf";
-import "./shelf-band.css";
-const parts = ["won", "drawn", "lost"] as const;
-/** Wins, draws and losses as one bar. */
-export function Score({ t, counts }: { t: Tally; counts?: boolean }) {
-  const all = t.won + t.drawn + t.lost;
-  if (!all) return null;
-  return (
-    <span
-      className={"band-bar" + (counts ? " tall" : "")}
-      role="img"
-      aria-label={parts.map((k) => t[k] + " " + k).join(", ")}
-    >
-      {parts.map(
-        (k) =>
-          t[k] > 0 && (
-            <i key={k} className={k} style={{ flexGrow: t[k] }}>
-              {counts && t[k]}
-            </i>
-          ),
-      )}
+// What the games of the library add up to: the first line of the list, which
+// follows the filters, and the headings between the months.
+import { Spark } from "./chart";
+import type { Card, Summary, Tally } from "./shelf";
+const parts = [
+  ["won", "good"],
+  ["drawn", "soft"],
+  ["lost", "bad"],
+] as const;
+export const gamesIn = (n: number) =>
+  n.toLocaleString("en") + (n === 1 ? " game" : " games");
+/** Each value as the average of the last five. A single game says little. */
+const steady = (values: number[]) =>
+  values.map((_, i) => {
+    const some = values.slice(Math.max(0, i - 4), i + 1);
+    return some.reduce((s, x) => s + x, 0) / some.length;
+  });
+/** All games that pass the filters. */
+export const Band = ({ sum }: { sum: Summary }) => (
+  <div className="entry band">
+    <span className="lead">{sum.games.toLocaleString("en")}</span>
+    <span className="fits">
+      <b>{sum.games === 1 ? "game" : "games"}</b>
+      {sum.reviewed > 5 && <Spark values={steady(sum.trend)} />}
     </span>
-  );
-}
-export function Band({
-  sum,
-  opening,
-  choose,
-}: {
-  sum: Summary;
-  /** The opening family that is chosen, or "any". */
-  opening: string;
-  choose: (family: string) => void;
-}) {
-  return (
-    <div className="band">
-      <div>
-        <b>{sum.games.toLocaleString("en")}</b>
-        <small>{sum.games === 1 ? "Game" : "Games"}</small>
-      </div>
-      {sum.won + sum.drawn + sum.lost > 0 && (
-        <div className="band-score">
-          <Score t={sum} counts />
-          <span>
-            {parts.map((k) => (
-              <small key={k} className={k}>
-                {k}
-              </small>
-            ))}
+    {parts.map(
+      ([k, tone]) =>
+        sum[k] > 0 && (
+          <span key={k} className={tone}>
+            {sum[k].toLocaleString("en")} {k}
           </span>
-        </div>
-      )}
-      {/* An average of one or two games would say nothing. */}
-      {sum.reviewed >= 3 && (
-        <>
-          <div>
-            <b>{sum.accuracy!.toFixed(1)}</b>
-            <small>Accuracy</small>
-          </div>
-          <Spark values={sum.trend} />
-        </>
-      )}
-      <div className="band-openings">
-        {sum.openings.map((o) => (
-          <button
-            key={o.name}
-            aria-pressed={o.name === opening}
-            aria-label={o.name + ", " + o.games}
-            onClick={() => choose(o.name === opening ? "any" : o.name)}
-          >
-            <span>
-              <em>{o.name}</em>
-              <small>{o.games}</small>
-            </span>
-            <Score t={o} />
-          </button>
-        ))}
-      </div>
-    </div>
+        ),
+    )}
+    {/* An average of one or two games would say nothing. */}
+    {sum.reviewed >= 3 && (
+      <span className="mark" title="Average accuracy">
+        {sum.accuracy!.toFixed(1)}
+      </span>
+    )}
+  </div>
+);
+/** The games of a month, a day or a year, and how they went. */
+export function Heading({ title, t }: { title: string; t: Tally }) {
+  // "December 2026" is Dec 2026 on a narrow panel.
+  const [start, end, rest] = title.split(/(?<=^[A-Z]..)([a-z]+)(?= )/);
+  return (
+    <h3 className="entry soft shelf-date">
+      <span>
+        {start}
+        <span className="long">{end}</span>
+        {rest}
+      </span>
+      <span className="note" title={gamesIn(t.games)}>
+        {parts.flatMap(([k]) => (t[k] ? t[k] + " " + k : [])).join(", ") ||
+          gamesIn(t.games)}
+      </span>
+    </h3>
   );
 }
-/** How the game went: the light part is what White had of it. */
-export function Curve({ rows }: { rows: Row[] }) {
+/**
+ * How the student stood after each move, or White in a game of others. The
+ * line across is an even game.
+ */
+export function Course({ c: { s, mine } }: { c: Card }) {
+  const rows = s.report?.complete ? s.report.rows : [];
   if (rows.length < 2) return null;
-  const line = rows
-    .map(
-      (r, i) =>
-        ((i * 200) / (rows.length - 1)).toFixed(1) +
-        "," +
-        (40 * (r.white ? 1 - r.a : r.a)).toFixed(1),
-    )
-    .join(" ");
   return (
     <svg
-      className="band-curve"
-      viewBox="0 0 200 40"
+      className="spark course"
+      viewBox="0 0 100 30"
       preserveAspectRatio="none"
       aria-hidden
     >
-      <polygon points={"0,40 " + line + " 200,40"} />
-      <path d="M0 20h200" />
-      <polyline points={line} />
+      <path d="M0 15h100" />
+      <polyline
+        points={rows
+          .map(
+            (r, i) =>
+              ((i * 100) / (rows.length - 1)).toFixed(1) +
+              "," +
+              (r.white === (mine !== "black")
+                ? 29 - 28 * r.a
+                : 1 + 28 * r.a
+              ).toFixed(1),
+          )
+          .join(" ")}
+      />
     </svg>
   );
 }

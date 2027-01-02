@@ -1,9 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+// Puzzles: a session on the board, from puzzles at the student's level to the
+// mistakes of their own games, and the way to every other exercise.
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { Chess } from "chessops/chess";
 import { Board } from "./board";
-import { Icon, Piece, type Theme as Skin } from "./art";
+import type { Theme as Skin } from "./art";
 import { Guide } from "./coach";
-import { Spark } from "./bits";
 import { explain } from "./explain";
 import { makeFen, play, replay, sans as write, type Root } from "./game";
 import type { Puzzle } from "./online";
@@ -12,35 +20,53 @@ import { defaults, type Query } from "./shared";
 import type { Study } from "./store";
 import { grade, when } from "./training";
 import { chosen, dueSlips, slips, type Slip } from "./mistakes";
+import { faced, reminder } from "./day";
 import {
   change,
-  dayOf,
-  groups,
   read,
   record,
   repeated,
   right,
-  score,
   themeOf,
-  themeRating,
   unfold,
   waiting,
   type Kept,
 } from "./tactics";
 import { ask } from "./hints";
 import { Hangs } from "./hang-room";
+import { Say, Stage, useColors } from "./kit";
 import { reviewed } from "./scan";
 import { Tactics } from "./tactic-room";
 import { walk } from "./walk";
-import { clock, loadBook, note, ticking, type Target } from "./progress";
-import { Beside, Ideas, InARow, Marks, Standing } from "./puzzle-side";
+import {
+  clock,
+  loadBook,
+  note,
+  played,
+  ticking,
+  type Target,
+} from "./progress";
+import {
+  After,
+  Against,
+  Beside,
+  Faults,
+  Level,
+  Numbers,
+  Repeats,
+  Still,
+  Story,
+  Themes,
+  type Picture,
+} from "./puzzle-side";
 import { sound } from "./sound";
 import { puzzles } from "./stash";
 import { Rush } from "./rush-room";
 import { Vision } from "./vision-room";
 import { Guess } from "./guess-room";
+import { Modes, type Ways } from "./modes";
 import { MoveLine } from "./score";
-import "./train.css";
+import "./puzzles.css";
 type Run =
   | {
       mode:
@@ -55,20 +81,30 @@ type Run =
       only?: string[];
     }
   | { mode: "theme"; theme: string }
+  /** The page with all themes, and the one that was trained last. */
+  | { mode: "themes"; theme?: string }
   /** The puzzles a rush was lost on, once more and without a clock. */
   | { mode: "missed"; list: Puzzle[] };
-const extras = [
-  { mode: "rush", name: "Puzzle rush", icon: "clock" },
-  { mode: "hangs", name: "What hangs here?", icon: "search" },
-  { mode: "tactic", name: "Tactic or not?", icon: "bulb" },
-  { mode: "vision", name: "Board vision", icon: "board" },
-  { mode: "guess", name: "Guess the move", icon: "books" },
-] as const;
 type Task =
   | { kind: "puzzle"; puzzle: Puzzle; rated: boolean }
   | { kind: "slip"; slip: Slip };
 /** What to tell the student once an exercise is over. */
 type Shown = { delta?: number; rating?: number; when?: string };
+/** Where a session goes back to. */
+type Way = { name: string; go: () => void };
+/** A step of today's training, solved on Home. */
+type Day = {
+  /** The steps of the day, in the place of everything beside the exercise. */
+  rows: ReactNode;
+  /** What the coach says before a puzzle. */
+  words: string;
+  /** How many are left of this step. */
+  left: number;
+  /** Something was solved, or was not. */
+  changed: () => void;
+  /** Goes on to the next step. */
+  next: () => void;
+};
 const search = (q: Query) => window.desk.search(q, { ...defaults, threads: 4 });
 /** How much a move gives away, and why, in the coach's words. */
 async function weigh(root: Root, p: Chess, move: string, last?: string) {
@@ -85,10 +121,14 @@ async function weigh(root: Root, p: Chess, move: string, last?: string) {
     tags: [],
     marks: [],
   };
-  // In an exercise the move is always the student's own.
   return {
     loss: judged.loss,
-    text: explain(p, row, last, undefined, undefined, p.turn).why,
+    // Praise for a move that is only second best would sound like a yes. In an
+    // exercise the move is always the student's own.
+    text:
+      judged.loss <= defaults.cuts[1]
+        ? "That’s not bad, but there is something better."
+        : explain(p, row, last, undefined, undefined, p.turn).why,
   };
 }
 type Props = {
@@ -100,8 +140,17 @@ type Props = {
   analyze: (fen: string) => void;
   /** Opens the game an exercise came from, at that move. */
   watch: (study: string, ply: number) => void;
+  day?: Day;
 };
-export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
+export function Puzzles({
+  skin,
+  items,
+  me,
+  start,
+  analyze,
+  watch,
+  day,
+}: Props) {
   const [kept, setKept] = useState(() => read(localStorage.getItem("puzzles")));
   const [book, setBook] = useState(() => loadBook("slips"));
   const all = useMemo(() => slips(items, me), [items, me]);
@@ -113,16 +162,19 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
   // Quiet positions can only come from the student's reviewed games.
   const reviews = useMemo(() => reviewed(items, me).length, [items, me]);
   const runs = useRef(0);
-  const [run, setRun] = useState<(Run & { n: number }) | undefined>(() =>
-    start?.room !== "puzzles"
-      ? undefined
+  const [run, setRun] = useState<Run & { n: number }>(() => ({
+    ...(start?.room !== "puzzles"
+      ? { mode: "rated" }
       : "theme" in start
-        ? { mode: "theme", theme: start.theme, n: 0 }
-        : { mode: start.mode, only: start.only, n: 0 },
-  );
+        ? { mode: "theme", theme: start.theme }
+        : { mode: start.mode, only: start.only }),
+    n: 0,
+  }));
+  // What was on the board last stays there until there is something else.
+  const board = useRef<Picture>(undefined);
   const only = useMemo(
     () =>
-      run?.mode === "mistakes" && run.only
+      run.mode === "mistakes" && run.only
         ? chosen(items, me, run.only)
         : undefined,
     [run, items, me],
@@ -154,183 +206,101 @@ export function Puzzles({ skin, items, me, start, analyze, watch }: Props) {
       save(record(kept, p, clean));
       return { delta, rating: kept.rating + delta };
     }
-    const next = repeated(kept, p.id, clean);
+    const next = repeated(kept, p.id, clean),
+      later = next.again[p.id];
     save(next);
+    // The list of repeats has an end, so a puzzle may not be on it any more.
     return {
-      when: next.again[p.id] ? when(next.again[p.id].progress) : "Learned",
+      when: later ? when(later.progress) : kept.again[p.id] && "Learned",
     };
   }
-  const leave = () => setRun(undefined);
-  if (run?.mode === "rush")
+  const leave = () => begin({ mode: "rated" });
+  const { mode } = run,
+    ways: Ways = {
+      at:
+        mode === "rated"
+          ? undefined
+          : mode === "themes"
+            ? "theme"
+            : mode === "missed"
+              ? "rush"
+              : mode,
+      notes: {
+        mistakes: due.length
+          ? due.length + " left"
+          : all.length
+            ? "All fixed for now"
+            : "Review a game first",
+        again: again.length
+          ? again.length + " left"
+          : Object.keys(kept.again).length
+            ? "Nothing due right now"
+            : "Nothing missed yet",
+        tactic: reviews ? undefined : "Review a game first",
+      },
+      off: [
+        ...(due.length ? [] : (["mistakes"] as const)),
+        ...(again.length ? [] : (["again"] as const)),
+        ...(reviews ? [] : (["tactic"] as const)),
+      ],
+      begin: (mode) =>
+        begin(
+          mode === "theme"
+            ? { mode: "themes", theme: "theme" in run ? run.theme : undefined }
+            : { mode },
+        ),
+    },
+    modes = <Modes {...ways} />;
+  if (run.mode === "rush")
     return (
       <Rush
-        {...{ skin, leave, kept }}
+        key={run.n}
+        {...{ skin, leave, kept, modes }}
         keep={save}
         retry={(list) => begin({ mode: "missed", list })}
       />
     );
-  if (run?.mode === "vision") return <Vision {...{ skin, leave }} />;
-  if (run?.mode === "hangs")
-    return <Hangs {...{ skin, items, me, leave, watch }} />;
-  if (run?.mode === "tactic")
-    return <Tactics {...{ skin, items, me, leave, watch, kept }} keep={save} />;
-  if (run?.mode === "guess") return <Guess {...{ skin, leave }} />;
-  if (run)
+  if (run.mode === "vision") return <Vision key={run.n} {...{ skin, leave }} />;
+  if (run.mode === "hangs")
+    return <Hangs key={run.n} {...{ skin, items, me, leave, watch, modes }} />;
+  if (run.mode === "tactic")
     return (
-      <Session
+      <Tactics
         key={run.n}
-        {...{ run, kept, skin, analyze, watch, result }}
-        slips={only || due}
-        again={again}
-        leave={run.mode === "missed" ? () => begin({ mode: "rush" }) : leave}
-        swap={begin}
+        {...{ skin, items, me, leave, watch, kept, modes }}
+        keep={save}
       />
     );
-  const today = kept.days[dayOf()],
-    trend = Object.keys(kept.days)
-      .sort()
-      .slice(-30)
-      .map((d) => kept.days[d][0]);
+  if (run.mode === "guess") return <Guess {...{ skin, leave }} />;
+  if (run.mode === "themes")
+    return (
+      <Themes
+        {...{ kept, skin, leave }}
+        at={run.theme}
+        board={board.current}
+        begin={(theme) => begin({ mode: "theme", theme })}
+      />
+    );
   return (
-    <section className="openings train">
-      <div className="openings-head">
-        <h1>Puzzles</h1>
-        <div className="spacer" />
-        <div className="level" title="Your puzzle rating">
-          <Spark values={trend} />
-          <small>Rating</small>
-          <b>{kept.rating}</b>
-        </div>
-      </div>
-      <div className="train-scroll">
-        <div className="modes">
-          <button
-            className="mode lead"
-            onClick={() => begin({ mode: "rated" })}
-          >
-            <Guide mood="happy" />
-            <span>
-              <b>Puzzles at your level</b>
-              <small>
-                {today
-                  ? today[1] + " solved today"
-                  : kept.played
-                    ? kept.played + " played so far"
-                    : "From easy to master level"}
-              </small>
-            </span>
-            <i>
-              Solve <Icon name="arrow" />
-            </i>
-          </button>
-          <button
-            className="mode"
-            disabled={!due.length}
-            onClick={() => begin({ mode: "mistakes" })}
-          >
-            <span className="mode-art slip">
-              <Icon name="undo" size={26} />
-            </span>
-            <span>
-              <b>Your mistakes</b>
-              <small>
-                {due.length
-                  ? due.length +
-                    (due.length === 1 ? " position" : " positions") +
-                    " from your games"
-                  : all.length
-                    ? "All fixed for now"
-                    : "Review a game to fill this"}
-              </small>
-            </span>
-          </button>
-          <button
-            className="mode"
-            disabled={!again.length}
-            onClick={() => begin({ mode: "again" })}
-          >
-            <span className="mode-art again">
-              <Icon name="flip" size={26} />
-            </span>
-            <span>
-              <b>Try again</b>
-              <small>
-                {again.length
-                  ? again.length +
-                    (again.length === 1 ? " puzzle" : " puzzles") +
-                    " you missed"
-                  : Object.keys(kept.again).length
-                    ? "Nothing due right now"
-                    : "Missed puzzles come back here"}
-              </small>
-            </span>
-          </button>
-        </div>
-        <div className="modes extra">
-          {extras.map((x) => (
-            <button
-              key={x.mode}
-              className="mode"
-              disabled={x.mode === "tactic" && !reviews}
-              onClick={() => begin({ mode: x.mode })}
-            >
-              <span className={"mode-art " + x.mode}>
-                <Icon name={x.icon} size={26} />
-              </span>
-              <span>
-                <b>{x.name}</b>
-                {x.mode === "tactic" && !reviews && (
-                  <small>Review a game first</small>
-                )}
-              </span>
-            </button>
-          ))}
-        </div>
-        {groups.map((g) => (
-          <div key={g.title}>
-            <h2>{g.title}</h2>
-            <div className="theme-grid">
-              {g.list.map((t) => {
-                const s = score(kept, t.id),
-                  level = themeRating(kept, t.id),
-                  // Next to the rating in everything, not to the best ones.
-                  off = level && level - kept.rating;
-                return (
-                  <button
-                    key={t.id}
-                    title={t.about}
-                    onClick={() => begin({ mode: "theme", theme: t.id })}
-                  >
-                    <b>{t.name}</b>
-                    {level ? (
-                      <em
-                        className={
-                          off! <= -70 ? "low" : off! < 70 ? "mid" : "high"
-                        }
-                        title="Your rating in this theme"
-                      >
-                        {level}
-                      </em>
-                    ) : (
-                      s !== undefined && (
-                        <em
-                          className={
-                            s < 0.5 ? "low" : s < 0.75 ? "mid" : "high"
-                          }
-                          title="Share of these puzzles you solved"
-                        >
-                          {Math.round(s * 100)}%
-                        </em>
-                      )
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
+    <Session
+      key={run.n}
+      {...{ run, kept, skin, items, me, analyze, watch, ways, board, day }}
+      result={(task, clean) => {
+        const shown = result(task, clean);
+        day?.changed();
+        return shown;
+      }}
+      slips={only || due}
+      again={again}
+      back={
+        day || mode === "rated"
+          ? undefined
+          : mode === "missed"
+            ? { name: "Puzzle rush", go: () => begin({ mode: "rush" }) }
+            : { name: "Puzzles", go: leave }
+      }
+      swap={begin}
+    />
   );
 }
 function Session({
@@ -339,22 +309,32 @@ function Session({
   slips,
   again,
   skin,
+  items,
+  me,
+  ways,
+  board,
   result,
-  leave,
+  back,
   swap,
   analyze,
   watch,
+  day,
 }: {
   run: Run;
   kept: Kept;
   slips: Slip[];
   again: Puzzle[];
   skin: Skin;
+  items: Study[];
+  me: string;
+  ways: Ways;
+  board: RefObject<Picture | undefined>;
   result: (task: Task, clean: boolean) => Shown;
-  leave: () => void;
+  back?: Way;
   swap: (r: Run) => void;
   analyze: Props["analyze"];
   watch: Props["watch"];
+  day?: Day;
 }) {
   const online = run.mode === "rated" || run.mode === "theme",
     theme = run.mode === "theme" ? run.theme : "";
@@ -374,10 +354,6 @@ function Session({
     [problem, setProblem] = useState(false),
     [marks, mark] = useState<boolean[]>([]),
     [climb, setClimb] = useState([kept.rating]);
-  const tally = {
-    won: marks.filter(Boolean).length,
-    lost: marks.filter((x) => !x).length,
-  };
   const level = useRef(kept.rating),
     seen = useRef(new Set(kept.seen)),
     loading = useRef(false),
@@ -421,139 +397,242 @@ function Session({
     if (online && queue.length - at <= 1) void more();
   }, [at, queue.length]);
   const task = queue[at],
-    name =
-      run.mode === "theme"
-        ? themeOf(theme)?.name || "Puzzles"
-        : run.mode === "missed"
-          ? "Missed in the rush"
-          : run.mode === "again"
-            ? "Try again"
-            : run.mode === "mistakes"
-              ? "Your mistakes"
-              : "Puzzles";
-  if (!task)
+    size = online ? Infinity : queue.length,
+    name = themeOf(theme)?.name,
+    left = queue.length - at,
+    // What the row of this session says, unless it is about all there is.
+    own =
+      name ||
+      (run.mode === "missed"
+        ? left + " missed"
+        : "only" in run && run.only && left + " left"),
+    here: Ways =
+      !task && !online
+        ? { ...ways, at: undefined }
+        : ways.at && own
+          ? { ...ways, notes: { ...ways.notes, [ways.at]: own } }
+          : ways;
+  if (task)
     return (
-      <section className="lesson loading">
-        <Guide mood={online ? "calm" : "happy"} />
-        <h2>
-          {!online
-            ? at
-              ? "All done"
-              : "Nothing to practice right now"
-            : problem
-              ? "No puzzles came through"
-              : name}
-        </h2>
-        {!online ? (
-          <>
-            {!!at && (
-              <p>
-                {tally.won} of {at} right at the first try.
-              </p>
-            )}
-            <div className="row">
-              <button className="outline" onClick={leave}>
-                Back
-              </button>
-              <button
-                className="primary"
-                onClick={() => swap({ mode: "rated" })}
-              >
-                Solve puzzles
-              </button>
-            </div>
-          </>
-        ) : problem ? (
-          <>
-            <p>Puzzles come from the internet. Check your connection.</p>
-            <div className="row">
-              <button className="outline" onClick={leave}>
-                Back
-              </button>
-              {!!slips.length && (
-                <button
-                  className="outline"
-                  onClick={() => swap({ mode: "mistakes" })}
-                >
-                  Practice my mistakes
-                </button>
-              )}
-              <button className="primary" onClick={() => void more()}>
-                Try again
-              </button>
-            </div>
-          </>
-        ) : (
-          <p>Getting puzzles…</p>
-        )}
-      </section>
+      <Solve
+        key={at}
+        {...{ task, skin, items, me, marks, size, back, board, kept, climb }}
+        {...{ analyze, watch, theme, day }}
+        ways={here}
+        slips={queue.flatMap((t) => (t.kind === "slip" ? [t.slip] : []))}
+        finish={(clean) => {
+          mark((m) => [...m, clean]);
+          const shown = result(task, clean),
+            { rating } = shown;
+          if (rating) setClimb((c) => [...c, rating]);
+          return shown;
+        }}
+        next={() => {
+          if (day && day.left < 1) return day.next();
+          // A review may have brought in more of them in the meantime.
+          const ahead = queue
+            .slice(at)
+            .flatMap((t) => ("slip" in t ? [t.slip.id] : []));
+          if (day && run.mode === "mistakes" && ahead.length < 2)
+            setQueue([
+              ...queue,
+              ...slips
+                .filter((s) => !ahead.includes(s.id))
+                .map((slip) => ({ kind: "slip" as const, slip })),
+            ]);
+          setAt(at + 1);
+        }}
+        train={(theme) => swap({ mode: "theme", theme })}
+      />
     );
+  const waits = online && !problem,
+    away = back && <button onClick={back.go}>{back.name}</button>;
   return (
-    <Solve
-      key={at}
-      {...{ task, skin, marks, leave, analyze, watch, kept, climb }}
-      rest={queue.length - at}
-      slips={queue.flatMap((t) => (t.kind === "slip" ? [t.slip] : []))}
-      title={task.kind === "slip" ? task.slip.title : name}
-      finish={(clean) => {
-        mark((m) => [...m, clean]);
-        const shown = result(task, clean),
-          { rating } = shown;
-        if (rating) setClimb((c) => [...c, rating]);
-        return shown;
-      }}
-      next={() => setAt(at + 1)}
-    />
+    <Between
+      {...{ skin, waits }}
+      name={day ? "home puzzles" : "puzzles"}
+      leave={back?.go}
+      board={board.current}
+      mood={online ? "calm" : "happy"}
+      title={
+        !online
+          ? at
+            ? "All done"
+            : "Nothing to practice right now"
+          : problem
+            ? "No puzzles came through"
+            : name || "Puzzles"
+      }
+      text={
+        !online
+          ? at
+            ? `${marks.filter(Boolean).length} of ${at} right at the first try.`
+            : ""
+          : problem
+            ? "Puzzles come from the internet. Check your connection."
+            : "Getting puzzles…"
+      }
+      beside={
+        day?.rows || (
+          <Beside
+            standing={<Level {...{ kept, climb }} />}
+            title="Your puzzle rating"
+            numbers={<Numbers {...{ kept, climb }} />}
+            marks={marks}
+            // An empty list still has its line of squares.
+            at={size ? at : -1}
+            size={size || Infinity}
+          >
+            <Modes {...here} />
+          </Beside>
+        )
+      }
+    >
+      {waits ? (
+        <>
+          {away}
+          <button disabled>Hint</button>
+          <button disabled>Solution</button>
+        </>
+      ) : online ? (
+        <>
+          {away}
+          {!!slips.length && !day && (
+            <button onClick={() => swap({ mode: "mistakes" })}>
+              Practice my mistakes
+            </button>
+          )}
+          <button className="go" autoFocus onClick={() => void more()}>
+            Load again
+          </button>
+        </>
+      ) : (
+        <>
+          {run.mode === "missed" && away}
+          <button
+            className="go"
+            autoFocus
+            onClick={() => swap({ mode: "rated" })}
+          >
+            Solve puzzles
+          </button>
+        </>
+      )}
+    </Between>
+  );
+}
+/** Before the first exercise and after the last one. */
+function Between({
+  name,
+  skin,
+  board,
+  mood,
+  title,
+  text,
+  waits,
+  beside,
+  leave,
+  children,
+}: {
+  name: string;
+  skin: Skin;
+  board?: Picture;
+  mood: "calm" | "happy";
+  title: string;
+  text: string;
+  /** Puzzles are on their way, mostly for no more than a moment. */
+  waits: boolean;
+  beside: ReactNode;
+  leave?: () => void;
+  /** What to do. */
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector(".modal")) leave?.();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  return (
+    <Stage {...{ name }} field={<Still skin={skin} of={board} />}>
+      <Say
+        className={waits ? "waits" : ""}
+        who={<Guide mood={mood} />}
+        title={title}
+      >
+        {text}
+      </Say>
+      {beside}
+      <div className="acts">{children}</div>
+    </Stage>
   );
 }
 const cheers = ["Solved!", "Exactly!", "Well spotted!", "That’s it!"];
 function Solve({
   task,
   skin,
-  title,
+  items,
+  me,
   marks,
+  size,
   finish,
   next,
-  leave,
+  back,
+  board,
+  ways,
+  theme,
+  train,
   analyze,
   watch,
   kept,
   climb,
-  rest,
   slips,
+  day,
 }: {
   task: Task;
   skin: Skin;
-  title: string;
+  items: Study[];
+  me: string;
   /** How the exercises of this session went so far. */
   marks: boolean[];
+  /** Exercises in the session, which may have no end. */
+  size: number;
   finish: (clean: boolean) => Shown;
   next: () => void;
-  leave: () => void;
+  back?: Way;
+  /** Gets what is on the board, for the time when nothing is. */
+  board: RefObject<Picture | undefined>;
+  ways: Ways;
+  /** The theme of the session, if it has one. */
+  theme: string;
+  train: (theme: string) => void;
   analyze: Props["analyze"];
   watch: Props["watch"];
   kept: Kept;
   /** The rating when the session began and after each of its puzzles. */
   climb: number[];
-  /** Exercises left in the session, with this one. */
-  rest: number;
   /** All mistakes of the session, when it is about those. */
   slips: Slip[];
+  day?: Day;
 }) {
   const puzzle = task.kind === "puzzle" ? task.puzzle : undefined,
-    slip = task.kind === "slip" ? task.slip : undefined;
+    slip = task.kind === "slip" ? task.slip : undefined,
+    rated = task.kind === "puzzle" && task.rated;
   const line = useMemo(() => (puzzle ? unfold(puzzle) : undefined), [task]);
   const base = useMemo(
     () => (slip ? replay({ fen: slip.fen, moves: slip.moves }) : undefined),
     [task],
   );
+  const game = useMemo(() => items.find((x) => x.id === slip?.study), [task]),
+    colors = useColors(game?.match?.bot);
   // The first position of a puzzle is the one before the other side's move.
   const [step, setStep] = useState(puzzle ? 0 : 1),
     [help, setHelp] = useState(0),
     [auto, setAuto] = useState(false),
     [said, say] = useState<{ good: boolean; text: string }>(),
     [busy, check] = useState(false),
-    [end, setEnd] = useState<{ p: Chess; last: string }>(),
+    [end, setEnd] = useState<{ p: Chess; last: string; san: string }>(),
     [shown, show] = useState<Shown>(),
     [done, setDone] = useState(false),
     [told, tell] = useState(false),
@@ -564,6 +643,8 @@ function Solve({
     reported = useRef(false),
     alive = useRef(true),
     tries = useRef(0),
+    // Goes up when an answer that is still on its way would come too late.
+    asked = useRef(0),
     // The result of this exercise joins the marks while it is still shown.
     before = useRef(marks.length).current;
   useEffect(() => {
@@ -583,6 +664,9 @@ function Solve({
       : end?.last || (puzzle ? puzzle.moves[step - 1] : slip!.moves.at(-1)),
     mine = !done && !auto && (puzzle ? step % 2 === 1 && step < total : true),
     expected = puzzle ? puzzle.moves[step] : slip!.row.best.pv[0];
+  useEffect(() => {
+    board.current = { grid: p.board, pos: p, last, flip: !white };
+  });
   const hint = useMemo(
     () =>
       mine && help
@@ -619,21 +703,33 @@ function Solve({
     );
     return () => clearTimeout(t);
   }, [step, auto, done, turn]);
+  // The button that ended it is gone. Another one in its place takes no Enter.
   useEffect(() => {
-    if (!done) return;
+    const at = document.activeElement;
+    if (done && at instanceof HTMLButtonElement) at.blur();
+  }, [done]);
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const back = e.key === "ArrowLeft",
+      if (document.querySelector(".modal, .promotion")) return;
+      // A button that was reached with the keyboard keeps its Enter.
+      if (e.key === "Enter" && (e.target as Element).closest?.("button"))
+        return;
+      const left = e.key === "ArrowLeft",
         on = e.key === "ArrowRight";
-      if (e.key !== "Enter" && !(stop && (back || on))) return;
-      // Enter would also press whichever button still has the focus.
+      if (e.key === "Escape") {
+        if (stop) visit(undefined);
+        else back?.go();
+        return;
+      }
+      if (!done || (e.key !== "Enter" && !(stop && (left || on)))) return;
       e.preventDefault();
-      if (back) visit(Math.max(0, tour! - 1));
+      if (left) visit(Math.max(0, tour! - 1));
       else if (stop && tour! + 1 < stops.length) visit(tour! + 1);
       else if (!on) next();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [done, tour]);
+  });
   const bestStory = useMemo(() => {
     if (!slip || !base) return "";
     const r = slip.row;
@@ -668,18 +764,28 @@ function Solve({
         : "",
     [task],
   );
+  /** What was played, what came of it, and whether that happens often. */
+  const memory = useMemo(
+    () => (slip && base ? reminder(slip, base.p, played(items, me)) : ""),
+    [task],
+  );
+  /** Puts a move on the board that is not the next one of the puzzle. */
+  function put(from: Chess, m: string) {
+    const q = from.clone(),
+      san = play(q, m);
+    setEnd({ p: q, last: m, san });
+  }
   async function move(m: string) {
     if (!mine || busy) return;
     const san = write(start, [m])[0];
     if (puzzle && line) {
       if (right(start, expected, m)) {
+        asked.current++;
         say(undefined);
         setHelp(0);
         if (m !== expected) {
           // Another mate than the one in the book is just as final.
-          const q = start.clone();
-          play(q, m);
-          setEnd({ p: q, last: m });
+          put(start, m);
           complete();
           sound("right");
         } else {
@@ -694,7 +800,8 @@ function Solve({
       miss();
       sound("wrong");
       say({ good: false, text: "Not " + san + "." });
-      const n = ++tries.current;
+      tries.current++;
+      const n = ++asked.current;
       try {
         const w = await weigh(
           { fen: puzzle.fen, moves: puzzle.moves.slice(0, step) },
@@ -702,16 +809,14 @@ function Solve({
           m,
           line.sans[step - 1],
         );
-        if (alive.current && n === tries.current)
+        if (alive.current && n === asked.current)
           say({ good: false, text: "Not " + san + ". " + w.text });
       } catch {}
       return;
     }
     if (!slip || !base) return;
     const solved = (text: string) => {
-      const q = base.p.clone();
-      play(q, m);
-      setEnd({ p: q, last: m });
+      put(base.p, m);
       say({ good: true, text });
       complete();
       sound("right");
@@ -754,6 +859,7 @@ function Solve({
     }
   }
   function reveal() {
+    asked.current++;
     miss();
     tell(true);
     say(undefined);
@@ -762,15 +868,14 @@ function Solve({
       setAuto(true);
       return;
     }
-    const q = base!.p.clone();
-    play(q, expected);
-    setEnd({ p: q, last: expected });
+    put(base!.p, expected);
     say({ good: true, text: bestStory });
     complete();
   }
   function restart() {
     clean.current = true;
     tries.current++;
+    asked.current++;
     again(turn + 1);
     visit(undefined);
     tell(false);
@@ -781,220 +886,195 @@ function Solve({
     say(undefined);
     setDone(false);
   }
-  const side = white ? "White" : "Black",
-    solved = done && clean.current;
+  const solved = done && clean.current,
+    over = done ? shown : undefined,
+    // The moves so far. Another mate than the one in the book is one of them.
+    sans = !line
+      ? []
+      : stop
+        ? line.sans.slice(0, stop.at)
+        : [...line.sans.slice(0, step), ...(end ? [end.san] : [])],
+    comes =
+      over?.when &&
+      (over.when === "Learned"
+        ? over.when
+        : "Comes back " + over.when[0].toLowerCase() + over.when.slice(1)),
+    title = stop
+      ? stop.name
+      : done || auto
+        ? solved
+          ? cheers[before % cheers.length]
+          : !told
+            ? "Got there in the end"
+            : puzzle
+              ? "Here is how it goes"
+              : "Here is the move"
+        : busy
+          ? "Let me look at that…"
+          : (white ? "White" : "Black") + " to move";
   return (
-    <section className="lesson" data-task={puzzle?.id || slip?.id}>
-      <div className="lesson-board">
-        <Board
-          grid={p.board}
-          pos={p}
-          theme={skin}
-          flip={!white}
-          last={last}
-          move={mine && !busy ? move : undefined}
-          marks={hint && help === 2 ? hint.marks : []}
-          arrows={
-            stop
-              ? stop.arrow && [stop.arrow.move]
-              : mine && help >= 3
-                ? [expected]
-                : []
-          }
-          tones={stop?.arrow && [stop.arrow.tone]}
-        />
-      </div>
-      <aside className="lesson-panel solve">
-        <div className="lesson-title">
-          <button title="Back to the puzzles" onClick={leave}>
-            <Icon name="back" />
-          </button>
-          <h2>{title}</h2>
-          {task.kind === "puzzle" && task.rated && <InARow kept={kept} />}
-        </div>
-        {!!marks.length && <Marks list={marks} now={marks.length === before} />}
-        <div className="lesson-body" aria-live="polite">
-          <div className="say">
-            <Guide
-              mood={
-                done
-                  ? solved
-                    ? "happy"
-                    : "calm"
-                  : said && !said.good
-                    ? "oops"
-                    : "calm"
-              }
-            />
-            <div>
-              <h3>
-                {stop ? (
-                  stop.name
-                ) : done ? (
-                  solved ? (
-                    cheers[before % cheers.length]
-                  ) : told ? (
-                    puzzle ? (
-                      "Here is how it goes"
-                    ) : (
-                      "Here is the move"
-                    )
-                  ) : (
-                    "Got there in the end"
-                  )
-                ) : busy ? (
-                  "Let me look at that…"
-                ) : (
-                  <>
-                    <Piece k={white ? "K" : "k"} />
-                    {side} to move
-                  </>
-                )}
-              </h3>
-              {!done && slip && !hint && (
-                <p>
-                  You played {slip.played} on move {base!.p.fullmoves}.
-                </p>
-              )}
-              {hint && <p>{hint.text}</p>}
-              {stop && <p>{stop.text}</p>}
-            </div>
-          </div>
-          {said?.text && !stop && (
-            <p className={"verdict " + (said.good ? "right" : "wrong")}>
-              {said.text}
-            </p>
-          )}
-          {done && slip && (
-            <div className="said">
-              <h3>In the game: {slip.played}</h3>
-              <p>{gameStory}</p>
-            </div>
-          )}
-          {puzzle && (
-            // It is there from the start, so nothing jumps with the first move.
-            <MoveLine
-              first={line!.history[0]}
-              count={stop ? stop.at : Math.min(step, total)}
-              cell={(i) => <span>{line!.sans[i]}</span>}
-            />
-          )}
-          {!(done && shown) && (
-            <Standing
-              {...{ kept, puzzle, slip, rest }}
-              rated={task.kind === "puzzle" && task.rated}
-            />
-          )}
-          {done && shown && (
-            <div className="outcome">
-              {shown.rating !== undefined && (
-                <div>
-                  <small>Your rating</small>
-                  <b>
-                    {shown.rating}
-                    <em className={shown.delta! < 0 ? "down" : "up"}>
-                      {shown.delta! < 0 ? "−" : "+"}
-                      {Math.abs(shown.delta!)}
-                    </em>
-                  </b>
-                </div>
-              )}
-              {puzzle && (
-                <div>
-                  <small>Puzzle</small>
-                  <b>{puzzle.rating}</b>
-                </div>
-              )}
-              {shown.when && (
-                <div>
-                  <small>Comes back</small>
-                  <b>{shown.when}</b>
-                </div>
-              )}
-            </div>
-          )}
-          {done && puzzle && !stop && <Ideas {...{ puzzle, kept }} />}
-          <Beside
-            {...{ kept, climb }}
-            slips={slip && slips}
-            over={
-              done && slip
-                ? { slip, best: write(base!.p, [expected])[0] }
-                : undefined
+    <Stage
+      name={day ? "home puzzles" : "puzzles"}
+      colors={colors}
+      field={
+        <div data-task={puzzle?.id || slip?.id}>
+          <Board
+            grid={p.board}
+            pos={p}
+            theme={skin}
+            flip={!white}
+            last={last}
+            move={mine && !busy ? move : undefined}
+            marks={hint && help === 2 ? hint.marks : []}
+            arrows={
+              stop
+                ? stop.arrow && [stop.arrow.move]
+                : mine && help >= 3
+                  ? [expected]
+                  : []
             }
+            tones={stop?.arrow && [stop.arrow.tone]}
           />
         </div>
-        <div className={"lesson-actions" + (done && puzzle ? " four" : "")}>
+      }
+    >
+      <Say
+        who={
+          <Guide
+            mood={
+              solved
+                ? "happy"
+                : busy
+                  ? "think"
+                  : said && !said.good && !done
+                    ? "oops"
+                    : "calm"
+            }
+          />
+        }
+        title={title}
+        news={[title, !!help, tries.current].join()}
+      >
+        <div className="told">
+          {!!sans.length && (
+            <MoveLine
+              className="strip soft"
+              first={line!.history[0]}
+              count={sans.length}
+              cell={(i) => <span>{sans[i]}</span>}
+            />
+          )}
+          {!done && !hint && step < 2 && (memory || (day && !said)) && (
+            <p>
+              {memory ? (said ? faced(slip!, base!.p) : memory) : day!.words}
+            </p>
+          )}
+          {hint && <p>{hint.text}</p>}
           {stop ? (
-            <>
-              <button
-                className="primary"
-                onClick={() =>
-                  tour! + 1 < stops.length ? visit(tour! + 1) : next()
-                }
-              >
-                {tour! + 1 < stops.length ? "Next step" : "Next puzzle"}{" "}
-                <Icon name="arrow" />
-              </button>
-              <button
-                className="outline"
-                onClick={() => visit(tour ? tour - 1 : undefined)}
-              >
-                Back
-              </button>
-            </>
-          ) : done ? (
-            <>
-              <button className="primary" onClick={next}>
-                Next <Icon name="arrow" />
-              </button>
-              {!!stops.length && (
-                <button className="outline" onClick={() => visit(0)}>
-                  Explain
-                </button>
-              )}
-              <button className="outline" onClick={restart}>
-                Again
-              </button>
-              {slip ? (
-                <button
-                  className="outline"
-                  onClick={() => watch(slip.study, slip.i)}
-                >
-                  Open game
-                </button>
-              ) : (
-                <button
-                  className="outline"
-                  onClick={() => analyze(makeFen(line!.history[1].toSetup()))}
-                >
-                  Analyze
-                </button>
-              )}
-            </>
+            <p>{stop.text}</p>
           ) : (
-            <>
-              <button
-                className="outline"
-                disabled={!mine || busy || help >= 3}
-                onClick={() => {
-                  miss();
-                  setHelp(help + 1);
-                }}
-              >
-                {["Hint", "Show me", "Show move"][help] || "Show move"}
-              </button>
-              <button
-                className="outline"
-                disabled={!mine || busy}
-                onClick={reveal}
-              >
-                Solution
-              </button>
-            </>
+            said?.text && (
+              <p className={"verdict " + (said.good ? "right" : "wrong")}>
+                {said.text}
+              </p>
+            )
           )}
         </div>
-      </aside>
-    </section>
+      </Say>
+      {day?.rows || (
+        <Beside
+          key={+done}
+          {...{ marks, size }}
+          at={before}
+          title={
+            rated
+              ? "Your puzzle rating"
+              : puzzle && "Learned after three clean repeats"
+          }
+          standing={
+            slip ? (
+              <Against {...{ slip, game, comes }} />
+            ) : rated ? (
+              <Level {...{ kept, climb }} delta={over?.delta} />
+            ) : (
+              <Repeats {...{ kept, comes }} puzzle={puzzle!} />
+            )
+          }
+          numbers={
+            slip ? <Faults list={slips} /> : <Numbers {...{ kept, climb }} />
+          }
+        >
+          {!done ? (
+            <Modes {...ways} />
+          ) : slip ? (
+            <Story
+              {...{ slip }}
+              best={write(base!.p, [expected])[0]}
+              text={gameStory}
+            />
+          ) : (
+            <After {...{ kept, rated, theme, train }} puzzle={puzzle!} />
+          )}
+        </Beside>
+      )}
+      <div className="acts">
+        {stop ? (
+          <>
+            <button onClick={() => visit(tour ? tour - 1 : undefined)}>
+              Back
+            </button>
+            <button
+              className="go"
+              onClick={() =>
+                tour! + 1 < stops.length ? visit(tour! + 1) : next()
+              }
+            >
+              {tour! + 1 < stops.length ? "Next step" : "Next puzzle"}
+            </button>
+          </>
+        ) : (
+          <>
+            {back && <button onClick={back.go}>{back.name}</button>}
+            {done ? (
+              <>
+                {!!stops.length && (
+                  <button onClick={() => visit(0)}>Explain</button>
+                )}
+                <button onClick={restart}>Again</button>
+                {slip ? (
+                  <button onClick={() => watch(slip.study, slip.i)}>
+                    Open game
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => analyze(makeFen(line!.history[1].toSetup()))}
+                  >
+                    Analyze
+                  </button>
+                )}
+                <button className="go" onClick={next}>
+                  Next
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  disabled={!mine || busy || help >= 3}
+                  onClick={() => {
+                    miss();
+                    setHelp(help + 1);
+                  }}
+                >
+                  {["Hint", "Show me", "Show move"][help] || "Show move"}
+                </button>
+                <button disabled={!mine || busy} onClick={reveal}>
+                  Solution
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </Stage>
   );
 }

@@ -1,6 +1,7 @@
 // The list of endgames by kind and level, and a study whose other side has a
 // line of its own.
 import { readFileSync } from "node:fs";
+import { misfits } from "../test-window.mjs";
 const tables = JSON.parse(
   readFileSync(
     new URL("../../tests/fixtures/tablebase.json", import.meta.url),
@@ -33,6 +34,13 @@ export const start = {
     return true;
   },
 };
+// The first one is what the smallest window leaves for the page.
+const sizes = [
+  [1044, 681],
+  [1440, 900],
+  [1920, 1032],
+  [3440, 1392],
+];
 export default async function check({
   page,
   room,
@@ -43,249 +51,238 @@ export default async function check({
   requests,
   assert,
 }) {
-  const cards = page.locator(".endgame-grid button"),
-    kind = (name) =>
-      page.locator(".endgame-kind").filter({ has: page.getByText(name) });
-  /** Nothing sticks out of the window, of a card or of a button. */
-  const fits = async (at) =>
-    assert.deepEqual(
-      await page.evaluate(() =>
-        [
-          ...document.querySelectorAll(
-            ".train-scroll, .openings-head, .endgame-top > button, .endgame-grid button, .endgame-grid b, .endgame-kind b, .endgame-next b, .endgame-facts, .sides button",
-          ),
-        ]
-          .filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth)
-          .map((e) => e.className + ": " + e.textContent.slice(0, 60)),
-      ),
-      [],
-      at,
-    );
-  /** One group without a heading: the pressed buttons above name it. */
-  const alone = async (level, name) => {
-    const pressed = page.locator('.endgame-room [aria-pressed="true"]');
-    assert.equal(await page.locator(".endgame-group").count(), 1);
-    assert.equal(await page.locator(".endgame-group h2").count(), 0);
-    assert.equal(await pressed.first().innerText(), level);
-    assert.equal(await pressed.count(), name ? 2 : 1);
-    if (name) assert.match(await pressed.last().innerText(), new RegExp(name));
-    assert.equal(
-      await page.locator('.endgame-grid [title="' + level + '"]').count(),
-      await cards.count(),
-    );
+  const rows = page.locator("[data-lesson]"),
+    row = (id) => page.locator("[data-lesson=" + id + "]"),
+    list = page.locator(".endgames .scroller"),
+    headings = list.locator("h3"),
+    kinds = page.getByRole("group", { name: "Kind", exact: true }),
+    kind = (name) => kinds.getByRole("button", { name, exact: true }),
+    level = page.getByLabel("Level", { exact: true }),
+    learned = page.getByTitle("Lessons played without a mistake"),
+    title = page.locator(".say h1"),
+    says = (text) => page.locator(".say h1", { hasText: text }).waitFor(),
+    go = page.locator(".acts .go"),
+    // Beside a lesson: its name, the moves, and how far its kind is.
+    lesson = (name) => page.getByText(name, { exact: true }).waitFor(),
+    moves = page.getByRole("group", { name: "Moves", exact: true }),
+    score = page.locator(".say .score"),
+    standing = page.locator(".endgames .entry", { hasText: "Rook endings" }),
+    others = page
+      .getByRole("group", { name: /^Rook endings, / })
+      .getByRole("button");
+  /**
+   * Everything is in sight, whatever the size of the window. `part` is how far
+   * down the list is, from 0 to 1.
+   */
+  const fits = async (what, part) => {
+    for (const [w, h] of sizes) {
+      await size(w, h);
+      if (part !== undefined)
+        await list.evaluate((e, part) => {
+          e.scrollTop = part * e.scrollHeight;
+        }, part);
+      await page.waitForTimeout(150);
+      assert.deepEqual(await page.evaluate(misfits), [], what + " at " + w);
+      await shot(what + "-" + w);
+    }
+    await size(1440, 900);
   };
-  /** The panel beside a lesson is full, and nothing in it is cut or scrolls. */
-  const beside = async (at, least) => {
-    const seen = await page.evaluate(() => {
-      const box = (css) => document.querySelector(css)?.getBoundingClientRect(),
-        body = document.querySelector(".lesson-body"),
-        room = box(".endgame-beside"),
-        boards = [...document.querySelectorAll(".endgame-others button")].map(
-          (e) => e.getBoundingClientRect(),
+  /** One group without a heading: what is chosen above names it. */
+  const alone = async (name, of) => {
+    assert.equal(await headings.count(), 0);
+    assert.equal(await level.locator("option:checked").textContent(), name);
+    assert.deepEqual(
+      await kinds.locator('[aria-pressed="true"]').allInnerTexts(),
+      of ? [of] : [],
+    );
+    const found = await rows.evaluateAll((all) =>
+      all.map((e) => e.getAttribute("aria-label").split(", ")[1]),
+    );
+    assert.ok(found.length, name);
+    assert.deepEqual([...new Set(found)], [name]);
+  };
+  /** The lesson whose row has the focus, and whether all of it is in sight. */
+  const focused = () =>
+    page.evaluate(() => {
+      const e = document.activeElement,
+        r = e.getBoundingClientRect(),
+        // The row with the level covers what scrolls below it.
+        [top, all] = [e.parentElement.firstElementChild, e.parentElement].map(
+          (x) => x.getBoundingClientRect(),
         );
-      return {
-        boards: boards.length,
-        low: boards.filter((r) => r.bottom > room.bottom + 1).length,
-        // What is left below the last row is less than another one needs.
-        full:
-          !boards.length ||
-          room.bottom - boards.at(-1).bottom < boards.at(-1).height + 9,
-        over: box(".puzzle-standing").bottom > room.bottom + 1,
-        scrolls: body.scrollHeight > body.clientHeight + 1,
-      };
+      return [
+        e.dataset.lesson,
+        r.top > top.bottom - 2 && r.bottom < all.bottom + 2,
+      ];
     });
-    assert.ok(seen.boards >= least, at + ": " + seen.boards + " boards");
-    assert.equal(seen.boards % 3, 0, at);
-    assert.deepEqual(
-      [seen.low, seen.full, seen.over, seen.scrolls],
-      [0, true, false, false],
-      at,
-    );
-  };
-  /** A picture once the list has faded in and the pieces stand. */
-  const picture = async (what) => {
-    await page.waitForFunction(() =>
-      // The robot never stops blinking.
-      document
-        .getAnimations()
-        .every(
-          (a) =>
-            a.playState !== "running" ||
-            a.effect.getTiming().iterations === Infinity,
-        ),
-    );
-    await shot(what);
-  };
-  await room("Endgames");
-  await cards.first().waitFor();
-  const total = await cards.count();
-  assert.ok(total >= 45);
-  assert.match(
-    await page.locator(".level").innerText(),
-    new RegExp("8 / " + total),
-  );
-  assert.match(await kind("Checkmates").innerText(), /4 \/ 6/);
-  for (const [name, w, h] of [
-    ["small", 1044, 681],
-    ["usual", 1394, 900],
-    ["large", 1920, 1080],
+  await room("Learn");
+  await button("Endgames").click();
+  // The next one along the way is on the board, and its kind is listed.
+  await says("The rook pawn");
+  assert.equal(await kind("Pawns").getAttribute("aria-pressed"), "true");
+  await fits("open");
+  // What is chosen keeps its ink under the pointer. The rest answers it.
+  for (const [what, keeps] of [
+    [kind("Pawns"), true],
+    [row("rook-pawn"), true],
+    [kind("Rooks"), false],
+    [row("square"), false],
+    [go, false],
   ]) {
-    await size(w, h);
-    await fits(name);
-    await picture("list-" + name);
-    await page.locator(".train-scroll").evaluate((e) => {
-      e.scrollTop = e.scrollHeight;
-    });
-    await picture("list-" + name + "-end");
-    await page.locator(".train-scroll").evaluate((e) => {
-      e.scrollTop = 0;
-    });
-  }
-  await size(1394, 900);
-  // A card keeps its color under the pointer, the one on top too.
-  for (const css of [
-    ".endgame-next",
-    ".endgame-kind",
-    ".endgame-grid button",
-  ]) {
-    const card = page.locator(css).first(),
-      color = () =>
-        card.evaluate((e) => {
-          const s = getComputedStyle(e);
-          return s.backgroundColor + s.backgroundImage;
-        });
+    const color = () =>
+      what.evaluate((e) => getComputedStyle(e).backgroundColor);
+    await page.mouse.move(5, 5);
     const calm = await color();
-    await card.hover();
-    await page.waitForFunction(
-      (css) =>
-        getComputedStyle(document.querySelector(css)).transform !== "none",
-      css,
-    );
-    await page.waitForTimeout(250);
-    assert.equal(await color(), calm, css);
+    await what.hover();
+    assert.equal((await color()) === calm, keeps, String(what));
   }
-  // A level stands together instead of one card in each row.
-  for (const level of ["Club", "Advanced", "Master", "First steps"]) {
-    await button(level).click();
-    await alone(level);
-    await fits(level);
-    await picture(level.toLowerCase().replace(" ", "-"));
+  // A second click on the kind lists all of them.
+  await kind("Pawns").click();
+  await headings.first().waitFor();
+  const total = await rows.count();
+  assert.ok(total >= 45);
+  assert.equal(await learned.innerText(), "8 of " + total + " learned");
+  assert.equal(
+    await kind("Checkmates").getAttribute("title"),
+    "Checkmates, 4 of 6 learned",
+  );
+  await fits("list", 0);
+  await fits("list-end", 1);
+  // A level stands together instead of under the heading of each kind.
+  for (const name of ["Club", "Advanced", "Master", "First steps"]) {
+    await level.selectOption({ label: name });
+    await alone(name);
+    assert.match(
+      await learned.innerText(),
+      new RegExp("^\\d+ of " + (await rows.count()) + " learned$"),
+    );
+    await fits(name.toLowerCase().replace(" ", "-"));
   }
   // Then one kind of it. A kind without such lessons is off.
-  assert.ok(await kind("Rook endings").isDisabled());
-  await kind("Pawn endings").click();
-  await alone("First steps", "Pawn endings");
+  assert.ok(await kind("Rooks").isDisabled());
+  await kind("Pawns").click();
+  await alone("First steps", "Pawns");
   assert.equal(
-    await page.locator(".endgame-next b").innerText(),
+    await title.innerText(),
     "The rook pawn",
     "the first of these that is not learned",
   );
-  await picture("filter");
-  await button("Club").click();
-  await alone("Club", "Pawn endings");
-  assert.equal(
-    await page.locator(".endgame-next b").innerText(),
-    "The opposition",
+  await fits("filter");
+  await level.selectOption({ label: "Club" });
+  await alone("Club", "Pawns");
+  assert.equal(await title.innerText(), "The opposition");
+  await fits("club-pawns");
+  await level.selectOption({ label: "All levels" });
+  await kind("Pawns").click();
+  await headings.first().waitFor();
+  assert.equal(await rows.count(), total);
+  assert.deepEqual(
+    (await headings.allInnerTexts()).map((x) =>
+      x.replace(/\s*\d+ of \d+$/, ""),
+    ),
+    [
+      "Checkmates",
+      "Pawn endings",
+      "Rook endings",
+      "Queen endings",
+      "Minor pieces",
+      "Your games",
+    ],
   );
-  await picture("club-pawns");
-  await button("All").click();
-  await kind("Pawn endings").click();
-  assert.equal(await cards.count(), total);
-  assert.equal(await page.locator(".endgame-group h2").count(), 5);
+  // The first click puts a lesson on the board, the second one opens it.
+  await row("skewer").click();
+  await says("Rook in front of the pawn");
+  assert.deepEqual(
+    await page
+      .locator(".board [data-square]:has(.piece)")
+      .evaluateAll((all) => all.map((e) => e.dataset.square).sort()),
+    ["a2", "a7", "a8", "f7", "h1"],
+  );
+  await row("skewer").click();
+  await lesson("Rook in front of the pawn, Club");
+  await says("White to win");
+  assert.match(await standing.innerText(), /^1 of 12\s+Rook endings$/);
+  // Slips are only counted from the first one on.
+  assert.equal(await score.count(), 0);
+  // A square for each of its kind. The one for this lesson leads nowhere.
+  assert.equal(await others.count(), 12);
+  assert.deepEqual(
+    await others.evaluateAll((all) =>
+      all.filter((e) => e.disabled).map((e) => e.title),
+    ),
+    ["Rook in front of the pawn"],
+  );
+  await fits("lesson");
   // The rook gives itself room, and the other side takes the pawn at once.
-  const card = page.locator("[data-lesson=skewer]");
-  await card.click();
-  await page.locator(".say h3").getByText("White to win").waitFor();
-  const boxes = page.locator(".endgame-beside .puzzle-standing");
-  assert.match(await boxes.innerText(), /^Rook endings\s+1 \/ 12\s+Slips\s+0$/);
-  for (const [name, w, h, least] of [
-    ["small", 1044, 681, 3],
-    ["large", 1920, 1080, 9],
-    ["", 1394, 900, 6],
-  ]) {
-    await size(w, h);
-    await page.waitForTimeout(300);
-    await beside("A lesson at " + w, least);
-    await picture("lesson" + (name && "-" + name));
-  }
-  const asked = requests.length;
+  const asked = () =>
+    requests.filter((r) => r.url.pathname === "/tablebase").length;
+  const earlier = asked();
   for (const m of tables.skewer.filter((_, i) => i % 2 === 0)) await move(m);
-  await page.locator(".say h3").getByText("That’s won").waitFor();
-  assert.match(await page.locator(".strip").innerText(), /Rxa7\s+2\.\s+Rh7\+/);
-  assert.ok(requests.length > asked, "the tablebase judged the moves");
+  await says("That’s won");
+  assert.match(await moves.innerText(), /Rxa7\s+2\.\s+Rh7\+/);
+  assert.ok(asked() > earlier, "the tablebase judged the moves");
   assert.equal(
     await page.locator(".say p").innerText(),
-    "Without a single slip.",
+    "Without a single slip. It comes back tomorrow.",
   );
-  assert.match(
-    await boxes.innerText(),
-    /^Rook endings\s+2 \/ 12\s+Comes back\s+Tomorrow$/,
-  );
-  await beside("After the lesson", 6);
-  await picture("done");
-  // Back in the list, the same card is in sight and says so.
-  await button("All endgames").click();
-  await card.getByText("Learned").waitFor();
-  assert.ok(
-    await card.evaluate((e) => {
-      const r = e.getBoundingClientRect();
-      return (
-        document.activeElement === e && r.top > 0 && r.bottom <= innerHeight
-      );
-    }),
-  );
-  await picture("back");
-  // The first card on the page is the next one along the way.
-  await page.locator(".train-scroll").evaluate((e) => {
-    e.scrollTop = 0;
-  });
-  const next = page.locator(".endgame-next");
-  const title = await next.locator("b").innerText();
-  await next.focus();
+  assert.match(await standing.innerText(), /^2 of 12\s+Rook endings$/);
+  await fits("done");
+  // Back in the list, the same row is in sight and says so.
+  await page.getByTitle("All endgames").click();
+  await row("skewer").locator("svg").waitFor();
+  assert.match(await row("skewer").getAttribute("aria-label"), /, Learned$/);
+  assert.deepEqual(await focused(), ["skewer", true]);
+  await shot("back");
+  // Arrows walk through the list, and the focus goes along.
+  await page.keyboard.press("ArrowDown");
+  await says("Trade the rooks");
+  assert.deepEqual(await focused(), ["trade", true]);
+  await page.keyboard.press("ArrowUp");
+  await says("Rook in front of the pawn");
+  // A move on the board begins the lesson that stands there.
+  await move("a8h8");
+  await moves.getByText("Rxa7").waitFor();
+  await page.keyboard.press("Escape");
+  // Another kind begins with the next one along the way.
+  await kind("Pawns").click();
+  await button("Start The rook pawn, First steps, Draw").focus();
   await page.keyboard.press("Enter");
-  await page.locator(".lesson-title h2").getByText(title).waitFor();
-  // From there the list opens at the top, not at the card before it.
-  await button("All endgames").click();
-  await next.waitFor();
-  assert.deepEqual(
-    await page.evaluate(() => [
-      document.querySelector(".train-scroll").scrollTop,
-      document.activeElement.className,
-    ]),
-    [0, "endgame-next"],
-  );
+  await lesson("The rook pawn, First steps");
+  // From there the list opens at the top and with this one, not with the one
+  // before it.
+  await page.getByTitle("All endgames").click();
+  await row("rook-pawn").waitFor();
+  assert.deepEqual(await focused(), ["rook-pawn", true]);
+  assert.equal(await list.evaluate((e) => e.scrollTop), 0);
   // Nothing is recorded for this study, so Stockfish judges it. It sees only
   // half of the win here, which has to be enough to tell the moves apart.
-  await page.locator("[data-lesson=saavedra]").click();
-  await page.locator(".lesson-title h2").getByText("Saavedra").waitFor();
-  const top = await boxes.evaluate((e) => e.offsetTop);
+  await kind("Rooks").click();
+  await row("saavedra").click();
+  await go.click();
+  await lesson("Saavedra’s study, Master");
+  await page.getByText("No connection. Stockfish judges the moves.").waitFor();
+  const places = () =>
+    Promise.all(
+      [moves, standing].map((x) =>
+        x.evaluate((e) => e.getBoundingClientRect().top),
+      ),
+    );
+  const before = await places();
   await move("c6c7");
-  await page.locator(".strip").getByText("Rd6+").waitFor();
-  assert.equal(
-    await boxes.evaluate((e) => e.offsetTop),
-    top,
-    "The first moves push nothing down",
-  );
+  await moves.getByText("Rd6+").waitFor();
+  assert.deepEqual(await places(), before, "The first moves push nothing down");
   await move("b6c5");
   await page.locator(".verdict.wrong").getByText("Kc5 lets the win").waitFor();
+  assert.equal(await score.innerText(), "1 slip");
   for (const m of ["b6b5", "b5b4", "b4b3"]) await move(m);
-  await page.locator(".strip").getByText("Rd3+").waitFor();
+  await moves.getByText("Rd3+").waitFor();
   assert.equal(await page.locator(".verdict.wrong").count(), 0);
-  await size(1044, 681);
-  await page.waitForTimeout(300);
-  await beside("The study in the smallest window", 0);
-  await picture("study");
-  assert.deepEqual(
-    await page.evaluate(() =>
-      [...document.querySelectorAll(".lesson-title h2, .lesson-panel")]
-        .filter((e) => e.scrollWidth > e.clientWidth + 1)
-        .map((e) => e.className),
-    ),
-    [],
-  );
+  await fits("study");
   // With every lesson learned, the first one to come back leads the way.
-  await button("All endgames").click();
-  await size(1394, 900);
+  await page.keyboard.press("Escape");
+  await kind("Rooks").click();
+  await headings.first().waitFor();
+  assert.equal(await rows.count(), total);
   await page.evaluate((day) => {
     const ids = [...document.querySelectorAll("[data-lesson]")].map(
       (e) => e.dataset.lesson,
@@ -307,11 +304,11 @@ export default async function check({
       ),
     );
   }, DAY);
-  await room("Endgames");
+  await room("Learn");
   await page
-    .locator(".level")
-    .getByText(total + " / " + total)
+    .getByText(total + " of " + total + " learned", { exact: true })
     .waitFor();
-  assert.match(await next.innerText(), /The Lucena position[^]*Repeat/);
-  await picture("all");
+  assert.equal(await title.innerText(), "The Lucena position");
+  assert.equal(await go.innerText(), "Repeat");
+  await fits("all");
 }

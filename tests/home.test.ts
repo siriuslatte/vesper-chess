@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { greeting, truths } from "../src/greeting";
+import { ofToday, truths } from "../src/greeting";
 import {
   aimOf,
   empty,
@@ -11,13 +11,12 @@ import {
   type Log,
   type Played,
 } from "../src/progress";
-import { legOf } from "../src/road";
+import { behind, legOf, marks, onTheRoad } from "../src/road";
 import type { Puzzle } from "../src/online";
 import {
   aside,
   dayOf,
   fresh,
-  groups,
   read,
   record,
   repeated,
@@ -58,17 +57,14 @@ test("the plan is about the weak spot and keeps its goal for the day", () => {
   const base = { today: { ...empty(), puzzles: 9 }, slips: 0, lines: 4 },
     step = (theme: string, solved = 0) =>
       plan({ ...base, dueLines: 0, aim: { theme, solved } })[0];
-  assert.deepEqual(
-    [step("hangingPiece", 2).title, step("hangingPiece", 2).done],
-    ["Solve 5 hanging piece puzzles", 2],
-  );
-  assert.deepEqual(step("fork").go, { room: "puzzles", theme: "fork" });
+  assert.deepEqual(step("fork", 2), {
+    id: "puzzles",
+    done: 2,
+    goal: 5,
+    go: { room: "puzzles", theme: "fork" },
+  });
   assert.equal(step("fork", 8).done, 5);
-  assert.equal(step("rookEndgame").title, "Solve 5 rook endgame puzzles");
-  assert.equal(step("mateIn2").title, "Solve 5 mate in 2 puzzles");
-  assert.deepEqual([step("").title, step("").done], ["Solve 10 puzzles", 9]);
-  for (const t of groups.flatMap((g) => g.list))
-    assert.match(step(t.id).title, /^Solve 5 [a-zX].* puzzles$/);
+  assert.deepEqual([step("").done, step("").goal], [9, 10]);
   const hung = { kind: "hung" as const, theme: "hangingPiece" },
     fork = { kind: "fork" as const, theme: "fork" },
     opening = { kind: "opening" as const, theme: "opening" };
@@ -98,6 +94,62 @@ test("the next stop of the road is always close", () => {
   assert.deepEqual(legOf(0, 24, 3), { from: 0, to: 3, part: 0 });
   // The last leg is shorter when the goal is no round number.
   assert.deepEqual(legOf(46, 47, 5), { from: 45, to: 47, part: 0.5 });
+});
+test("four pawns walk up to candidate master", () => {
+  const now = { rating: 1300, puzzles: 1480, endgames: 8, openings: 0 },
+    list = marks(now);
+  assert.deepEqual(
+    list.map((m) => [m.name, m.value, m.goal, m.next]),
+    [
+      ["Rating", 1300, 2200, 1400],
+      ["Puzzles", 1480, 2600, 1500],
+      ["Endgames", 8, 49, 10],
+      ["Openings", 0, 24, 3],
+    ],
+  );
+  // Half way between where it starts and the goal.
+  assert.equal(list[0].part, 0.5);
+  assert.equal(behind(list).id, "openings");
+  assert.deepEqual(onTheRoad(list), {
+    title: "900 points to candidate master",
+    text: "Your openings have the longest way left. 3 more opening lines to the next stop. The goal is 24.",
+  });
+  // And about any other part of it.
+  assert.equal(
+    onTheRoad(list, list[2]).text,
+    "2 more endgames to the next stop. The goal is 49.",
+  );
+  // Nobody starts below the board or goes past it.
+  const ends = marks({
+    rating: 250,
+    puzzles: 2900,
+    endgames: 49,
+    openings: 30,
+  });
+  assert.deepEqual(
+    ends.map((m) => [m.part, m.next]),
+    [
+      [0, 300],
+      [1, undefined],
+      [1, undefined],
+      [1, undefined],
+    ],
+  );
+  // Without games there is no rating, and no number is made up for it.
+  const start = marks({ endgames: 0, openings: 0 });
+  assert.deepEqual([start[0].value, start[0].part], [undefined, 0]);
+  assert.match(onTheRoad(start).text, /^Play and review a few games/);
+  assert.doesNotMatch(onTheRoad(start).text, /undefined|NaN/);
+  const there = marks({
+    rating: 2200,
+    puzzles: 2600,
+    endgames: 49,
+    openings: 24,
+  });
+  assert.deepEqual(onTheRoad(there), {
+    title: "All the way up",
+    text: "Your rating is where a candidate master has it.",
+  });
 });
 const items = season(NOW),
   games = played(items, STUDENT),
@@ -168,8 +220,8 @@ test("runs, results and the puzzle rating are told while they are true", () => {
 });
 test("another day brings another sentence", () => {
   const facts = ["a", "b", "c"],
-    said = [0, 1, 2].map((d) => greeting(facts, NOW + d * DAY).fact);
+    said = [0, 1, 2].map((d) => ofToday(facts, NOW + d * DAY));
   assert.deepEqual([...said].sort(), facts);
-  assert.equal(greeting(facts, NOW + 3600e3).fact, said[0]);
-  assert.deepEqual(greeting([], NOW), { hello: "Good morning", fact: "" });
+  assert.equal(ofToday(facts, NOW + 3600e3), said[0]);
+  assert.equal(ofToday([], NOW), "");
 });

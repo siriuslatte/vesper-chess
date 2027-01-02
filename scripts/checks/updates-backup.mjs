@@ -12,7 +12,7 @@ import {
 import { join, resolve } from "node:path";
 import { filesOf, manifestOf } from "../bundle.mjs";
 import { BUNDLE, MANIFEST, pack } from "../../src/bundle.ts";
-import { patience } from "../test-window.mjs";
+import { misfits, patience } from "../test-window.mjs";
 const asked = [];
 let answers = {};
 const releases = createServer((req, res) => {
@@ -116,19 +116,7 @@ export default async function check(t) {
       await size(w, h);
       await page.waitForTimeout(150);
       await shot(what + "-" + w);
-      assert.ok(
-        await page
-          .locator(".modal")
-          .evaluate(
-            (m) =>
-              m.scrollWidth <= m.clientWidth &&
-              [...m.querySelectorAll(".backup *, .updates *")].every(
-                (x) =>
-                  x.scrollWidth <= Math.max(1, x.clientWidth) || !x.clientWidth,
-              ),
-          ),
-        "clipped at " + w,
-      );
+      assert.deepEqual(await page.evaluate(misfits), [], what + " at " + w);
     }
   };
   // Next to the reviewed games: one whose review was stopped, one against a
@@ -254,7 +242,7 @@ export default async function check(t) {
   await button("Cancel").click();
   await page.getByTitle("Close").first().click();
   // An open bot game saves itself when the window goes. The backup wins.
-  await room("Play bots");
+  await room("Play");
   await page.evaluate(() => localStorage.setItem("bot.live", "late"));
   await settings();
   await button("Restore").click();
@@ -394,13 +382,12 @@ export default async function check(t) {
   asked.length = 0;
   // Shortly after the start the app looks by itself.
   await page
-    .locator("header")
-    .getByRole("button", { name: "Restart to update" })
+    .locator("header .update", { hasText: "Update" })
     .waitFor({ timeout: patience });
   await shot("update");
   // Settings has the same offer, without another look.
   await settings();
-  await page.locator(".updates .primary", { hasText: "Restart" }).waitFor();
+  await page.locator(".updates button", { hasText: "Restart" }).waitFor();
   await page.getByTitle("Close").first().click();
   assert.ok(existsSync(join(own, "updates", next, "dist/main.cjs")));
   assert.equal(

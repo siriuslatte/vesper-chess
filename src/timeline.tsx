@@ -1,10 +1,10 @@
-// The course of the game along the bottom of the review: the evaluation after
-// every move, with the key moves on it. Without a review it shows the material.
+// The course of the game: the evaluation after every move, with the key moves
+// on it. Without a review it shows the material.
 import { useEffect, useRef, useState } from "react";
 import { Badge, colorOf } from "./badge";
 import { pins, signed } from "./moments";
 import type { Row } from "./review";
-import { display, type Line } from "./shared";
+import { along, display, type Line } from "./shared";
 import "./timeline.css";
 const height = (line: Line, white: boolean) =>
   50 -
@@ -12,7 +12,7 @@ const height = (line: Line, white: boolean) =>
     46 *
     (line.mate ? Math.sign(line.mate) : Math.tanh((line.cp || 0) / 350));
 /** The room an icon needs, in pixels. */
-const icon = 21;
+const icon = 24;
 /** A place on the chart in percent that keeps `edge` pixels from its rim. */
 const within = (percent: number, edge: number) =>
   `clamp(${edge}px, ${percent}%, calc(100% - ${edge}px))`;
@@ -36,8 +36,10 @@ export function Timeline({
   jump?: (ply: number) => void;
 }) {
   const [hover, setHover] = useState(-1),
-    [width, setWidth] = useState(900),
-    box = useRef<HTMLDivElement>(null);
+    [width, setWidth] = useState(600),
+    box = useRef<HTMLDivElement>(null),
+    // Held down, the pointer takes the board along.
+    held = useRef(-1);
   useEffect(() => {
     const watch = new ResizeObserver(([x]) => setWidth(x.contentRect.width));
     watch.observe(box.current!);
@@ -68,8 +70,13 @@ export function Timeline({
       Math.min(total, Math.round(((e.clientX - r.x) * total) / r.width)),
     );
   };
+  const go = (n: number) => {
+    if (held.current === n) return;
+    held.current = n;
+    jump?.(n);
+  };
   return (
-    <div className={"review-line" + (rows.length ? "" : " plain")} ref={box}>
+    <div className="graph" ref={box}>
       <div
         className="chart"
         role="slider"
@@ -95,55 +102,57 @@ export function Timeline({
           setHover(-1);
           jump(Math.max(0, Math.min(total, target[e.key])));
         }}
-        onMouseLeave={() => setHover(-1)}
-        onMouseMove={(e) => setHover(at(e))}
-        onClick={(e) => jump?.(at(e))}
+        onPointerLeave={() => setHover(-1)}
+        onPointerDown={(e) => {
+          if (!jump || e.button) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          go(at(e));
+        }}
+        onPointerMove={(e) => {
+          const n = at(e);
+          setHover(n);
+          if (held.current >= 0) go(n);
+        }}
+        onPointerUp={() => (held.current = -1)}
+        onPointerCancel={() => (held.current = -1)}
       >
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <polygon
-            className="review-line-fill"
             points={line + " " + (known.at(-1)?.[0] || 0) + ",100 0,100"}
           />
-          <path className="review-line-middle" d="M0 50H100" />
-          <polyline className="review-line-path" points={line} />
         </svg>
         {hover >= 0 && hover !== cursor && (
-          <div className="review-line-look" style={{ left: x(hover) + "%" }} />
+          <u style={{ left: x(hover) + "%" }} />
         )}
-        <div className="cursor" style={{ left: x(cursor) + "%" }} />
+        <b className="cursor" style={{ left: x(cursor) + "%" }} />
       </div>
-      {points[cursor] !== undefined && (
-        <i className="review-line-here" style={place(cursor, 5)} />
-      )}
       {small.map((r) => (
         <i
           key={r.i}
-          className="review-line-dot"
           style={{ ...place(r.i + 1, 5), background: colorOf(r.label) }}
         />
       ))}
       {pinned.map((r) => (
         <button
           key={r.i}
-          className="review-line-pin"
+          className="pin"
           aria-label={names[r.i] + ", " + r.label}
           aria-current={cursor === r.i + 1 ? "step" : undefined}
-          style={place(r.i + 1, 11)}
+          style={place(r.i + 1, 12)}
           onClick={() => jump?.(r.i + 1)}
-          onMouseEnter={() => setHover(r.i + 1)}
-          onMouseLeave={() => setHover(-1)}
+          onPointerEnter={() => setHover(r.i + 1)}
+          onPointerLeave={() => setHover(-1)}
         >
           <Badge name={r.label} />
         </button>
       ))}
       {hover > 0 && hover !== cursor && points[hover] !== undefined && (
-        <div className="review-line-tip" style={{ left: within(x(hover), 80) }}>
-          {pointed && <Badge name={pointed.label} />}
+        <span className="tip" style={{ left: within(x(hover), 70) }}>
           <b>{names[hover - 1]}</b>
           {pointed
-            ? display(pointed.actual, pointed.white)
+            ? display(along(pointed.actual), pointed.white)
             : signed(balance[hover])}
-        </div>
+        </span>
       )}
     </div>
   );

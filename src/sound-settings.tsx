@@ -1,8 +1,8 @@
 // Sounds on or off and how loud. A change can be heard at once.
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "./art";
+import { Slide } from "./general-rows";
+import { Switch } from "./kit";
 import { setVolume, sound, volume } from "./sound";
-import "./sound-settings.css";
 export function SoundSettings() {
   const [now, set] = useState(volume),
     changed = useRef(false);
@@ -18,31 +18,20 @@ export function SoundSettings() {
     return () => clearTimeout(t);
   }, [now]);
   return (
-    <div className={"sound-settings" + (now.on ? "" : " off")}>
-      <span className="sound-art">
-        <Icon name={now.on ? "sound" : "mute"} size={22} />
-      </span>
-      <b>Sounds</b>
-      <input
-        type="range"
+    <>
+      <Switch on={now.on} turn={(on) => choose({ ...now, on })}>
+        Sounds
+      </Switch>
+      <Slide
         min={5}
         max={100}
         step={5}
-        aria-label="Volume"
         value={now.level}
         disabled={!now.on}
-        style={{ "--share": now.level + "%" } as React.CSSProperties}
-        onChange={(e) => choose({ on: true, level: +e.target.value })}
-      />
-      <output>{now.on ? now.level : "Off"}</output>
-      <button
-        role="switch"
-        aria-checked={now.on}
-        aria-label="Sounds"
-        onClick={() => choose({ ...now, on: !now.on })}
+        set={(level) => choose({ on: true, level })}
       >
-        <i />
-      </button>
-    </div>
+        Volume
+      </Slide>
+    </>
   );
 }

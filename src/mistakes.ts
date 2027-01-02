@@ -29,6 +29,8 @@ const tag = (g: RecordGame, k: string) => {
   return v === "?" ? "" : v;
 };
 const plain = (s: string) => s.trim().toLowerCase();
+/** Whether two texts are the name of the same player. */
+export const same = (a: string, b: string) => plain(a) === plain(b);
 const parsed = new Map<string, RecordGame>();
 /** The moves and tags of a saved game, read once. */
 export function gameOf(s: Study) {

@@ -41,7 +41,7 @@ const server = createServer((req, res) => {
         moves: full[n] ? [row(n, 800)] : [],
       }),
     );
-  } else
+  } else if (url.pathname === "/wiki")
     res.end(
       JSON.stringify({
         query: {
@@ -66,6 +66,10 @@ const server = createServer((req, res) => {
         },
       }),
     );
+  else {
+    res.statusCode = 404;
+    res.end("{}");
+  }
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const app = await _electron.launch({
@@ -87,48 +91,49 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.setDefaultTimeout(moment);
   // No puzzles are fetched ahead, so the requests here are the ones asked for.
-  await page.locator(".home").waitFor();
+  await page.locator(".stage.home").waitFor();
   await page.evaluate(() => localStorage.setItem("pc.stock", "off"));
   const button = (name) =>
-    page.getByRole("button", { name, exact: true }).first();
-  const square = (s) => page.locator("[data-square=" + s + "]");
+      page.getByRole("button", { name, exact: true }).first(),
+    /** Opens a room from the bar. */
+    room = (name) => page.locator('header [title="' + name + '"]').click(),
+    square = (s) => page.locator("[data-square=" + s + "]"),
+    title = page.locator(".say h1"),
+    go = page.locator(".acts .go"),
+    later = page.locator(".strip .later"),
+    families = page.locator(".families > button");
   const move = async (a, b) => {
     await square(a).click();
     await square(b).click();
   };
   const total = full.length;
-  await button("Openings").click();
-  assert.equal(await page.locator(".courses > button").count(), 13);
-  assert.ok((await page.locator(".families > button").count()) > 120);
+  await room("Learn");
+  const everything = page.locator(".courses > [data-tile=all]");
+  await everything.click();
+  await families.first().waitFor();
+  // 13 courses, and the square with every opening.
+  assert.equal(await page.locator(".courses > button").count(), 14);
+  assert.ok((await families.count()) > 120);
   await button("Black").click();
-  await page
-    .locator(".families > button")
-    .filter({ hasText: /^Caro-Kann Defense/ })
-    .click();
+  await families.filter({ hasText: /^Caro-Kann Defense/ }).click();
   await page.getByLabel("Find a variation").fill("advance");
   await page
-    .locator(".variations .group > div button")
-    .filter({ hasText: /^Main line/ })
-    .first()
+    .locator(".variations .variation")
+    .filter({ hasText: /^3\. e5\s*Main line/ })
     .click();
-  await page
-    .locator(".strip .later")
-    .nth(total - base.length - 1)
-    .waitFor();
+  await later.nth(total - base.length - 1).waitFor();
   assert.equal(await page.locator(".strip button").count(), total);
-  assert.match(await page.locator(".about").innerText(), /Zebras|space/);
+  assert.match(await page.locator(".say .words").innerText(), /Zebras|space/);
   assert.equal(await page.locator(".nexts button").count(), 1);
   const play = async (learn) => {
     for (let i = 1; i < total; i += 2) {
+      // The other side has answered, and it is the student's turn.
       await page
-        .locator(".say h3")
-        .getByText(learn ? /^Play / : /^Your move/)
+        .locator('.lesson-progress[aria-valuenow="' + i + '"]')
         .waitFor();
       assert.equal(
-        Number(
-          await page.locator(".lesson-progress").getAttribute("aria-valuenow"),
-        ),
-        i,
+        await title.innerText(),
+        learn ? "Play " + full[i] : "Your move",
       );
       // The coach has his own words for the known moves, and further on adds
       // what Wikibooks says to what stands on the board.
@@ -143,39 +148,38 @@ try {
           /Zebras.*this line explains the move\.\s*Wikibooks/s,
         );
       await move(ucis[i].slice(0, 2), ucis[i].slice(2, 4));
-      await page.waitForFunction(
-        (n) =>
-          Number(
-            document
-              .querySelector(".lesson-progress")
-              ?.getAttribute("aria-valuenow"),
-          ) > n,
-        i,
-      );
     }
     await page.locator(".finished").waitFor();
     // The game goes on after the last known move, and so does the coach.
-    assert.ok((await page.locator(".finished .plans li").count()) >= 2);
-    assert.match(
-      await page.locator(".finished").innerText(),
-      /Your plan from here.*What they want/s,
-    );
+    const plan = page
+        .getByRole("group", { name: "Your plan from here", exact: true })
+        .getByRole("button"),
+      names = await plan.allInnerTexts();
+    assert.ok(names.length >= 3, "Two things to do, and what they want");
+    assert.match(names[0], /^Plan\s/);
+    assert.match(names.at(-1), /^What they want$/);
+    // He says more about the one that is chosen.
+    const words = page.locator(".say .words"),
+      first = await words.innerText();
+    await plan.last().click();
+    await plan.last().and(page.locator("[aria-current]")).waitFor();
+    assert.notEqual(await words.innerText(), first);
   };
-  await button("Learn").click();
+  assert.equal(await go.innerText(), "Learn");
+  await go.click();
   const before = asked.length;
   await play(true);
   await button("Practice it").click();
-  await page.locator(".say h3").getByText("Your move").waitFor();
+  await title.getByText("Your move", { exact: true }).waitFor();
   // A poor move is explained and does not end the line.
   await move("g7", "g5");
   await page.locator(".verdict.wrong").waitFor();
   assert.match(await page.locator(".verdict").innerText(), /^Not g5/);
   await button("Restart").click();
   await page.locator(".verdict").waitFor({ state: "detached" });
-  await page.waitForTimeout(1200);
   await play(false);
-  assert.match(await page.locator(".finished .say h3").innerText(), /Perfect/);
-  assert.match(await page.locator(".finished").innerText(), /tomorrow/i);
+  assert.equal(await title.innerText(), "Perfect");
+  assert.match(await page.locator(".say").innerText(), /tomorrow/i);
   assert.equal(asked.length, before, "A lesson asks for nothing twice");
   await page.screenshot({ path: ".tmp/trainer-done.png" });
   console.log("Learn, wrong move, practice and review schedule passed");
@@ -186,8 +190,8 @@ try {
   }
   // Leaving drops the lesson. Only the moves and the schedule are kept.
   await button("Play a bot").click();
-  await page.locator(".bot-log").waitFor();
-  assert.ok((await page.locator(".bot-log > div").count()) >= total / 2);
+  await page.locator(".stage.match").waitFor();
+  assert.ok((await page.locator(".scroller .turn").count()) >= total / 2);
   const kept = await page.evaluate(() => localStorage.getItem("openings"));
   assert.ok(kept.includes("Nbc6") && !kept.includes("Zebras"));
   assert.ok(!(await page.locator("body").innerText()).includes("Zebras"));
@@ -202,27 +206,35 @@ try {
     assert.ok(!text.includes("Zebras gallop"), "Lesson text left in " + e.name);
   }
   console.log("Nothing of the lesson stays on disk");
-  await button("Save & leave").click();
-  await button("Review again").waitFor({ timeout: patience });
+  // The bar leads out of the bot game. The example game is reviewed on its
+  // first visit.
+  await room("Games");
+  await page.locator(".game[aria-current] .name").click();
+  await page
+    .locator(".tally")
+    .getByText("Accuracy", { exact: true })
+    .waitFor({ timeout: patience });
   // Without internet the lesson still works, with Stockfish filling in.
   server.closeAllConnections();
   await new Promise((ok) => server.close(ok));
-  await button("Game details").click();
+  await page.getByTitle("Game details").click();
   await button("Train this opening").click();
-  await page.locator(".lesson").first().waitFor({ timeout: patience });
+  await page.locator(".stage.variation").waitFor();
   await page.getByText(/No connection/).waitFor({ timeout: patience });
-  await button("Back to the opening")
-    .or(button("All openings"))
-    .first()
-    .click();
-  await page.locator(".families > button").first().click();
+  await button("All openings").click();
+  await everything.click();
+  await families.first().click();
+  // The variations stand in groups, and a group is closed until it is clicked.
+  const list = page.locator(".variations > button");
+  await list.and(page.locator("[aria-expanded=false]")).first().click();
+  await list.and(page.locator(".variation")).first().click();
   // One search for every move of the line.
   await page
     .getByText(/Stockfish picked the next moves/)
     .waitFor({ timeout: patience });
-  assert.ok((await page.locator(".strip .later").count()) >= 6);
-  await button("Learn").click();
-  await page.locator(".say, .said").first().waitFor();
+  assert.ok((await later.count()) >= 6);
+  await go.click();
+  await title.getByText(/^Play /).waitFor();
   console.log(
     "Bot game from a line, training from a review and offline passed",
   );

@@ -320,9 +320,9 @@ test("names and numbers are written as in the trainer", () => {
     "Two Knights Defense",
   );
   assert.equal(numbered(6, "O-O"), "4. O-O");
-  assert.equal(numbered(7, "h6"), "4… h6");
+  assert.equal(numbered(7, "h6"), "4... h6");
   assert.equal(inLine(["e4", "e5", "Nf3"]), "1. e4 e5 2. Nf3");
-  assert.equal(inLine(["h6", "O-O"], 7), "4… h6 5. O-O");
+  assert.equal(inLine(["h6", "O-O"], 7), "4... h6 5. O-O");
 });
 test("three thousand games are read without a stall", () => {
   const many = Array.from({ length: 100 }, (_, n) =>

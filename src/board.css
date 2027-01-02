@@ -1,0 +1,178 @@
+/* The board: flat squares from edge to edge. Nothing lies around it. */
+.board {
+  position: relative;
+  display: grid;
+  grid-template: repeat(8, 12.5%) / repeat(8, 12.5%);
+  width: 100%;
+  aspect-ratio: 1;
+  container-type: inline-size;
+  touch-action: none;
+}
+.square {
+  position: relative;
+  background: center / 100% 100%;
+}
+.light {
+  background-color: var(--light);
+}
+.dark {
+  background-color: var(--dark);
+}
+.square.light {
+  color: var(--dark);
+}
+.square.dark {
+  color: var(--light);
+}
+.square > small {
+  position: absolute;
+  left: 5%;
+  top: 5%;
+  font:
+    600 1.75cqw/1.75cqw "Special Gothic Variable",
+    sans-serif;
+}
+.square > .file {
+  inset: auto 5% 5% auto;
+}
+.square > .piece {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.square.own {
+  cursor: grab;
+}
+.square.lifted > .piece {
+  opacity: 0.35;
+}
+.square.over::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 0.5cqw #17191a;
+}
+.square > .dot,
+.square > .capture {
+  position: absolute;
+  inset: 35%;
+  border-radius: 50%;
+  background: #17191a33;
+}
+.square > .capture {
+  inset: 4%;
+  border: 1.1cqw solid #17191a33;
+  background: none;
+}
+.square > .badge {
+  position: absolute;
+  z-index: 4;
+  top: -12%;
+  right: -12%;
+  width: 42%;
+  height: 42%;
+}
+/* At the edge of the board it stays on it. */
+.square:nth-child(8n) > .badge {
+  right: 2%;
+}
+.square:nth-child(-n + 8) > .badge {
+  top: 2%;
+}
+.drag {
+  position: fixed;
+  z-index: 20;
+  transform: translate(-50%, -50%);
+  cursor: grabbing;
+  pointer-events: none;
+}
+.drag > .piece {
+  width: 100%;
+}
+.arrows {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* An arrow comes out of its square. */
+.arrow {
+  animation: point 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@keyframes point {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+.typed {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  bottom: 0;
+  min-width: 12.5%;
+  height: 6.25%;
+  display: grid;
+  place-items: center;
+  padding: 0 1rem;
+  background: #17191a;
+  color: #fff;
+  font-weight: 600;
+}
+.typed[data-lost] {
+  background: #bd3a35;
+}
+.dim {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  background: #17191a59;
+}
+.promotion {
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  width: 12.5%;
+  background: #fff;
+  color: #17191a;
+  box-shadow: 0 0 0 0.1875rem #17191a;
+}
+.promotion[data-low] {
+  top: auto;
+  bottom: 0;
+}
+.promotion > button {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.promotion > button:last-child {
+  aspect-ratio: 2;
+  background: #e8e8e2;
+  font-size: 1.375rem;
+  text-align: center;
+}
+.promotion > button:hover {
+  background: #f6c945;
+}
+.promotion .piece {
+  width: 100%;
+  height: 100%;
+}
+/* A small board, to look at. */
+.diagram {
+  display: grid;
+  grid-template: repeat(8, 12.5%) / repeat(8, 12.5%);
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.diagram > span {
+  background-size: 100% 100%;
+}
+.diagram .piece {
+  width: 100%;
+  height: 100%;
+}

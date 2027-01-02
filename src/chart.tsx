@@ -1,44 +1,97 @@
-// A chart with one point per game, and the small figures around it.
+// Charts stand in the place of the board and use its squares: the numbers go
+// up the ranks and the time runs along the files.
 import {
   memo,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { curve, dates, marks, straight, type Vertex } from "./scales";
-import type { Sum } from "./trends";
+import { curve, dates, ladder, straight, type Vertex } from "./scales";
 import "./chart.css";
 export type Dot = Vertex & {
   id: string;
-  /** How the game went, which gives the point its shape and color. */
+  /** How the game went, which gives the point its color. */
   tone: "won" | "drawn" | "lost" | "";
   /** The game in words, for a screen reader. */
   name: string;
 };
-const edge = { left: 46, right: 16, top: 12, bottom: 28 };
-/** From here on the points cover the line, so it is drawn on top of them. */
+/** One square, in the units the charts are drawn in. */
+const SIDE = 100;
+/** The dark squares of an empty board. */
+const CHECKED = Array.from({ length: 64 }, (_, i) =>
+  ((i >> 3) + i) % 2 ? "M" + (i % 8) + " " + (i >> 3) + "h1v1h-1z" : "",
+).join("");
+/**
+ * An empty board to draw on. A word for a rank stands at its upper edge, and
+ * that edge is where its value is. One for a file stands at the lower right.
+ */
+export const Squares = ({
+  ranks = [],
+  files = [],
+  children,
+}: {
+  /** From the top down. */
+  ranks?: ReactNode[];
+  files?: ReactNode[];
+  children?: ReactNode;
+}) => (
+  <div className="squares">
+    <svg viewBox="0 0 8 8" shapeRendering="crispEdges" aria-hidden>
+      <path d={CHECKED} />
+    </svg>
+    {ranks.map(
+      (text, i) =>
+        text !== undefined && (
+          <small
+            key={"r" + i}
+            className={i % 2 ? "on-dark" : "on-light"}
+            style={{ top: (i * 100) / 8 + "%", left: 0 }}
+          >
+            {text}
+          </small>
+        ),
+    )}
+    {files.map(
+      (text, i) =>
+        text !== undefined && (
+          <small
+            key={"f" + i}
+            className={i % 2 ? "on-light" : "on-dark"}
+            style={{ right: 100 - ((i + 1) * 100) / 8 + "%", bottom: 0 }}
+          >
+            {text}
+          </small>
+        ),
+    )}
+    {children}
+  </div>
+);
+/** From here on the points are small, and the line is drawn on top of them. */
 const CROWD = 120;
+/** And from here on they fit into the line, or an evening is a dark stack. */
+const MANY = 40;
 type Place = { x: (at: number) => number; y: (value: number) => number };
 /** All the points. They stay as they are while the pointer moves. */
 const Dots = memo(function Dots({ dots, x, y }: { dots: Dot[] } & Place) {
-  const size = dots.length > 400 ? 2.4 : dots.length > CROWD ? 3.2 : 4.5;
+  const n = dots.length,
+    size = n > 400 ? 3 : n > CROWD ? 4.5 : n > MANY ? 6 : 10;
   return (
-    <g className={"trends-dots" + (size < 4 ? " many" : "")}>
+    <g className={"dots" + (n > CROWD ? " crowd" : n > MANY ? " many" : "")}>
       {dots.map((d) => (
         <circle
           key={d.id}
           className={d.tone}
           cx={x(d.at)}
           cy={y(d.value)}
-          r={d.tone === "lost" ? size - 0.5 : size}
+          r={size}
         />
       ))}
     </g>
   );
 });
+/** One point for each game over time, and a line through them. */
 export function Chart({
   dots,
   line,
@@ -60,7 +113,7 @@ export function Chart({
   to: number;
   /** The smallest and largest value there can be. */
   bounds: [number, number];
-  /** The least the value axis covers, so small steps do not look large. */
+  /** The least the ranks cover, so small steps do not look large. */
   least: number;
   name: string;
   /** What to show of a game while it is under the pointer. */
@@ -68,63 +121,51 @@ export function Chart({
   open: (id: string) => void;
 }) {
   const root = useRef<HTMLDivElement>(null),
-    fill = useId(),
-    [box, measure] = useState({ w: 0, h: 0 }),
     [at, point] = useState<number>();
-  useLayoutEffect(() => {
-    const el = root.current!,
-      read = () => measure({ w: el.clientWidth, h: el.clientHeight }),
-      eye = new ResizeObserver(read);
-    read();
-    eye.observe(el);
-    return () => eye.disconnect();
-  }, []);
   // Another set of points: the old place in the list means nothing now.
   const shown = useRef(dots);
   if (shown.current !== dots) {
     shown.current = dots;
     if (at !== undefined) point(undefined);
   }
-  const { w, h } = box,
-    floor = h - edge.bottom;
-  const { x, y, rows, days } = useMemo(() => {
+  const { x, y, ranks, files } = useMemo(() => {
     const all = [...dots, ...line].map((d) => d.value),
-      [bottom, top] = [Math.min(...all), Math.max(...all)],
-      room = Math.max((top - bottom) * 0.06, (least - top + bottom) / 2),
-      rows = marks(
-        Math.max(bounds[0], bottom - room),
-        Math.min(bounds[1], top + room),
-        Math.max(4, Math.floor(floor / 46)),
-      ),
-      [low, high] = [rows[0], rows.at(-1)!],
-      wide = w - edge.left - edge.right - 12,
-      span = to - from || 1;
+      steps = ladder(Math.min(...all), Math.max(...all), bounds, least),
+      [low, high] = [steps[0], steps.at(-1)!],
+      span = to - from || 1,
+      // The first file belongs to the numbers.
+      x = (t: number) => SIDE * 1.15 + ((t - from) * SIDE * 6.65) / span,
+      files: string[] = [];
+    for (const d of dates(from, to, 7))
+      files[Math.floor(x(d.at) / SIDE)] ??= d.text;
     return {
-      x: (t: number) => edge.left + 6 + ((t - from) * wide) / span,
-      y: (v: number) =>
-        floor - ((v - low) * (floor - edge.top)) / (high - low || 1),
-      rows,
-      days: dates(from, to, Math.max(2, Math.floor(wide / 74))),
+      x,
+      y: (v: number) => SIDE * 8 * (1 - (v - low) / (high - low)),
+      // Halves of a step are not worth a word.
+      ranks: steps
+        .slice(1)
+        .map((v) => (v % 1 ? undefined : v))
+        .reverse(),
+      files,
     };
-  }, [dots, line, from, to, w, h]);
+  }, [dots, line, from, to]);
   const path = useMemo(
     () => (exact ? straight : curve)(line.map((p) => [x(p.at), y(p.value)])),
     [line, exact, x, y],
   );
-  /** The point nearest to a place, when one is near enough. */
-  function nearest(px: number, py: number) {
+  /** The point nearest to the pointer, when one is near enough. */
+  function find(e: React.MouseEvent) {
+    const r = root.current!.getBoundingClientRect(),
+      px = ((e.clientX - r.left) * SIDE * 8) / r.width,
+      py = ((e.clientY - r.top) * SIDE * 8) / r.height;
     let best: number | undefined,
-      reach = 44;
+      reach = 50;
     dots.forEach((d, i) => {
       const far = Math.hypot(x(d.at) - px, y(d.value) - py);
       if (far < reach) [best, reach] = [i, far];
     });
     return best;
   }
-  const find = (e: React.MouseEvent) => {
-    const r = root.current!.getBoundingClientRect();
-    return nearest(e.clientX - r.left, e.clientY - r.top);
-  };
   function key(e: React.KeyboardEvent) {
     const now = at ?? dots.length,
       next = {
@@ -141,143 +182,176 @@ export function Chart({
     e.preventDefault();
   }
   const hit = at === undefined ? undefined : dots[at],
-    ready = w > 0 && dots.length > 0,
     // Points a line runs through from one to the next stay in front of it.
     above = !exact && dots.length > CROWD,
     trend = path && (
-      <g key={path} className="trends-line">
-        {above && <path className="halo" d={path} />}
+      <g key={path} className="trend">
+        <path d={path} />
         <path d={path} />
       </g>
     );
   return (
-    <div
-      ref={root}
-      className={"trends-plot" + (hit ? " hit" : "")}
-      role="slider"
-      tabIndex={0}
-      aria-label={name}
-      aria-valuemin={1}
-      aria-valuemax={dots.length}
-      aria-valuenow={(at ?? dots.length - 1) + 1}
-      aria-valuetext={(hit || dots.at(-1))?.name}
-      onPointerMove={(e) => point(find(e))}
-      onPointerLeave={() => point(undefined)}
-      onClick={(e) => {
-        const i = find(e);
-        if (i !== undefined) open(dots[i].id);
-      }}
-      onFocus={(e) => {
-        // A click has a place of its own. The keyboard starts at the newest.
-        if (e.currentTarget.matches(":focus-visible"))
-          point((i) => i ?? dots.length - 1);
-      }}
-      onBlur={() => point(undefined)}
-      onKeyDown={key}
-    >
-      {ready && (
-        <svg width={w} height={h} aria-hidden>
-          <defs>
-            <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="var(--green)" stopOpacity=".16" />
-              <stop offset="1" stopColor="var(--green)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <g className="trends-grid">
-            {rows.map((v) => (
-              <g key={v}>
-                <path
-                  d={"M" + edge.left + " " + y(v) + "H" + (w - edge.right)}
+    <Squares {...{ ranks, files }}>
+      <div
+        ref={root}
+        className={"plot" + (hit ? " hit" : "")}
+        role="slider"
+        tabIndex={0}
+        aria-label={name}
+        aria-valuemin={1}
+        aria-valuemax={dots.length}
+        aria-valuenow={(at ?? dots.length - 1) + 1}
+        aria-valuetext={(hit || dots.at(-1))?.name}
+        onPointerMove={(e) => point(find(e))}
+        onPointerLeave={() => point(undefined)}
+        onClick={(e) => {
+          const i = find(e);
+          if (i !== undefined) open(dots[i].id);
+        }}
+        onFocus={(e) => {
+          // A click has a place of its own. The keyboard starts at the newest.
+          if (e.currentTarget.matches(":focus-visible"))
+            point((i) => i ?? dots.length - 1);
+        }}
+        onBlur={() => point(undefined)}
+        onKeyDown={key}
+      >
+        {dots.length > 0 && (
+          <svg viewBox="0 0 800 800" aria-hidden>
+            {!above && trend}
+            <Dots {...{ dots, x, y }} />
+            {above && trend}
+            {hit && (
+              <g className="dots here">
+                <circle
+                  className={hit.tone}
+                  cx={x(hit.at)}
+                  cy={y(hit.value)}
+                  r="15"
                 />
-                <text x={edge.left - 10} y={y(v) + 4} textAnchor="end">
-                  {v}
-                </text>
               </g>
-            ))}
-            {days.map((d) => (
-              <text
-                key={d.at}
-                x={Math.max(edge.left + 14, Math.min(w - 28, x(d.at)))}
-                y={h - 7}
-                textAnchor="middle"
-              >
-                {d.text}
-              </text>
-            ))}
-          </g>
-          {path && (
-            <path
-              className="trends-under"
-              d={path + "V" + floor + "H" + x(line[0].at).toFixed(1) + "Z"}
-              style={{ fill: "url(#" + fill + ")" }}
-            />
-          )}
-          {!above && trend}
-          <Dots {...{ dots, x, y }} />
-          {above && trend}
-        </svg>
-      )}
-      {hit && ready && (
-        <svg className="trends-here" width={w} height={h} aria-hidden>
-          <path
-            d={"M" + x(hit.at) + " " + edge.top + "V" + floor}
-            className="hair"
-          />
-          <circle
-            className={hit.tone}
-            cx={x(hit.at)}
-            cy={y(hit.value)}
-            r="6.500"
-          />
-        </svg>
-      )}
-      {hit && ready && (
-        <Tip x={x(hit.at)} y={y(hit.value)} w={w} h={h}>
-          {tip(hit.id)}
-        </Tip>
-      )}
-    </div>
+            )}
+          </svg>
+        )}
+        {hit && (
+          <Tip x={x(hit.at) / 8} y={y(hit.value) / 8}>
+            {tip(hit.id)}
+          </Tip>
+        )}
+      </div>
+    </Squares>
   );
 }
-/** A small window beside a point that never leaves the chart. */
-function Tip({
+/** What is known about a point, beside it and never off the board. */
+export function Tip({
   x,
   y,
-  w,
-  h,
   children,
 }: {
+  /** In percent of the board. */
   x: number;
   y: number;
-  w: number;
-  h: number;
   children: ReactNode;
 }) {
-  const el = useRef<HTMLDivElement>(null),
-    [size, measure] = useState({ w: 268, h: 120 });
+  const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const { offsetWidth, offsetHeight } = el.current!;
-    if (offsetWidth !== size.w || offsetHeight !== size.h)
-      measure({ w: offsetWidth, h: offsetHeight });
+    const { style, offsetWidth: w, offsetHeight: h } = el.current!,
+      side = el.current!.parentElement!.clientWidth,
+      left = (x * side) / 100,
+      top = (y * side) / 100 - h / 2;
+    style.left = (left + 24 + w > side ? left - 24 - w : left + 24) + "px";
+    style.top = Math.max(0, Math.min(side - h, top)) + "px";
   });
-  const left = x + 16 + size.w > w ? x - 16 - size.w : x + 16;
   return (
-    <div
-      ref={el}
-      className="trends-tip"
-      style={{
-        left: Math.max(4, left),
-        top: Math.max(4, Math.min(h - size.h - 4, y - size.h / 2)),
-      }}
-    >
+    <div ref={el} className="tip">
       {children}
     </div>
   );
 }
 /**
- * How far a number has moved, with an arrow. The color says whether that is
- * good, which for blunders is down.
+ * Something counted for up to eight things: a column for each on the files,
+ * and its number and name in the square below. Longer lists, such as one for
+ * each game, get thin columns and only a tooltip.
  */
+export function Columns({
+  list,
+  name,
+  most,
+  show = String,
+  press,
+}: {
+  list: {
+    /** A short word below the column. */
+    name: string;
+    /** Nothing when there is not enough to say a number. */
+    value?: number;
+    /** Another one as a line across it, such as that of the opponents. */
+    other?: number;
+    title?: string;
+    tone?: "good" | "bad" | "off";
+  }[];
+  name: string;
+  /** The highest value there can be, when it has one. */
+  most?: number;
+  /** How a value is written. */
+  show?: (value: number) => string;
+  press?: (i: number) => void;
+}) {
+  const count = list.length,
+    few = count <= 8,
+    // Up to four have a free file between them, and stand on the same color.
+    step = few ? (count < 5 ? 2 : 1) : 8 / count,
+    wide = few ? 1 : step,
+    from = count < 3 ? 3 : count < 5 ? 1 : few ? (8 - count) >> 1 : 0,
+    high =
+      most ?? Math.max(...list.flatMap((x) => [x.value ?? 0, x.other ?? 0]));
+  return (
+    <Squares>
+      <div className="columns" role="list" aria-label={name}>
+        {list.map((x, i) => {
+          const Tag = press ? "button" : "div",
+            part = (v: number) => (v * 100) / (high || 1) + "%";
+          return (
+            <div
+              key={i}
+              role="listitem"
+              className={(from + i * step) % 2 ? "on-light" : "on-dark"}
+              style={{
+                left: (from + i * step) * 12.5 + "%",
+                width: wide * 12.5 + "%",
+              }}
+            >
+              <Tag
+                title={x.title}
+                aria-label={
+                  x.title ||
+                  x.name + " " + (x.value === undefined ? "—" : show(x.value))
+                }
+                onClick={press && (() => press(i))}
+              >
+                <span>
+                  {x.value !== undefined && (
+                    <i className={x.tone} style={{ height: part(x.value) }} />
+                  )}
+                  {x.other !== undefined && (
+                    <i className="other" style={{ height: part(x.other) }} />
+                  )}
+                </span>
+                {few && (
+                  <small>
+                    <b>{x.value === undefined ? "—" : show(x.value)}</b>
+                    <em>{x.name}</em>
+                  </small>
+                )}
+              </Tag>
+            </div>
+          );
+        })}
+      </div>
+    </Squares>
+  );
+}
+/** How far a number has moved. The color says whether that is good. */
 export function Delta({
   now,
   was,
@@ -290,66 +364,43 @@ export function Delta({
   digits?: number;
 }) {
   if (now === undefined || was === undefined) return null;
-  const by = Number((now - was).toFixed(digits)),
-    way = by > 0 ? "up" : "down",
-    text = Math.abs(by).toFixed(digits);
+  const by = Number((now - was).toFixed(digits));
+  if (!by) return null;
   return (
     <span
       className={
-        "trends-delta" +
-        (by && good ? (way === good ? " trends-good" : " trends-bad") : "")
+        "delta" + (good ? (by > 0 === (good === "up") ? " good" : " bad") : "")
       }
       title={was.toFixed(digits) + " before"}
-      role="img"
-      aria-label={by ? way + " " + text : "no change"}
     >
-      {by ? (
-        <svg viewBox="0 0 10 10" aria-hidden>
-          <path d={by > 0 ? "M5 1.500 9 8H1z" : "M5 8.500 1 2h8z"} />
-        </svg>
-      ) : (
-        "="
-      )}
-      {by ? text : ""}
+      {(by > 0 ? "+" : "−") + Math.abs(by).toFixed(digits)}
     </span>
   );
 }
-/** Wins, draws and losses as one bar with their numbers. */
-export function Tally({ sum }: { sum: Sum }) {
-  const list = [
-    ["won", "Won", sum.won],
-    ["drawn", "Drawn", sum.drawn],
-    ["lost", "Lost", sum.lost],
-  ] as const;
+/** A line through a few numbers, for a trend at a glance. */
+export function Spark({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const low = Math.min(...values),
+    span = Math.max(...values) - low;
   return (
-    <div className="trends-tally">
-      <div aria-hidden>
-        {list
-          .filter(([, , n]) => n)
-          .map(([id, , n]) => (
-            <i key={id} className={id} style={{ flexGrow: n }} />
-          ))}
-      </div>
-      <p>
-        {list.map(([id, name, n]) => (
-          <span key={id} title={name}>
-            <i className={id} />
-            <b>{n}</b>
-            <span className="trends-hush">{name}</span>
-          </span>
-        ))}
-      </p>
-    </div>
-  );
-}
-/** Small columns for something counted in equal slices of time. */
-export function Columns({ values }: { values: number[] }) {
-  const most = Math.max(...values, 0.001);
-  return (
-    <div className="trends-columns" aria-hidden>
-      {values.map((v, i) => (
-        <i key={i} style={{ height: v ? 12 + (88 * v) / most + "%" : 0 }} />
-      ))}
-    </div>
+    <svg
+      className="spark"
+      viewBox="0 0 100 30"
+      preserveAspectRatio="none"
+      aria-hidden
+    >
+      <polyline
+        points={values
+          .map(
+            (v, i) =>
+              ((i * 100) / (values.length - 1)).toFixed(1) +
+              "," +
+              (span ? 28 - ((v - low) * 26) / Math.max(1, span) : 15).toFixed(
+                1,
+              ),
+          )
+          .join(" ")}
+      />
+    </svg>
   );
 }

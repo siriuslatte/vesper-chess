@@ -1,0 +1,261 @@
+/* The moments of a game, beside each other. */
+.moments .badge {
+  flex: none;
+}
+.moments i {
+  font-weight: 400;
+}
+/* The moves share what the two names leave. */
+.moments > :is(:first-child, :last-child) {
+  flex: 0 0 auto;
+  padding: 0 1rem;
+}
+/* Without a moment between them they share the row. */
+.moments > :nth-last-child(-n + 2):first-child,
+.moments > :nth-last-child(-n + 2):first-child ~ * {
+  flex: 1;
+}
+/* On a narrow panel the move alone has to do. */
+@container panel (width < 38rem) {
+  .moments > button:not(:first-child, :last-child) {
+    gap: 0.3125rem;
+    padding: 0 0.125rem;
+    font-size: 0.9375rem;
+  }
+}
+@container panel (width < 30rem) {
+  .moments > :is(:first-child, :last-child) {
+    padding: 0 0.625rem;
+  }
+  .moments > button {
+    font-size: 0.875rem;
+  }
+  .moments i {
+    display: none;
+  }
+}
+/* A move in a sentence shows itself on the board. */
+.said {
+  font-weight: 600;
+}
+.said:hover,
+.said[aria-current] {
+  background: var(--tile2);
+  box-shadow: 0 0 0 0.125rem var(--tile2);
+}
+
+/* What a game file says: names and answers side by side. */
+.facts > .entry > b {
+  flex: 0 0 min(10rem, 40%);
+  color: var(--soft);
+  font-weight: 400;
+}
+.facts .note {
+  color: var(--ink);
+  text-align: left;
+  user-select: text;
+}
+/* A line of the engine under the numbers about it. */
+.depth > p {
+  padding: 0.25rem var(--pad) 0.5rem calc(var(--first) + 0.5rem);
+  color: var(--soft);
+}
+
+/* Both players in numbers. The rows come closer before the story suffers. */
+.tally {
+  flex: none;
+  padding-bottom: calc(var(--half) / 4);
+  --small: clamp(
+    1.3125rem,
+    calc(var(--half) * 4.5 / var(--count)),
+    calc(var(--half) / 2)
+  );
+}
+.tally > div {
+  display: grid;
+  grid-template-columns: var(--first) minmax(0, 1fr) var(--rank) var(--rank);
+  align-items: center;
+  height: var(--small);
+  padding-right: calc(var(--pad) - 1rem);
+  line-height: 1.25rem;
+}
+.tally > .large {
+  height: var(--half);
+}
+.tally > hr {
+  height: calc(var(--half) / 4);
+  border: 0;
+}
+.tally > div > :nth-child(2) {
+  padding-left: 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tally > div > :nth-child(n + 3) {
+  overflow: hidden;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tally > .large + .large > :nth-child(n + 3) {
+  font-size: 1.625rem;
+  font-weight: 700;
+}
+.tally .about {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 100%;
+  color: var(--soft);
+  text-align: left;
+}
+.tally .me {
+  height: 100%;
+  background: var(--tile2);
+  line-height: var(--half);
+}
+.tally .badge {
+  justify-self: center;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.tally > div:hover > button {
+  background: var(--tile2);
+}
+.tally > div > button:enabled:hover {
+  background: var(--hover);
+}
+
+/* The players over the columns of their moves. */
+.names > span {
+  gap: 0.5rem;
+}
+.names b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.names i {
+  color: var(--soft);
+}
+.names .taken > .man {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.names time {
+  margin-left: auto;
+}
+.names [data-turn] time {
+  font-weight: 600;
+}
+time {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.turn .move > time {
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+.turn time[data-pace="long"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.turn time[data-pace="rushed"] {
+  color: var(--bad);
+}
+.move[data-given],
+.move[data-dim] {
+  color: var(--soft);
+}
+/* A line of one's own goes on where it left the game. */
+.beside {
+  padding: 0 var(--pad) 0 calc(var(--first) + 0.5rem + (var(--in) - 1) * 1rem);
+  color: var(--soft);
+  line-height: calc(var(--half) * 2 / 3);
+}
+.beside [aria-current] {
+  color: var(--ink);
+}
+
+.transport {
+  display: flex;
+  flex: none;
+  height: var(--half);
+}
+.transport > button {
+  flex: 1 1 0;
+}
+.transport > button:not(.icon) {
+  flex: 0 0 auto;
+  padding: 0 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.transport > button:enabled:hover {
+  background: var(--tile2);
+}
+/* A message leaves the arrows alone. */
+.review ~ .toast {
+  bottom: calc(var(--rank) + var(--half));
+}
+/* The next thing to do comes into being. */
+.acts > .filling {
+  flex: 0 0 50%;
+  background:
+    linear-gradient(var(--go), var(--go)) 0 0 / var(--done) 100% no-repeat,
+    var(--tile2);
+}
+.night .acts > .filling {
+  text-shadow: none;
+}
+
+/* Positions from earlier games. */
+.before > div {
+  display: flex;
+  gap: 0.5rem;
+  height: 100%;
+}
+.before button {
+  flex: 0 0 min(100cqw / 3, 100cqh - var(--half));
+}
+.before button > b {
+  display: block;
+  height: var(--half);
+  padding: 0 0.5rem;
+  overflow: hidden;
+  line-height: var(--half);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.before button:hover > b {
+  background: var(--tile2);
+}
+/* A line goes on behind its first move. */
+.flow {
+  flex: 1;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+}
+.entry[aria-current] > .flow {
+  color: inherit;
+}
+/* What was tried in a practice position. */
+.tries {
+  display: flex;
+  gap: 1rem;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.tries > span {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.tries .sign {
+  width: 1.125rem;
+  height: 1.125rem;
+}

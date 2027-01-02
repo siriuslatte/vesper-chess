@@ -4,22 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import { Board } from "chessops/board";
 import type { Chess } from "chessops/chess";
 import { makePiece } from "chessops/fen";
+import type { Color } from "chessops/types";
 import { parseSquare } from "chessops/util";
-import { Icon, Piece } from "./art";
 import { Guide } from "./coach";
+import { Man } from "./figures";
 import { heard } from "./hear";
 import { sans, sq } from "./game";
+import { Go, Say, Stage, Track, useKeys } from "./kit";
+import { ScoreSheet } from "./score";
 import { sound } from "./sound";
 import { Field, type Mark } from "./vision-board";
 import {
   Call,
-  Dial,
-  Ends,
-  Figures,
+  Gauge,
   Rounds,
-  Title,
-  useEnter,
-  Verdict,
+  useVerdict,
   type RoundProps,
 } from "./vision-bits";
 import { GAMES, nextLevel, seek, type Ask, type Story } from "./vision";
@@ -28,17 +27,6 @@ const blank = Board.empty(),
 type Phase = "look" | "moves" | "ask" | "told" | "done";
 const pieces = (p: Chess) =>
   new Map([...p.board].map(([n, k]) => [n, makePiece(k)]));
-/** Moves as they are written in a game, with their numbers. */
-function numbered({ history, sans }: Story) {
-  return sans.map((san, i) => {
-    const p = history[i];
-    return p.turn === "white"
-      ? p.fullmoves + ". " + san
-      : i
-        ? san
-        : p.fullmoves + "… " + san;
-  });
-}
 /** The answer as the coach says it. */
 function solution({ ask, history }: Story) {
   const p = history.at(-1)!,
@@ -55,34 +43,66 @@ function solution({ ask, history }: Story) {
   };
   return said[ask.kind];
 }
+const letters = { king: "K", queen: "Q", rook: "R", bishop: "B", knight: "N" },
+  officers = ["king", "queen", "rook", "bishop", "knight"] as const;
 /** Where everything stands, the way one says it to remember it. */
-function Places({ p }: { p: Chess }) {
-  const roles = ["king", "queen", "rook", "bishop", "knight", "pawn"] as const;
+const Places = ({ p }: { p: Chess }) => (
+  <div className="places">
+    {(["white", "black"] as Color[]).map((color) => (
+      <div key={color}>
+        <Man k={color === "white" ? "wK" : "bK"} />
+        <p>
+          {officers
+            .flatMap((role) =>
+              [...p.board.pieces(color, role)].map(
+                (n) => letters[role] + sq(n),
+              ),
+            )
+            .join(" ")}
+          <br />
+          {[...p.board.pieces(color, "pawn")].map(sq).join(" ")}
+        </p>
+      </div>
+    ))}
+  </div>
+);
+/** The moves, one after the other. What is not called yet is covered. */
+function Moves({
+  story: { history, sans },
+  open,
+  at,
+}: {
+  story: Story;
+  /** So many of them can be read. */
+  open: number;
+  /** The one that is played right now. */
+  at?: number;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current!.querySelector("[aria-current]")?.scrollIntoView({
+      block: "nearest",
+    });
+  }, [at]);
   return (
-    <div className="vision-places">
-      {(["white", "black"] as const).map((color) => (
-        <ul key={color}>
-          {roles.map((role) => {
-            const all = p.board.pieces(color, role);
-            return (
-              all.nonEmpty() && (
-                <li key={role}>
-                  <Piece k={makePiece({ color, role })} />
-                  <span>{[...all].map(sq).join(" ")}</span>
-                </li>
-              )
-            );
-          })}
-        </ul>
-      ))}
+    <div className="vision-moves" ref={box}>
+      <ScoreSheet
+        first={history[0]}
+        count={sans.length}
+        cell={(i) => (
+          <span aria-current={i === at || undefined}>
+            {i < open && sans[i]}
+          </span>
+        )}
+      />
     </div>
   );
 }
 export function Follow({
-  title,
   sight,
   skin,
   flip,
+  list,
   finish,
   reached,
   leave,
@@ -97,10 +117,11 @@ export function Follow({
     [step, setStep] = useState(0),
     [first, choose] = useState(""),
     [given, give] = useState<{ ok: boolean; square: string }>(),
-    [marks, setMarks] = useState<boolean[]>([]),
+    // How the games went, and how many moves each of them had.
+    [games, setGames] = useState<{ ok: boolean; moves: number }[]>([]),
     // A look back at the moves, once the answer is known.
     [show, setShow] = useState<number>();
-  const longest = useRef(0),
+  const longest = Math.max(0, ...games.map((g) => (g.ok ? g.moves : 0))),
     kinds = useRef<string[]>([]),
     following = useRef<Story>(undefined),
     before = useRef(sight.best.follow || 0).current;
@@ -108,7 +129,7 @@ export function Follow({
   useEffect(() => {
     if (phase !== "look" && phase !== "told") return;
     if (following.current || (phase === "look" && now)) return;
-    if (marks.length >= GAMES) return;
+    if (games.length >= GAMES) return;
     const job = seek(level, Math.random, kinds.current);
     const work = () => {
       const { done, value } = job.next();
@@ -154,19 +175,18 @@ export function Follow({
     judge(first + square === truth, first + square);
   }
   function judge(ok: boolean, square: string) {
-    const { sans: moves } = now!;
+    const moves = now!.sans.length;
     give({ ok, square });
-    setMarks((m) => [...m, ok]);
+    setGames([...games, { ok, moves }]);
     setPhase("told");
     sound(ok ? "right" : "wrong");
-    if (ok) longest.current = Math.max(longest.current, moves.length);
     const next = nextLevel(level, ok);
     setLevel(next);
     reached(next);
-    if (marks.length + 1 === GAMES) finish(longest.current);
+    if (games.length + 1 === GAMES) finish(Math.max(longest, ok ? moves : 0));
   }
   function next() {
-    if (marks.length >= GAMES) return setPhase("done");
+    if (games.length >= GAMES) return setPhase("done");
     set(following.current);
     following.current = undefined;
     setStep(0);
@@ -179,21 +199,15 @@ export function Follow({
     setStep(0);
     setPhase("moves");
   };
-  useEnter(
-    phase === "look" && now
-      ? hide
-      : phase === "told"
-        ? next
-        : phase === "done"
-          ? again
-          : undefined,
-  );
-  const won = marks.filter(Boolean).length,
+  useKeys({ Escape: leave });
+  const won = games.filter((g) => g.ok).length,
+    verdict = useVerdict(longest > before, !won),
     length = now?.sans.length || level,
     over = phase === "told" || phase === "done",
     blind = phase === "moves" || phase === "ask",
-    best = Math.max(before, longest.current) || "–",
+    best = Math.max(before, longest),
     truth = now?.ask.answer || "",
+    start = now?.history[0],
     p =
       now &&
       (show !== undefined
@@ -208,173 +222,192 @@ export function Follow({
       for (const s of given.square.match(/../g) || []) shown[s] = "bad";
     if (truth.length === 2) shown[truth] = "good";
   }
-  const text = now ? numbered(now) : [],
-    // The list would give away where a piece went.
-    covered = phase === "ask" && now?.ask.kind === "find";
+  // What is known, and then what is asked.
+  const [fact, question] = now?.ask.text.split(". ") || [],
+    // The moves would give away where a piece went.
+    covered = phase === "ask" && now?.ask.kind === "find",
+    rows = (length + +(start?.turn === "black") + 1) >> 1;
   return (
-    <section
-      className="lesson vision-round"
-      data-drill="follow"
-      data-length={length > 16 ? "longest" : length > 7 ? "long" : undefined}
-      data-phase={now ? phase : "wait"}
-      data-answer={phase === "ask" ? truth : undefined}
-    >
-      <div className="lesson-board">
-        <Field
-          {...{ skin, flip, blind }}
-          grid={p ? p.board : blank}
-          pos={over ? p : undefined}
-          last={
-            !now || !over ? undefined : now.ucis[(show ?? now.ucis.length) - 1]
-          }
-          choose={over ? undefined : phase === "ask" ? answer : nothing}
-          due={phase === "ask"}
-          marks={shown}
-          arrows={
-            over && show === undefined && truth.length === 4 ? [truth] : []
-          }
+    <Stage
+      name="drill vision"
+      field={
+        <div
+          className="vision-round"
+          data-drill="follow"
+          data-phase={now ? phase : "wait"}
+          data-answer={phase === "ask" ? truth : undefined}
+          data-length={now && length}
         >
-          {phase === "moves" && !!step && now && (
-            <Call key={step} text={now.sans[step - 1]} />
-          )}
-        </Field>
-      </div>
-      <aside className="lesson-panel">
-        <Title {...{ title, leave }} />
-        <div className="dots" aria-hidden>
-          {marks.map((ok, i) => (
-            <i key={i} className={ok ? "won" : "lost"} />
-          ))}
-          {Array.from({ length: GAMES - marks.length }, (_, i) => (
-            <i key={i} className={!i && !over ? "now" : "later"} />
-          ))}
-        </div>
-        <div className="lesson-body" aria-live="polite">
-          {phase === "done" ? (
-            <>
-              <Dial score={longest.current} share={won / GAMES} />
-              <Verdict
-                best={longest.current > before}
-                none={!won}
-                text={
-                  won
-                    ? longest.current + " moves, all in your head."
-                    : "The next games will be shorter."
-                }
-              />
-            </>
-          ) : (
-            <div className="say">
-              <Guide mood={given ? (given.ok ? "happy" : "oops") : "calm"} />
-              <div>
-                <h3>
-                  {!now ? (
-                    "One moment…"
-                  ) : phase === "look" ? (
-                    <>
-                      <Piece k={now.history[0].turn === "white" ? "K" : "k"} />
-                      {now.history[0].turn === "white" ? "White" : "Black"} to
-                      move
-                    </>
-                  ) : phase === "moves" ? (
-                    "Follow along."
-                  ) : phase === "ask" ? (
-                    now.ask.text
-                  ) : given!.ok ? (
-                    "Exactly!"
-                  ) : given!.square ? (
-                    "Not quite."
-                  ) : (
-                    "Here it is."
-                  )}
-                </h3>
-                {phase === "told" ? (
-                  <p>{solution(now!)}</p>
-                ) : (
-                  phase === "look" &&
-                  !marks.length && <p>Remember this. Only the moves follow.</p>
-                )}
-              </div>
-            </div>
-          )}
-          {blind && <Dial score={step} share={step / length} />}
-          {phase !== "look" && phase !== "done" && (
-            <div className="vision-moves">
-              {text.map((san, i) => (
-                <span
-                  key={i}
-                  className={
-                    over || (i < step && !covered)
-                      ? i === (show ?? step) - 1 &&
-                        (blind || show !== undefined)
-                        ? "now"
-                        : "known"
-                      : ""
-                  }
-                >
-                  {(over || (i < step && !covered)) && san}
-                </span>
-              ))}
-            </div>
-          )}
-          <Figures
-            list={
-              // At the end the ring shows the longest one.
-              phase === "done"
-                ? [
-                    ["Right", won + "/" + GAMES],
-                    ["Best", best],
-                  ]
-                : [
-                    ["Moves", length],
-                    ["Longest", longest.current || "–"],
-                    ["Best", best],
-                  ]
+          <Field
+            {...{ skin, flip, blind }}
+            grid={p ? p.board : blank}
+            pos={over ? p : undefined}
+            last={
+              !now || !over
+                ? undefined
+                : now.ucis[(show ?? now.ucis.length) - 1]
+            }
+            choose={over ? undefined : phase === "ask" ? answer : nothing}
+            due={phase === "ask"}
+            marks={shown}
+            arrows={
+              over && show === undefined && truth.length === 4 ? [truth] : []
             }
           />
-          {p && (phase === "look" || phase === "told") && <Places p={p} />}
-          {(phase === "look" || phase === "done") && (
-            <Rounds values={sight.recent.follow || []} />
-          )}
         </div>
-        <div className="lesson-actions">
-          {phase === "done" ? (
-            <Ends {...{ again, leave }} />
-          ) : phase === "told" ? (
-            <>
-              <button className="primary" onClick={next}>
-                {marks.length >= GAMES ? "Finish" : "Next"}{" "}
-                <Icon name="arrow" />
-              </button>
-              <button
-                className="outline"
-                disabled={show !== undefined}
-                onClick={() => setShow(0)}
-              >
-                <Icon name="play" /> Replay
-              </button>
-            </>
+      }
+    >
+      <Say
+        who={
+          <Guide
+            mood={
+              phase === "done"
+                ? longest > before
+                  ? "happy"
+                  : "calm"
+                : given
+                  ? given.ok
+                    ? "happy"
+                    : "oops"
+                  : now
+                    ? "calm"
+                    : "think"
+            }
+          />
+        }
+        news={given ? games.length : 0}
+        title={
+          phase === "done" ? (
+            won ? (
+              <>
+                {longest} <small>moves in your head</small>
+              </>
+            ) : (
+              "Not your round"
+            )
+          ) : !now ? (
+            "One moment…"
           ) : phase === "look" ? (
-            <button
-              key="hide"
-              className="primary"
-              disabled={!now}
-              onClick={hide}
-            >
-              Hide the pieces
-            </button>
+            (start!.turn === "white" ? "White" : "Black") + " to move"
+          ) : phase === "moves" ? (
+            step ? undefined : (
+              "Follow along"
+            )
+          ) : phase === "ask" ? (
+            fact.replace(/\.$/, "")
+          ) : given!.ok ? (
+            "Exactly!"
+          ) : given!.square ? (
+            "Not quite"
           ) : (
-            <button
-              key="show"
-              className="outline"
-              disabled={phase !== "ask"}
-              onClick={() => judge(false, "")}
-            >
-              Show me
-            </button>
-          )}
+            "Here it is"
+          )
+        }
+      >
+        {phase === "moves" && !!step && (
+          <>
+            <p>
+              {now!.history[step - 1].turn === "white" ? "White" : "Black"}{" "}
+              plays
+            </p>
+            <Call>{now!.sans[step - 1]}</Call>
+          </>
+        )}
+        <p>
+          {phase === "done"
+            ? (won ? verdict : "The next games will be shorter.") +
+              " " +
+              won +
+              " of " +
+              GAMES +
+              " right."
+            : phase === "told"
+              ? solution(now!)
+              : phase === "ask"
+                ? question
+                : phase === "look" &&
+                  now &&
+                  !games.length &&
+                  "Remember this. Only the moves follow."}
+        </p>
+      </Say>
+      {phase === "done" ? (
+        <Rounds values={sight.recent.follow} />
+      ) : (
+        <Gauge
+          share={
+            phase === "look" ? 1 : phase === "moves" ? 1 - step / length : 0
+          }
+          beside={
+            best > 0 && (
+              <>
+                Best <b>{best}</b>
+              </>
+            )
+          }
+        >
+          {phase === "moves" ? step : length}{" "}
+          <small>{phase === "moves" ? "of " + length : "moves"}</small>
+        </Gauge>
+      )}
+      <Track
+        marks={Array.from({ length: GAMES }, (_, i) =>
+          i < games.length
+            ? games[i].ok
+              ? "right"
+              : "wrong"
+            : i === games.length && !over
+              ? "now"
+              : "",
+        )}
+        label={won + " of " + games.length + " right"}
+      >
+        {(i) => games[i]?.moves}
+      </Track>
+      {phase === "done" ? (
+        list
+      ) : (
+        <div
+          className="keep"
+          data-rows={rows < 5 ? "few" : rows > 6 ? "many" : undefined}
+        >
+          {now &&
+            (phase === "look" ? (
+              <Places p={now.history[0]} />
+            ) : (
+              <Moves
+                story={now}
+                open={phase === "moves" ? step : covered ? 0 : length}
+                at={(show ?? (phase === "moves" ? step : 0)) - 1}
+              />
+            ))}
         </div>
-      </aside>
-    </section>
+      )}
+      <div className="acts">
+        <button title="All exercises" onClick={leave}>
+          Board vision
+        </button>
+        {phase === "done" ? (
+          <Go eager press={again}>
+            Play again
+          </Go>
+        ) : phase === "told" ? (
+          <>
+            <button disabled={show !== undefined} onClick={() => setShow(0)}>
+              Replay
+            </button>
+            <Go press={next}>{games.length >= GAMES ? "Finish" : "Next"}</Go>
+          </>
+        ) : phase === "look" ? (
+          <Go disabled={!now} press={hide}>
+            Hide the pieces
+          </Go>
+        ) : (
+          <button disabled={phase !== "ask"} onClick={() => judge(false, "")}>
+            Show me
+          </button>
+        )}
+      </div>
+    </Stage>
   );
 }

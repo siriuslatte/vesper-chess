@@ -1,0 +1,44 @@
+/* The title of the editor stands over its panel, not over the board. */
+.over.whole > .head {
+  position: absolute;
+  z-index: 1;
+  inset: var(--bar) 0 auto var(--side);
+}
+.over.whole > .panel {
+  padding-top: var(--half);
+}
+.palette {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  flex: none;
+}
+.palette > button {
+  display: grid;
+  place-items: center;
+  height: var(--rank);
+  background: var(--tile);
+}
+/* A little board of fields. */
+.palette
+  > :is(:nth-child(-n + 6):nth-child(even), :nth-child(n + 7):nth-child(odd)) {
+  background: var(--tile2);
+}
+.palette > button:hover {
+  background: var(--hover);
+}
+.palette > [aria-pressed="true"] {
+  background: var(--go);
+}
+.palette .piece {
+  height: calc(var(--rank) * 0.86);
+}
+.editor .choice .piece {
+  width: auto;
+  height: 1.75rem;
+}
+.editor .entry input {
+  text-align: right;
+}
+.editor .go:disabled {
+  font-size: 1.0625rem;
+}

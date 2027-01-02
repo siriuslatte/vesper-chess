@@ -70,6 +70,12 @@ const known = () =>
       positions = undefined;
       throw e;
     }));
+/** How Windows draws its three buttons on the title bar of the page. */
+const bar = (height: number, night: boolean) => ({
+  color: "#00000000",
+  symbolColor: night ? "#f2f2ed" : "#17191a",
+  height: Math.round(Math.min(120, Math.max(30, Number(height) || 0))),
+});
 /**
  * The desktop tests begin with an empty profile and a clean backup folder
  * every time, so there these things only happen when a test asks for them.
@@ -77,7 +83,7 @@ const known = () =>
 const wanted = (name: "welcome" | "weekly") =>
   !testing || (process.env.VESPER_ASKS || "").split(",").includes(name);
 const settingsFile = join(home, "paths.json");
-const pathSchema = z.string().regex(/^[a-zA-Z]:\\[^\r\n\x00]+$/);
+const pathSchema = z.string().regex(/^[a-zA-Z]:\\[^\r\n\x00]*$/);
 let paths = { ...bundled };
 try {
   const overrides = JSON.parse(readFileSync(settingsFile, "utf8"));
@@ -163,8 +169,11 @@ else
       ...bounds,
       minWidth: least.width,
       minHeight: least.height,
-      backgroundColor: "#131819",
+      backgroundColor: "#ffffff",
       autoHideMenuBar: true,
+      // The page draws the title bar. Windows puts its three buttons on it.
+      titleBarStyle: "hidden",
+      titleBarOverlay: bar(48, false),
       ...(unseen ? { show: false, x: -20000, y: -20000 } : {}),
       webPreferences: {
         preload: join(base, "dist/preload.cjs"),
@@ -300,6 +309,9 @@ else
       clearTimeout(trial);
       clearTimeout(moving);
     });
+    handle("bar", (height: number, night: boolean) =>
+      win.setTitleBarOverlay(bar(height, night)),
+    );
     handle("env", () => ({
       version,
       updates: updates.connected,

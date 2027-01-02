@@ -459,7 +459,9 @@ export const practice = (w: Weakness): Target => ({
 });
 /** What the button for it says. */
 export const invite = (w: Weakness) =>
-  "Practice these " + Math.min(SESSION, w.cases.length);
+  w.cases.length === 1
+    ? "Practice this one"
+    : "Practice these " + Math.min(SESSION, w.cases.length);
 /** Other training for the same thing: a puzzle theme, or a room of its own. */
 export function training(w: Weakness): {
   name: string;

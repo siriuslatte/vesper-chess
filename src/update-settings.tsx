@@ -1,9 +1,10 @@
 // The version of this copy and the search for a newer one.
 import { useEffect, useState } from "react";
-import { Icon, Logo } from "./art";
+import { reason } from "./shared";
+import { Act } from "./general-rows";
+import { Row } from "./kit";
 import type { Found } from "./releases";
 import type { Env } from "./store";
-import "./update-settings.css";
 // What was found before Settings was opened is still on offer.
 let offered: Found | undefined;
 window.desk.updated((found) => (offered = found));
@@ -24,37 +25,39 @@ export function UpdateSettings({
       set((await window.desk.checkUpdate()) || "none");
     } catch (e) {
       set(undefined);
-      tell(String(e).replace(/^.*Error: /s, ""));
+      tell(reason(e));
     }
   }
+  const version = "Version " + env.version;
   return (
-    <section className="updates" aria-label="Version">
-      <Logo size={34} />
-      <b>Vesper {env.version}</b>
-      {found === "none" && (
-        <span className="updates-latest" role="status">
-          Up to date
-        </span>
-      )}
-      {!env.updates ? null : typeof found === "object" ? (
-        <button
-          className="primary"
-          onClick={() =>
+    <section className="rows updates" aria-label="Version">
+      {!env.updates ? (
+        <Row note={env.version}>Version</Row>
+      ) : typeof found === "object" ? (
+        <Act
+          name={
+            found.page ? "Get version " + found.version : "Restart to update"
+          }
+          note={version}
+          press={() =>
             found.page ? window.desk.openRelease() : window.desk.restart()
           }
-        >
-          <Icon name="download" />
-          {found.page ? "Get version " + found.version : "Restart to update"}
-        </button>
+        />
       ) : (
-        <button
-          className="outline"
+        <Act
+          name="Check for updates"
+          note={
+            found === "none" ? (
+              <span className="updates-latest" role="status">
+                {env.version} is up to date
+              </span>
+            ) : (
+              version
+            )
+          }
           disabled={found === "looking"}
-          onClick={look}
-        >
-          <Icon name="flip" />
-          Check for updates
-        </button>
+          press={look}
+        />
       )}
     </section>
   );

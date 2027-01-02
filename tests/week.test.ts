@@ -199,6 +199,18 @@ test("a week without anything", () => {
     theme: "mateIn1",
   });
 });
+test("the button of a week opens as many positions as it says", () => {
+  const x = { games, items, kept: fresh(), me: STUDENT };
+  let named = 0;
+  for (let back = 0; back > -9; back--) {
+    const { cta, go } = focus(x, weekOf(NOW, back)),
+      said = cta.match(/\d+/);
+    if (!said || !("mode" in go) || go.mode !== "mistakes") continue;
+    named++;
+    assert.equal(go.only!.length, +said[0], cta);
+  }
+  assert.ok(named);
+});
 test("the first day there is something of", () => {
   const first = beginning(games, {}, fresh())!;
   assert.equal(dayOf(first), dayOf(games[0].date));

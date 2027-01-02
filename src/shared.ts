@@ -69,6 +69,15 @@ export type Query = {
 };
 export type Search = { lines: Line[]; info: Info; cached: boolean };
 export type Ask = (query: Query) => Promise<Search>;
+/**
+ * The score once the first `n` moves of a line are on the board. Its mate
+ * counts from the start of the line, so every move brings it closer.
+ */
+export function along(x: Line, n = 1): Line {
+  if (!x.mate) return x;
+  const left = Math.abs(x.mate) - Math.floor((n + (x.mate > 0 ? 1 : 0)) / 2);
+  return { ...x, mate: Math.sign(x.mate) * Math.max(left, 1) };
+}
 export function display(x: Line, white: boolean) {
   const sign = white ? 1 : -1,
     n = (x.mate ?? x.cp ?? 0) * sign;
@@ -82,3 +91,5 @@ export function display(x: Line, white: boolean) {
  * best move it found, and the move it chose. Its chat is built on this.
  */
 export type Mood = { top: number; picked: number };
+/** What went wrong, without the words of the program around it. */
+export const reason = (e: unknown) => String(e).replace(/^.*Error: /s, "");

@@ -1,20 +1,19 @@
 // The list of moves in a review: the time beside each move, the student's own
 // lines below it, and moves typed on the keyboard.
+import { misfits } from "../test-window.mjs";
 export const start = { season: true };
 export default async function check(t) {
-  const { page, room, button, move, shot, size, errors, assert } = t;
-  await page.evaluate(() => localStorage.setItem("recent", "season-14"));
-  await page.reload();
-  await page.locator(".home").waitFor();
-  await room("Review");
-  const moves = page.locator(".move-card .move"),
-    lines = page.locator(".move-card .own-line"),
+  const { page, review, button, move, shot, size, errors, assert } = t;
+  await review("season-14");
+  await page.locator(".acts .go").click();
+  const moves = page.locator(".scroller .move"),
+    lines = page.locator(".scroller .beside"),
     typed = page.locator(".board .typed"),
-    on = page.locator(".move-card .on");
+    on = page.locator('.scroller [aria-current="step"]');
   await moves.first().waitFor();
   // The clock starts to tell with the second move of each side.
   const times = await moves.evaluateAll((all) =>
-    all.map((x) => x.dataset.time),
+    all.map((x) => x.querySelector("time")?.textContent),
   );
   assert.deepEqual(times.slice(0, 2), [undefined, undefined]);
   assert.ok(times.filter(Boolean).length > times.length * 0.8, String(times));
@@ -22,8 +21,8 @@ export default async function check(t) {
     times.every((x) => !x || /^(\d+s|\d+:\d\d|\d+h\d\d)$/.test(x)),
     String(times),
   );
-  assert.ok(await page.locator('.move[data-pace="long"]').count());
-  /** The list keeps to its card, however narrow that is. */
+  assert.ok(await page.locator('.move > [data-pace="long"]').count());
+  /** The list keeps to its place, however narrow that is. */
   const fits = async (what) => {
     for (const [w, h] of [
       [1044, 681],
@@ -32,18 +31,14 @@ export default async function check(t) {
       [1920, 1080],
     ]) {
       await size(w, h);
-      const [all, seen] = await page
-        .locator(".move-card .moves")
-        .evaluate((x) => [x.scrollWidth, x.clientWidth]);
-      assert.ok(all <= seen, `${what} at ${w}: ${all} in ${seen}`);
+      assert.deepEqual(await page.evaluate(misfits), [], what + " at " + w);
       await shot(what + "-" + w);
     }
   };
   await fits("times");
   // Typing from the start of the game. F alone still turns the board.
-  await page.locator(".report .tabs button").nth(2).click();
-  await page.getByTitle("Start", { exact: true }).click();
-  await page.locator(".report .tabs button").nth(2).click();
+  await button("Analysis").click();
+  await button("Start").click();
   const corner = () =>
     page.locator(".board .square").first().getAttribute("data-square");
   const side = await corner();
@@ -84,21 +79,34 @@ export default async function check(t) {
   // Another answer is a line of its own, one step further in.
   await move("d7d5");
   await page.waitForFunction(
-    () => document.querySelectorAll(".own-line").length === 2,
+    () => document.querySelectorAll(".scroller .beside").length === 2,
   );
   const [first, second] = await lines.evaluateAll((all) =>
-    all.map((x) => x.getBoundingClientRect().x),
+    all.map((x) =>
+      Math.min(
+        ...[...x.querySelectorAll("button")].map(
+          (b) => b.getBoundingClientRect().x,
+        ),
+      ),
+    ),
   );
   assert.ok(second > first);
   await fits("lines");
-  // They are gone while a move is practiced, and nothing is typed into a
-  // window above the board.
-  await button("Return to main line").click();
-  await button("New game").click();
-  await page.locator(".modal").waitFor();
+  // Nothing is typed into what is open over the page, and the lines stay.
+  await button("Back to the game").click();
+  await button("Game details").click();
+  await page.getByRole("dialog", { name: "Game details" }).waitFor();
   await page.keyboard.type("e4");
   assert.equal(await typed.count(), 0);
   await button("Close").click();
   assert.equal(await lines.count(), 2);
+  // They are gone while a move is practiced.
+  await button("Summary").click();
+  await page.locator(".acts .go").click();
+  await moves.nth(24).click();
+  await button("Retry").click();
+  await lines.first().waitFor({ state: "detached" });
+  await button("Back").click();
+  await lines.nth(1).waitFor();
   assert.deepEqual(errors, []);
 }

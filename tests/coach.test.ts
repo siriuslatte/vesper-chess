@@ -23,7 +23,7 @@ import {
   trapped,
   weak,
 } from "../src/sense";
-import { plain, talk } from "../src/talk";
+import { because, plain, talk } from "../src/talk";
 import { walk } from "../src/training";
 import { season } from "./season";
 const sq = (s: string) => at(s);
@@ -145,6 +145,19 @@ test("a slip is explained and the better move is named", () => {
     "the coach got short again",
   );
   for (const x of slips) assert.ok(x.better, x.id + " names no better move");
+  // Under a title with the better move the reason comes first.
+  const short = slips.filter((x) => because(x.better!) !== x.better);
+  assert.ok(short.length > slips.length / 2, short.length + " of them");
+  for (const x of slips) {
+    const text = because(x.better!);
+    assert.ok(x.better!.endsWith(text.slice(1)), x.id);
+    assert.match(plain(text), /^([A-Z]|[a-h](x[a-h])?[1-8]).+[.!?]$/, x.id);
+  }
+  assert.equal(
+    because("[[b0|Bg5]] was stronger: it wins a pawn. You’d be fine."),
+    "It wins a pawn. You’d be fine.",
+  );
+  assert.equal(because("[[b0|Bg5]] was better."), "[[b0|Bg5]] was better.");
   // Praise is for good moves only.
   for (const x of spoken)
     if (/Blunder|Mistake/.test(x.r.label))
@@ -196,6 +209,24 @@ test("a game is told in a few sentences, in the order it happened", () => {
     }).title,
     "A steady game",
   );
+  // One brilliant move and no slip: there is no turning point to tell of.
+  const bright = quiet.map((r, i) =>
+    i === 2 ? { ...r, label: "Brilliant" as const } : r,
+  );
+  for (const you of [undefined, "white"] as const) {
+    const story = recap({
+      rows: bright as (typeof games)[0]["rows"],
+      history: games[0].history,
+      sans: games[0].sans,
+      you,
+      result: "1-0",
+    });
+    assert.match(story.title, /^Best moment: 2\. /);
+    assert.doesNotMatch(
+      tell(story.parts),
+      /swing|turned|decided|was the move|^$/,
+    );
+  }
 });
 test("plans belong to the board they are written for", () => {
   const p = walk(["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"]).history.at(-1)!;
@@ -237,11 +268,13 @@ test("opening notes follow the position, not the move order", () => {
 });
 test("the details of a game read like words", () => {
   const [g] = parseGames(
-    '[Event "Live"]\n[WhiteElo "1500"]\n[BlackElo "?"]\n[TimeControl "180+2"]\n[UTCDate "2026.01.02"]\n\n1. e4 *',
+    '[Event "Live"]\n[WhiteElo "1500"]\n[BlackElo "?"]\n[Result "1/2-1/2"]\n[TimeControl "180+2"]\n[Date "2026.??.??"]\n[UTCDate "2026.01.02"]\n\n1. e4 1/2-1/2',
   );
   const map = new Map(facts(g));
   assert.equal(map.get("White rating"), "1500");
   assert.equal(map.has("Black rating"), false);
   assert.equal(map.get("Time control"), "3 min + 2 s");
-  assert.equal(map.get("UTC date"), "2026.01.02");
+  assert.equal(map.get("Result"), "½–½");
+  assert.equal(map.get("Date"), "2026");
+  assert.equal(map.get("UTC date"), "Jan 2, 2026");
 });

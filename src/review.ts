@@ -46,7 +46,7 @@ export const notable = [
   "Miss",
   "Blunder",
 ];
-export const model = "vesper-7";
+export const model = "vesper-8";
 export const colors = [
   "#26b2a4",
   "#5a8fcf",
@@ -463,7 +463,8 @@ export function classify(
     loss = lost(r),
     gap = r.second ? worth(r.best) - worth(r.second) : 0;
   if (book && loss <= 0.15 && !r.best.mate) return "Book";
-  if (r.forced) return "Best";
+  // Nothing beats mate on the spot, whichever of two ways gives it.
+  if (r.forced || r.actual.mate === 1) return "Best";
   if (!r.uncertain && r.refined) {
     const top = r.actual.pv[0] === r.best.pv[0];
     // Brilliant is a sound sacrifice that is the best move and does not end in
@@ -485,7 +486,6 @@ export function classify(
       r.second &&
       !r.routine &&
       (!r.easy || level < 1000) &&
-      r.actual.mate !== 1 &&
       gap >= 0.1 &&
       worth(r.actual) >= 0.35 &&
       worth(r.second) < 0.75

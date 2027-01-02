@@ -1,75 +1,195 @@
-// What stands beside an exercise: the results so far, the rating and where it
-// is going, the last days, and the themes once a puzzle is over. Nothing here
-// says anything about a puzzle that is not solved yet.
-import { useId, type CSSProperties, type ReactNode } from "react";
+// What stands beside an exercise: where the student is, the results so far and
+// the last days, and what there is to say once it is over. Nothing here says
+// anything about a puzzle that is not solved yet.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Board as Grid } from "chessops/board";
+import type { Chess } from "chessops/chess";
+import { Icon, type Theme as Skin } from "./art";
 import { Badge } from "./badge";
-import type { Slip } from "./mistakes";
+import { Board } from "./board";
+import { Delta, Spark } from "./chart";
+import { Face } from "./figures";
+import { tagIn } from "./game";
+import {
+  Go,
+  Rest,
+  Row,
+  Rows,
+  Say,
+  Stage,
+  Track,
+  useKeys,
+  type Mark,
+} from "./kit";
+import { statedRating, type Slip } from "./mistakes";
 import type { Puzzle } from "./online";
 import { phases, readLog } from "./progress";
+import type { Study } from "./store";
 import {
+  groups,
   lastDays,
   lately,
   levels,
   score,
   themeOf,
+  themeRating,
   today,
+  unfold,
   type Kept,
 } from "./tactics";
-import "./puzzle-side.css";
-/** One mark for every exercise of a session, a check or a cross. */
-export function Marks({
-  list,
-  now,
-  most = 24,
+/** What is on the board when nobody has to move. */
+export type Picture = { grid: Grid; pos?: Chess; last?: string; flip: boolean };
+export const Still = ({
+  skin,
+  of = { grid: Grid.empty(), flip: false },
 }: {
-  list: boolean[];
-  now?: boolean;
-  most?: number;
+  skin: Skin;
+  of?: Picture;
+}) => <Board theme={skin} {...of} />;
+/** A session in tens: how each exercise went, and the one on the board. */
+function Results({
+  marks,
+  at,
+  size,
+}: {
+  marks: boolean[];
+  /** The place of the exercise on the board. */
+  at: number;
+  /** Exercises in the session. */
+  size: number;
 }) {
-  const from = Math.max(0, list.length - most);
+  const from = 10 * Math.floor(Math.max(0, Math.min(at, size - 1)) / 10),
+    list = Array.from({ length: Math.min(10, size - from) }, (_, i): Mark => {
+      const ok = marks[from + i];
+      return ok
+        ? "right"
+        : ok === false
+          ? "wrong"
+          : from + i === at
+            ? "now"
+            : "";
+    });
   return (
-    <div
-      className="dots puzzle-marks"
-      role="img"
-      aria-label={list.filter(Boolean).length + " of " + list.length + " right"}
+    <Track
+      marks={list}
+      label={
+        marks.length
+          ? marks.filter(Boolean).length + " of " + marks.length + " right"
+          : "No results yet"
+      }
     >
-      {list.slice(from).map((ok, i) => (
-        <i key={from + i} className={ok ? "won" : "lost"} />
-      ))}
-      {now && <i className="now" />}
-    </div>
+      {(i) =>
+        list[i] === "right" ? (
+          <Icon name="check" />
+        ) : (
+          list[i] === "wrong" && <Icon name="close" />
+        )
+      }
+    </Track>
   );
 }
-/** Puzzles solved in a row, next to the title. */
-export function InARow({ kept }: { kept: Kept }) {
-  const text = kept.run + " solved in a row, best " + kept.longest;
-  return (
-    <div
-      className={"puzzle-run" + (kept.run ? " on" : "")}
-      role="img"
-      aria-label={text}
-      title={text}
-    >
-      <svg viewBox="0 0 24 24" aria-hidden>
-        <path d="M12.500 2c.6 3.400-1.200 5-2.800 6.800C8 10.600 6 12.600 6 15.600 6 19.200 8.800 22 12.300 22s6.200-2.700 6.200-6.200c0-2.300-1-3.900-2-5.300-.5 1.300-1.300 2.100-2.300 2.500.6-3.800-.3-7.900-1.700-11z" />
-      </svg>
-      <b key={kept.run}>{kept.run}</b>
-    </div>
-  );
-}
-const signed = (n: number) => (n < 0 ? "−" : "+") + Math.abs(n);
-export const Cell = ({
-  name,
+/**
+ * The part that stays while one exercise follows the other. Its first row
+ * opens the numbers behind it, in the place of what is below.
+ */
+export function Beside({
+  standing,
+  title,
+  numbers,
+  marks,
+  at,
+  size,
   children,
 }: {
-  name: string;
+  /** Where the student is, as the inside of a row. */
+  standing: ReactNode;
+  title?: string;
+  numbers: ReactNode;
   children: ReactNode;
-}) => (
-  <div>
-    <small>{name}</small>
-    <b>{children}</b>
-  </div>
-);
+} & Parameters<typeof Results>[0]) {
+  const [deep, look] = useState(false);
+  useEffect(() => {
+    if (!deep) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".modal")) return;
+      e.stopPropagation();
+      look(false);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [deep]);
+  return (
+    <>
+      <button
+        className="entry standing"
+        title={title}
+        aria-pressed={deep}
+        onClick={() => look(!deep)}
+      >
+        {standing}
+      </button>
+      <Results {...{ marks, at, size }} />
+      <div className="below">{deep ? numbers : children}</div>
+    </>
+  );
+}
+/** The rating, how far it has moved, and its way there. */
+export function Level({
+  kept,
+  climb,
+  delta,
+}: {
+  kept: Kept;
+  /** The rating when the session began and after each of its puzzles. */
+  climb: number[];
+  /** What the puzzle on the board changed, once it is over. */
+  delta?: number;
+}) {
+  const day = today(kept)?.change,
+    by = delta ?? day;
+  return (
+    <>
+      <span className="lead">{kept.rating}</span>
+      <b>Rating</b>
+      {!!by && (
+        <span>
+          <Delta now={kept.rating} was={kept.rating - by} good="up" />
+          {delta === undefined && <span className="soft"> today</span>}
+        </span>
+      )}
+      <span className="note">
+        {kept.played ? (
+          <Spark values={[...levels(kept), ...climb]} />
+        ) : (
+          "From easy to master level"
+        )}
+      </span>
+    </>
+  );
+}
+/**
+ * How often a missed puzzle was solved on the day it came back. Solving it
+ * right away does not count as one of the three.
+ */
+export function Repeats({
+  kept,
+  puzzle,
+  comes,
+}: {
+  kept: Kept;
+  puzzle: Puzzle;
+  comes?: string;
+}) {
+  const box =
+    comes === "Learned" ? 4 : kept.again[puzzle.id]?.progress.box || 1;
+  return (
+    <>
+      <span className="lead">{box - 1} of 3</span>
+      <b>Repeats</b>
+      <span className="note">{comes}</span>
+    </>
+  );
+}
 /** Mistakes from own games that were practiced on each of the last days. */
 const fixed = () => {
   const log = readLog(localStorage.getItem("activity"));
@@ -79,282 +199,332 @@ const fixed = () => {
     missed: 0,
   }));
 };
-/** Two figures while an exercise is being solved, in the place of its outcome. */
-export function Standing({
-  kept,
-  rest,
-  puzzle,
+/** Who the mistake was made against. */
+export function Against({
   slip,
-  rated,
+  game,
+  comes,
 }: {
-  kept: Kept;
-  /** Exercises left in this session, with the one on the board. */
-  rest: number;
-  puzzle?: Puzzle;
-  slip?: Slip;
-  rated: boolean;
+  slip: Slip;
+  game?: Study;
+  comes?: string;
 }) {
-  const day = today(kept),
-    again = puzzle && kept.again[puzzle.id];
+  const done = fixed().at(-1)!.solved;
   return (
-    <div className="puzzle-standing">
-      {rated ? (
-        <>
-          <Cell name="Your rating">{kept.rating}</Cell>
-          <Cell name="Today">
-            {day ? (
-              <span
-                className={
-                  day.change < 0 ? "down" : day.change > 0 ? "up" : undefined
-                }
-              >
-                {day.change ? signed(day.change) : "0"}
-              </span>
-            ) : (
-              "–"
-            )}
-          </Cell>
-        </>
-      ) : (
-        <>
-          <Cell name="To go">{rest}</Cell>
-          {slip ? (
-            <Cell name="Done today">{fixed().at(-1)!.solved}</Cell>
-          ) : (
-            <Cell name="Solved">
-              <Pips done={(again?.progress.box ?? 1) - 1} />
-            </Cell>
-          )}
-        </>
+    <>
+      {game && (
+        <Face
+          id={game.match?.bot}
+          name={tagIn(game.pgn, slip.white ? "Black" : "White")}
+          rating={statedRating(game, slip.white ? "black" : "white")}
+        />
       )}
-    </div>
+      <b>{slip.title}</b>
+      <span className="note">{comes || (!!done && done + " done today")}</span>
+    </>
   );
 }
-/** How often a missed puzzle was solved since. Three times and it is learned. */
-const Pips = ({ done }: { done: number }) => (
-  <span className="puzzle-pips" role="img" aria-label={done + " of 3"}>
-    {[0, 1, 2].map((i) => (
-      <i key={i} className={i < done ? "on" : ""} />
-    ))}
-  </span>
+/** Exercises solved and missed, or just done, on each of the last seven days. */
+function Week({
+  list,
+  what,
+  full,
+}: {
+  list: ReturnType<typeof lately>;
+  what: "solved" | "done";
+  /** The rows above leave no space for a sentence. */
+  full?: boolean;
+}) {
+  const names = list.map((d) =>
+      new Date(d.key + "T12:00").toLocaleDateString("en", { weekday: "short" }),
+    ),
+    says = list.map(
+      (d) =>
+        d.solved + " " + what + (d.missed ? ", " + d.missed + " missed" : ""),
+    );
+  return (
+    <>
+      {!full && !list.some((d) => d.solved + d.missed) && (
+        <p>Your week starts here.</p>
+      )}
+      <Track
+        marks={list.map((_, i) => (i === list.length - 1 ? "now" : ""))}
+        label={names.map((name, i) => name + ": " + says[i]).join("; ")}
+      >
+        {(i) => (
+          <span title={says[i]}>
+            <b>{list[i].solved + list[i].missed || ""}</b>
+            <small>{names[i]}</small>
+          </span>
+        )}
+      </Track>
+    </>
+  );
+}
+const InARow = ({ kept }: { kept: Kept }) => (
+  <Row lead={kept.run} note={"Best " + kept.longest}>
+    In a row
+  </Row>
 );
-const Bar = ({ share, color }: { share: number; color?: string }) => (
-  <i className="puzzle-track">
-    <i
-      className={color}
-      style={{ width: Math.max(share && 3, share * 100) + "%" }}
-    />
-  </i>
-);
+function SolvedToday({ kept }: { kept: Kept }) {
+  const day = today(kept);
+  return (
+    day && (
+      <Row
+        lead={day.solved}
+        note={day.missed ? day.missed + " missed" : undefined}
+      >
+        Solved today
+      </Row>
+    )
+  );
+}
+/** What is behind the rating. */
+export function Numbers({ kept, climb }: { kept: Kept; climb: number[] }) {
+  // All days that are kept, not only those the small curve shows.
+  const curve = [...levels(kept, Infinity), ...climb],
+    [low, high] = [Math.min(...curve), Math.max(...curve)];
+  return (
+    <>
+      <Rows label="Your puzzles">
+        {low < high && <Row lead={high}>Highest</Row>}
+        {low < high && <Row lead={low}>Lowest</Row>}
+        {!!kept.longest && <InARow kept={kept} />}
+        <SolvedToday kept={kept} />
+        {!!kept.played && <Row lead={kept.played}>Played so far</Row>}
+      </Rows>
+      <Week list={lately(kept)} what="solved" />
+    </>
+  );
+}
+/** What went wrong in the games of this session, and in which part of them. */
+export function Faults({ list }: { list: Slip[] }) {
+  const count = (names: readonly string[], of: (s: Slip) => string) =>
+    names
+      .map((name) => ({ name, n: list.filter((s) => of(s) === name).length }))
+      .filter((x) => x.n);
+  const kinds = count(["Blunder", "Mistake", "Miss"], (s) => s.row.label),
+    parts = count(phases, (s) => s.row.phase);
+  return (
+    <>
+      <Rows label="Your mistakes">
+        {kinds.map(({ name, n }) => (
+          <Row key={name} lead={n} note={<Badge name={name} />}>
+            {name + (n === 1 ? "" : name === "Miss" ? "es" : "s")}
+          </Row>
+        ))}
+        {parts.map(({ name, n }) => (
+          <Row key={name} lead={n}>
+            In the {name.toLowerCase()}
+          </Row>
+        ))}
+      </Rows>
+      <Week list={fixed()} what="done" full={kinds.length + parts.length > 5} />
+    </>
+  );
+}
+/** How the student does in a theme. A few tries say nothing yet. */
+function Grade({
+  kept,
+  theme,
+  none,
+}: {
+  kept: Kept;
+  theme: string;
+  /** What stands there until then. */
+  none?: ReactNode;
+}) {
+  const rating = themeRating(kept, theme),
+    share = score(kept, theme);
+  if (rating) {
+    // Next to the rating in everything, not to the best themes.
+    const off = rating - kept.rating;
+    return (
+      <span
+        className={off <= -70 ? "bad" : off >= 70 ? "good" : undefined}
+        title="Your rating in this theme"
+      >
+        {rating}
+      </span>
+    );
+  }
+  if (share === undefined) return none;
+  return (
+    <span
+      className={share < 0.5 ? "bad" : share >= 0.75 ? "good" : undefined}
+      title="Share of these puzzles you solved"
+    >
+      {Math.round(share * 100)}%
+    </span>
+  );
+}
 /** What a puzzle is about, without its part of the game and its length. */
 export const ideasOf = (puzzle: Puzzle) =>
   puzzle.themes
     .map(themeOf)
     .filter((t) => t && !/game$|^opening$|long$/i.test(t.id));
-/** The ideas of a solved puzzle, and how the student does with each. */
-export function Ideas({ puzzle, kept }: { puzzle: Puzzle; kept: Kept }) {
-  const list = ideasOf(puzzle).slice(0, 4);
-  if (!list.length) return null;
-  return (
-    <div className="puzzle-ideas">
-      {list.map((t) => {
-        const share = score(kept, t!.id);
-        return (
-          <div key={t!.id} title={t!.about}>
-            <span>{t!.name}</span>
-            {/* A few tries say nothing yet. */}
-            {share !== undefined && (
-              <>
-                <Bar
-                  share={share}
-                  color={share >= 0.75 ? "high" : share < 0.5 ? "low" : "mid"}
-                />
-                <b>{Math.round(share * 100)}%</b>
-              </>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-/** Winning chances after the better move and after the one from the game. */
-function Cost({ slip, best }: { slip: Slip; best: string }) {
-  const rows = [
-    [best, slip.row.b, "high"],
-    [slip.played, slip.row.a, "low"],
-  ] as const;
-  return (
-    <div className="puzzle-kinds cost" title="Your winning chances">
-      {rows.map(([san, chance, color]) => (
-        <div key={color}>
-          <span>{san}</span>
-          <Bar share={chance} color={color} />
-          <b>{Math.round(chance * 100)}%</b>
-        </div>
-      ))}
-    </div>
-  );
-}
-/** The rating at the end of each day, then after every puzzle of today. */
-function Course({ values }: { values: number[] }) {
-  const id = useId(),
-    list = values.length > 1 ? values : [values[0], values[0]],
-    low = Math.min(...list),
-    high = Math.max(...list),
-    // A quiet day should not look like a storm.
-    pad = Math.max(12, (60 - (high - low)) / 2),
-    y = (v: number) => (100 * (high + pad - v)) / (high - low + 2 * pad),
-    points = list.map((v, i) => [(100 * i) / (list.length - 1), y(v)]),
-    line = points.map((p) => p.map((n) => n.toFixed(2)).join(",")).join(" "),
-    // Two numbers that would touch give way to the rating of today.
-    marks = y(low) - y(high) < 24 ? [list.at(-1)!] : [high, low];
-  return (
-    <div className="puzzle-course" aria-hidden>
-      <div>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="var(--green)" stopOpacity=".26" />
-              <stop offset="1" stopColor="var(--green)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          {marks.map((v) => (
-            <line
-              key={v}
-              x1="0"
-              x2="100"
-              y1={y(v)}
-              y2={y(v)}
-              className="puzzle-grid"
-            />
-          ))}
-          <polygon
-            points={"0,100 " + line + " 100,100"}
-            fill={"url(#" + id + ")"}
-          />
-          <polyline points={line} />
-        </svg>
-        <i style={{ top: points.at(-1)![1] + "%" }} />
-      </div>
-      <div className="puzzle-scale">
-        {marks.map((v) => (
-          <small key={v} style={{ top: y(v) + "%" }}>
-            {v}
-          </small>
-        ))}
-      </div>
-    </div>
-  );
-}
-/** Exercises solved and missed, or just done, on each of the last seven days. */
-function Days({
-  list,
-  what,
-}: {
-  list: ReturnType<typeof lately>;
-  what: "solved" | "done";
-}) {
-  const most = Math.max(8, ...list.map((d) => d.solved + d.missed));
-  return (
-    <div className="puzzle-days">
-      {!list.some((d) => d.solved + d.missed) && <p>Your week starts here.</p>}
-      {list.map((d, i) => (
-        <div
-          key={d.key}
-          className={i === list.length - 1 ? "now" : ""}
-          title={
-            d.solved +
-            " " +
-            what +
-            (d.missed ? ", " + d.missed + " missed" : "")
-          }
-        >
-          <span>{d.solved + d.missed || ""}</span>
-          <i
-            className="lost"
-            style={{ height: (74 * d.missed) / most + "%" }}
-          />
-          <i className="won" style={{ height: (74 * d.solved) / most + "%" }} />
-          <small>
-            {new Date(d.key + "T12:00").toLocaleDateString("en", {
-              weekday: "short",
-            })}
-          </small>
-        </div>
-      ))}
-    </div>
-  );
-}
-const kinds = ["Blunder", "Mistake", "Miss"];
-/** What went wrong in the games, and in which part of them. */
-function Faults({ list }: { list: Slip[] }) {
-  const count = (names: readonly string[], of: (s: Slip) => string) =>
-    names
-      .map((name) => ({ name, n: list.filter((s) => of(s) === name).length }))
-      .filter((x) => x.n);
-  const labels = count(kinds, (s) => s.row.label),
-    parts = count(phases, (s) => s.row.phase),
-    // A box grows with its rows, so a single one does not float in a big one.
-    rows = (n: number) => ({ "--rows": n }) as CSSProperties;
-  return (
-    <>
-      <div className="puzzle-kinds" style={rows(labels.length)}>
-        {labels.map(({ name, n }) => (
-          <div key={name}>
-            <span>
-              <Badge name={name} />
-              {name}
-            </span>
-            <Bar share={n / list.length} color={name} />
-            <b>{n}</b>
-          </div>
-        ))}
-      </div>
-      <div className="puzzle-kinds" style={rows(parts.length)}>
-        {parts.map(({ name, n }) => (
-          <div key={name}>
-            <span>{name}</span>
-            <Bar share={n / list.length} />
-            <b>{n}</b>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-/**
- * Pictures in whatever room the panel has left. The last ones step aside
- * when a verdict or a long solution needs the space.
- */
-export function Beside({
+/** A puzzle that is over: how hard it was, and its ideas. */
+export function After({
+  puzzle,
   kept,
-  climb,
-  slips,
-  over,
+  rated,
+  theme,
+  train,
+}: {
+  puzzle: Puzzle;
+  kept: Kept;
+  rated: boolean;
+  /** The theme of the session, if it has one. */
+  theme?: string;
+  train: (theme: string) => void;
+}) {
+  const ideas = ideasOf(puzzle)
+      .slice(0, 4)
+      // The one that is trained here is only to read, like what is above it.
+      .sort((a, b) => +(b!.id === theme) - +(a!.id === theme)),
+    streak = rated && kept.run > 1,
+    rows = 1 + +streak + ideas.length;
+  return (
+    <Rows tall={rows <= 4} label="This puzzle">
+      <Row lead={puzzle.rating}>Puzzle</Row>
+      {streak && <InARow kept={kept} />}
+      {/* With few ideas there is room for the day as well. */}
+      {rows < 4 && <SolvedToday kept={kept} />}
+      {ideas.map((t) => (
+        <Row
+          key={t!.id}
+          lead={<Grade {...{ kept }} theme={t!.id} />}
+          title={t!.about}
+          press={t!.id === theme ? undefined : () => train(t!.id)}
+        >
+          {t!.name}
+        </Row>
+      ))}
+    </Rows>
+  );
+}
+/** A mistake that is done: why it was one, and what both moves were worth. */
+export const Story = ({
+  slip,
+  best,
+  text,
+}: {
+  slip: Slip;
+  best: string;
+  text: string;
+}) => (
+  <>
+    <div className="story">
+      <h3>In the game: {slip.played}</h3>
+      <p>{text}</p>
+    </div>
+    <Rows tall label="Your winning chances">
+      {(
+        [
+          [best, slip.row.b, "good"],
+          [slip.played, slip.row.a, "bad"],
+        ] as const
+      ).map(([san, chance, tone]) => (
+        <Row
+          key={tone}
+          lead={<span className={tone}>{Math.round(chance * 100)}%</span>}
+          title="Your winning chances"
+        >
+          Chances after {san}
+        </Row>
+      ))}
+    </Rows>
+  </>
+);
+/** The theme with the smallest share of solved puzzles, once that says much. */
+const weakest = (kept: Kept) =>
+  Object.entries(kept.themes)
+    .map(([id, [won, lost]]) => ({ id, won, all: won + lost }))
+    .filter((t) => t.all >= 6 && themeOf(t.id))
+    .sort((a, b) => a.won / a.all - b.won / b.all)[0];
+/** All themes. The board shows a puzzle with the chosen one that went wrong. */
+export function Themes({
+  kept,
+  skin,
+  at,
+  board,
+  leave,
+  begin,
 }: {
   kept: Kept;
-  /** The rating at the start of the session and after each of its puzzles. */
-  climb: number[];
-  /** The mistakes of this session, when it is about those. */
-  slips?: Slip[];
-  /** The mistake that is done, with the better move. */
-  over?: { slip: Slip; best: string };
+  skin: Skin;
+  /** The theme that was trained last. */
+  at?: string;
+  /** What was on the board before. */
+  board?: Picture;
+  leave: () => void;
+  begin: (theme: string) => void;
 }) {
+  const low = weakest(kept),
+    [id, choose] = useState(at || low?.id || groups[0].list[0].id),
+    { name, about } = themeOf(id)!,
+    list = useRef<HTMLDivElement>(null),
+    missed = Object.values(kept.again)
+      .filter((p) => p.themes.includes(id))
+      .at(-1),
+    line = missed && unfold(missed),
+    // A gap between numbers needs a sign, a column without any does not.
+    none = Object.keys(kept.themes).some(
+      (t) => themeOf(t) && score(kept, t) !== undefined,
+    ) && <span className="soft">–</span>;
+  useEffect(() => {
+    list.current
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "center" });
+  }, []);
+  useKeys({ Escape: leave });
   return (
-    <div className="puzzle-beside" aria-live="off">
-      <div>
-        {over && <Cost {...over} />}
-        {slips ? (
-          <Faults list={slips} />
-        ) : (
-          <Course values={[...levels(kept), ...climb]} />
-        )}
-        <Days
-          list={slips ? fixed() : lately(kept)}
-          what={slips ? "done" : "solved"}
+    <Stage
+      name="puzzles themes"
+      field={
+        <Still
+          skin={skin}
+          of={
+            line
+              ? {
+                  grid: line.history[1].board,
+                  pos: line.history[1],
+                  last: missed.moves[0],
+                  flip: !line.white,
+                }
+              : board
+          }
         />
+      }
+    >
+      <Say title="By theme">
+        {id === low?.id
+          ? `${name} is where you score lowest. You solved ${low.won} of ${low.all}. ${about}`
+          : name + ": " + about}
+      </Say>
+      <Rest label="Themes" ref={list}>
+        {groups.flatMap((g) => [
+          <h3 key={g.title}>{g.title}</h3>,
+          ...g.list.map((t) => (
+            <Row
+              key={t.id}
+              lead={<Grade {...{ kept, none }} theme={t.id} />}
+              title={t.about}
+              on={t.id === id}
+              // Pressing the chosen one again begins.
+              press={() => (t.id === id ? begin(id) : choose(t.id))}
+            >
+              {t.name}
+            </Row>
+          )),
+        ])}
+      </Rest>
+      <div className="acts">
+        <button onClick={leave}>Puzzles</button>
+        <Go eager press={() => begin(id)}>
+          {name}
+        </Go>
       </div>
-    </div>
+    </Stage>
   );
 }

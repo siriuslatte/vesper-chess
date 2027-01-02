@@ -9,10 +9,10 @@ concurrency:
   group: check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  build:
-    name: Test and build
+  app:
+    name: Unit tests and installer
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/build
@@ -27,3 +27,55 @@ jobs:
           else
             echo "::notice::Merging this publishes Vesper Chess $version."
           fi
+  # The tests that drive the built app, side by side on machines of their own.
+  # The remaining one, smoke.mjs, needs a graphics card and runs on the
+  # developer's PC only. These machines have few processors, so a full review
+  # takes minutes here and the tests wait for it.
+  desktop:
+    name: Desktop tests, ${{ matrix.tests }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      # All of them run to the end, so one round shows every problem.
+      fail-fast: false
+      matrix:
+        tests:
+          - bot-smoke.mjs
+          - trainer-smoke.mjs
+          - train-smoke.mjs
+          - account-smoke.mjs
+          - feature-smoke.mjs --part=1/5
+          - feature-smoke.mjs --part=2/5
+          - feature-smoke.mjs --part=3/5
+          - feature-smoke.mjs --part=4/5
+          - feature-smoke.mjs --part=5/5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Build
+        shell: bash
+        run: node scripts/build.mjs
+      - name: Desktop tests
+        shell: bash
+        run: node scripts/${{ matrix.tests }}
+      - name: Keep the screenshots of a failed test
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-${{ strategy.job-index }}
+          # A folder that starts with a dot counts as hidden, and hidden files
+          # are left out unless they are asked for.
+          path: .tmp/*.png
+          include-hidden-files: true
+          retention-days: 5
+          if-no-files-found: ignore
+  # One answer for the whole round. scripts/ship.mjs asks for it by this name.
+  all:
+    name: Test and build
+    needs: [app, desktop]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "App: ${{ needs.app.result }}, desktop tests: ${{ needs.desktop.result }}"
+          test "${{ needs.app.result }} ${{ needs.desktop.result }}" = "success success"

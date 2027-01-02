@@ -1,0 +1,187 @@
+/* The drills: What hangs here, Tactic or not, and the rounds of Board vision.
+   What only Board vision has is in vision.css. */
+
+/* As large as the board wants it, and no larger than the panel allows: in a
+   window that is nearly square there is little room beside the board. */
+.drill {
+  --large: min(var(--half) * 1.1, (100cqi - var(--first)) * 0.15);
+}
+/* A number in ink, as long as there is something left of it. */
+.drill .gauge {
+  --high: var(--rank);
+  --size: var(--large);
+  display: flex;
+  flex: none;
+  height: var(--high);
+}
+.drill .gauge[data-small] {
+  --high: var(--half);
+  --size: calc(var(--half) * 0.72);
+}
+.drill .gauge b {
+  font-size: var(--size);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--high);
+  white-space: nowrap;
+}
+.drill .gauge > div {
+  display: flex;
+  flex: 5;
+  background: var(--tile2);
+}
+.drill .gauge > div > b {
+  padding: 0 0.875rem 0 calc(var(--first) + 0.5rem);
+  background: var(--ink);
+  color: var(--page);
+}
+.drill .gauge > div > span {
+  flex: 1;
+}
+.drill .gauge i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.drill .gauge[data-low] :is(div > b, i) {
+  background: var(--wrong);
+  color: #fff;
+}
+.drill .gauge[data-still] :is(div, div > b, i) {
+  background: none;
+  color: var(--ink);
+}
+.drill .gauge > p {
+  flex: 3;
+  padding-right: var(--pad);
+  color: var(--soft);
+  text-align: right;
+  white-space: nowrap;
+}
+.drill .gauge > p > b {
+  color: var(--ink);
+  font-size: 1.375rem;
+}
+.drill .gauge > p > [data-score] {
+  font-size: var(--size);
+}
+/* What is asked is read from the corner of the eye. */
+.drill .call {
+  font-size: var(--large);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.drill .call b {
+  font-weight: inherit;
+}
+
+/* The list of a drill gives way when the coach has more to say. */
+.drill > .panel > .say {
+  flex-shrink: 0;
+}
+.drill .ways {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  overflow: hidden auto;
+  scroll-snap-type: y mandatory;
+}
+.drill .ways .entry {
+  scroll-snap-align: start;
+}
+/* Nobody should read this for a tenth of a second. */
+.drill .waits > .words {
+  animation: drill-waits 0.01s 0.5s backwards;
+}
+@keyframes drill-waits {
+  from {
+    opacity: 0;
+  }
+}
+.hangs .lead > .man {
+  width: var(--half);
+}
+.hangs .tall .lead > .man {
+  width: var(--rank);
+}
+/* A black piece needs a light edge on the ink. */
+.hangs .entry[aria-current] {
+  --edge: #cfd2cc;
+}
+/* A short list has fewer squares, not wider ones. */
+.tactic .track > * {
+  flex: 0 0 10%;
+}
+/* At the end each of them leads back to its position. */
+.tactic .track > :enabled:hover {
+  filter: brightness(0.9);
+}
+.tactic .track > [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--page);
+}
+/* Two answers, as large as the yellow field would be. */
+.tactic .acts[data-pair] > :first-child {
+  flex: 0 0 25%;
+}
+.tactic .acts[data-pair] > :not(:first-child) {
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+/* The board of a drill. The picture before it begins is a button as well. */
+.drill .vision-round,
+.drill .vision-start,
+.drill .vision-field {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* The keyboard has a frame of its own. */
+.drill .vision-field {
+  outline: 0;
+}
+.drill .vision-field[data-due] .square {
+  cursor: pointer;
+}
+.hangs .vision-field[data-due] .square:not(:has(.piece)) {
+  cursor: default;
+}
+/* The square shows through its mark, so light stays light and dark dark, also
+   when half of the board is marked. */
+.drill .square[data-mark]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #86c04bb8;
+}
+.drill .square[data-mark="bad"]::before {
+  background: #d9463fd9;
+}
+.drill .square[data-mark="here"]::before {
+  background: #f2c84be6;
+}
+.drill .square[data-mark] > small {
+  color: #17191a;
+}
+.drill .vision-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.drill .vision-layer > :not(.route) {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+}
+.drill .vision-layer > .frame {
+  box-shadow: inset 0 0 0 0.3125rem #17191a;
+}
+/* More than eight columns are as wide as half a file. */
+.drill .columns:has(> :nth-child(9)) i:not(.other) {
+  border-width: 0.1875rem 0.1875rem 0;
+}
+.drill .columns:has(> :nth-child(9)) small {
+  font-size: 1.0625rem;
+}

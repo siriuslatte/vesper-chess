@@ -138,6 +138,14 @@ test("a card remembers its game, and finds the last position when asked", () => 
     true,
   );
 });
+test("a card follows the side the student says is theirs", () => {
+  const { own, source, ...s } = season(NOW)[0];
+  assert.equal(describe(s, book, "").mine, undefined);
+  assert.equal(describe({ ...s, own: "White" }, book, "").mine, "white");
+  const black = describe({ ...s, own: "Black" }, book, "");
+  assert.equal(black.mine, "black");
+  assert.ok(black.outcome);
+});
 test("the opening book is read once and gives the longest line", () => {
   const name = (pgn: string) => opening(parseGames(pgn)[0], book);
   assert.match(name("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *").name, /Italian Game/);

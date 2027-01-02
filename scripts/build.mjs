@@ -11,7 +11,15 @@ for (const entry of ["boot", "main", "preload", "ui"]) {
     external: ["electron"],
     target: "es2023",
     plugins: [pieces],
+    // The letters go beside the style sheet.
+    loader: { ".woff2": "file" },
+    assetNames: "[name]",
     define: { "process.env.NODE_ENV": '"production"' },
   });
 }
 cpSync("src/index.html", "dist/index.html");
+// The license of the letters goes wherever they go.
+cpSync(
+  "node_modules/@fontsource-variable/special-gothic/LICENSE",
+  "dist/special-gothic-license.txt",
+);

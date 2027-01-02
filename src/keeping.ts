@@ -116,6 +116,12 @@ const lineOf = (pgn: string) => {
     return [];
   }
 };
+/**
+ * The game as it came, to write it into a file. Moves that were recorded here
+ * on the board are a part of it.
+ */
+export const asItCame = (s: Study) =>
+  lineOf(s.pgn).length > lineOf(s.original).length ? s.pgn : s.original;
 /** A game that got longer after its end, as it was played. */
 function asPlayed(s: Study) {
   if (s.pgn === s.original) return;

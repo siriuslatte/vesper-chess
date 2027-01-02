@@ -1,7 +1,7 @@
 // Practice against an opponent who leaves the learned line. The student plays
 // the line until the other side does something else that people really play,
 // and then answers a few moves without it. The choices are made in detour.ts.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Chess } from "chessops/chess";
 import replyData from "../assets/replies.json";
 import { Icon, type Theme } from "./art";
@@ -9,17 +9,18 @@ import { Board } from "./board";
 import { Guide } from "./coach";
 import { answer, detours, pick, sensible, type Detour as Turn } from "./detour";
 import { INITIAL_FEN, legal, play, sans as write } from "./game";
+import { Rest, Say, Stage, Track, useKeys, type Mark } from "./kit";
 import { boardNote, noteAt } from "./lessons";
 import { note as count } from "./progress";
-import { Marks } from "./puzzle-side";
 import { compare, quality, type Row } from "./review";
-import { ScoreSheet } from "./score";
+import { ScoreSheet, turn as unit } from "./score";
 import { defaults, type Query } from "./shared";
 import { sound } from "./sound";
 import { after } from "./sense";
 import { plain, talk } from "./talk";
 import {
   courseFor,
+  spelled,
   type Drill,
   type Lesson,
   type Replies,
@@ -37,6 +38,49 @@ export type Known = Pick<Lesson, "history" | "sans" | "ucis"> & {
 };
 export const surprises = (line: Known, side: Side) =>
   detours(replies, line, side);
+/** What was said last stays while the other side moves. */
+export function useLast<T>(now: T | undefined) {
+  const last = useRef(now);
+  if (now !== undefined) last.current = now;
+  return last.current;
+}
+/** The moves so far, with the latest ones in sight. */
+export function Moves({ first, sans }: { first: Chess; sans: string[] }) {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    list.current!.scrollTop = list.current!.scrollHeight;
+  }, [sans.length]);
+  return (
+    <Rest className="moves" label="Moves" unit={unit} ref={list}>
+      <ScoreSheet
+        first={first}
+        count={sans.length}
+        cell={(i) => (
+          <span aria-current={i === sans.length - 1 || undefined}>
+            {sans[i]}
+          </span>
+        )}
+      />
+    </Rest>
+  );
+}
+/** How each answer went, with the next one in a frame. */
+export const Steps = ({ marks, label }: { marks: Mark[]; label: string }) => (
+  <Track marks={marks} label={label}>
+    {(i) =>
+      (marks[i] === "right" || marks[i] === "wrong") && (
+        <Icon name={marks[i] === "right" ? "check" : "close"} />
+      )
+    }
+  </Track>
+);
+/** What was good or not about a move: the move itself, and the reason. */
+export type Word = { good: boolean; head: string; text: string };
+export const Verdict = ({ good, head, text }: Word) => (
+  <p className={"verdict " + (good ? "right" : "wrong")}>
+    <b className={good ? "good" : "bad"}>{head}</b> {text}
+  </p>
+);
 type Props = {
   line: Known;
   theme: Theme;
@@ -78,7 +122,7 @@ function Round({
     [marks, mark] = useState<boolean[]>([]),
     [slips, slip] = useState(0),
     [best, setBest] = useState<string>(),
-    [said, say] = useState<{ good: boolean; text: string }>(),
+    [said, say] = useState<Word>(),
     [busy, check] = useState(false),
     [short, cut] = useState(false);
   const alive = useRef(true),
@@ -152,12 +196,16 @@ function Round({
       } else {
         sound("wrong");
         setBest(line.ucis[ply]);
-        say({ good: false, text: "Your line goes " + line.sans[ply] + "." });
+        say({
+          good: false,
+          head: "Your line goes " + line.sans[ply] + ".",
+          text: "",
+        });
       }
       return;
     }
-    const good = (text: string) => {
-      say({ good: true, text });
+    const good = (text: string, head = san + ".") => {
+      say({ good: true, head, text });
       mark([...marks, !slips]);
       apply(m);
     };
@@ -192,25 +240,22 @@ function Round({
       if (slips) setBest(judged.best.pv[0]);
       say({
         good: false,
-        text:
-          "Not " +
-          san +
-          ". " +
-          plain(
-            talk({
-              p,
-              r: row,
-              prev: sans.at(-1),
-              you: p.turn,
-              mode: "short",
-            }).why,
-          ),
+        head: "Not " + san + ".",
+        text: plain(
+          talk({
+            p,
+            r: row,
+            prev: sans.at(-1),
+            you: p.turn,
+            mode: "short",
+          }).why,
+        ),
       });
     } catch {
       if (!alive.current) return;
       check(false);
       // A move nobody could judge is no mistake.
-      good(san + ". I cannot check that one right now.");
+      good("I cannot check that one right now.");
     }
   }
   const clean = marks.filter(Boolean).length,
@@ -230,9 +275,38 @@ function Round({
         ),
       [turn],
     );
+  const met = mine && ply === turn.ply + 1,
+    title = useLast(
+      over
+        ? !marks.length
+          ? "That is as far as I can take it"
+          : clean === marks.length
+            ? "You knew what to do without the book"
+            : clean + " of " + marks.length + " at the first try"
+        : met
+          ? foe + " leaves your line with " + turn.san
+          : mine
+            ? "Your move"
+            : undefined,
+    );
+  useKeys({ Escape: leave, Enter: over ? again : undefined });
+  async function show() {
+    if (!out) return setBest(line.ucis[ply]);
+    check(true);
+    let m: string | undefined;
+    try {
+      m = (await search({ root, engine: "sf", budget: 200000, pv: 1 })).lines[0]
+        ?.pv[0];
+    } catch {}
+    if (!alive.current) return;
+    check(false);
+    slip(slips + 1);
+    setBest(m);
+  }
   return (
-    <section className="lesson" data-detour={turn.san} data-ply={turn.ply}>
-      <div className="lesson-board">
+    <Stage
+      name="openings drill"
+      field={
         <Board
           grid={p.board}
           pos={p}
@@ -242,100 +316,74 @@ function Round({
           move={mine && !busy && legal(p).length ? move : undefined}
           arrows={mine && best ? [best] : []}
         />
-      </div>
-      <aside className="lesson-panel">
-        <div className="lesson-title">
-          <button title="Back to the opening" onClick={leave}>
-            <Icon name="back" />
-          </button>
-          <h2>{line.drill.name}</h2>
-        </div>
-        <Marks list={marks} now={!over} />
-        <div className="lesson-body" aria-live="polite">
-          {over ? (
-            <div className="say">
-              <Guide mood={clean === marks.length ? "wow" : "happy"} />
-              <div>
-                <h3>
-                  {!marks.length
-                    ? "That is as far as I can take it"
-                    : clean === marks.length
-                      ? "You knew what to do without the book"
-                      : clean + " of " + marks.length + " at the first try"}
-                </h3>
-                <p>
-                  {Math.round(100 * turn.share)}% play {turn.san} here instead
-                  of {line.sans[turn.ply]}.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <>
-              {said?.text && (
-                <p className={"verdict " + (said.good ? "right" : "wrong")}>
-                  {said.text}
-                </p>
-              )}
-              {mine && (
-                <div className="say">
-                  <Guide mood={ply === turn.ply + 1 ? "oops" : "calm"} />
-                  <div>
-                    <h3>
-                      {busy
-                        ? "Let me look at that…"
-                        : ply === turn.ply + 1
-                          ? foe + " leaves your line with " + turn.san
-                          : "Your move"}
-                    </h3>
-                    {ply === turn.ply + 1 && !busy && <p>{note}</p>}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-          <ScoreSheet
-            className="lesson-moves"
-            first={line.history[0]}
-            count={ply}
-            cell={(i) => (
-              <b data-last={i === ply - 1 || undefined}>{sans[i]}</b>
-            )}
+      }
+    >
+      <Say
+        who={
+          <Guide
+            mood={
+              over
+                ? clean === marks.length
+                  ? "wow"
+                  : "happy"
+                : busy
+                  ? "think"
+                  : met || said?.good === false
+                    ? "oops"
+                    : "calm"
+            }
           />
-        </div>
-        <div className="lesson-actions">
+        }
+        title={busy ? "Let me look at that…" : title || ""}
+        news={title}
+        foot={spelled(line.drill.name)}
+      >
+        <div aria-live="polite">
           {over ? (
-            <>
-              <button className="primary" onClick={again}>
-                Another one <Icon name="arrow" />
-              </button>
-              <button className="outline" onClick={() => analyze(sans)}>
-                Analyze
-              </button>
-            </>
+            <p>
+              {Math.round(100 * turn.share)}% play {turn.san} here instead of{" "}
+              {line.sans[turn.ply]}.
+            </p>
           ) : (
-            <button
-              className="outline"
-              disabled={!mine || busy || !!best}
-              onClick={async () => {
-                if (!out) return setBest(line.ucis[ply]);
-                check(true);
-                let m: string | undefined;
-                try {
-                  m = (
-                    await search({ root, engine: "sf", budget: 200000, pv: 1 })
-                  ).lines[0]?.pv[0];
-                } catch {}
-                if (!alive.current) return;
-                check(false);
-                slip(slips + 1);
-                setBest(m);
-              }}
-            >
-              Show move
-            </button>
+            <>
+              {met && !busy && <p>{note}</p>}
+              {said && <Verdict {...said} />}
+            </>
           )}
         </div>
-      </aside>
-    </section>
+      </Say>
+      <div data-detour={turn.san} data-ply={turn.ply}>
+        <Steps
+          marks={Array.from({ length: ANSWERS }, (_, i): Mark =>
+            marks[i] === undefined
+              ? i === marks.length && out && !over
+                ? "now"
+                : ""
+              : marks[i]
+                ? "right"
+                : "wrong",
+          )}
+          label={clean + " of " + marks.length + " right"}
+        />
+      </div>
+      <Moves first={line.history[0]} sans={sans} />
+      <div className="acts">
+        <button aria-label="Back to the opening" onClick={leave}>
+          Opening
+        </button>
+        {over ? (
+          <>
+            <button onClick={() => analyze(sans)}>Analyze</button>
+            <button className="go" onClick={again}>
+              Another one
+            </button>
+          </>
+        ) : (
+          <button disabled={!mine || busy || !!best} onClick={show}>
+            Show move
+          </button>
+        )}
+      </div>
+    </Stage>
   );
 }

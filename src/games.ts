@@ -1,5 +1,6 @@
 // The student's own games, read once for every page that looks back at them:
 // the opening, the clock after each move, the result and what the review said.
+import type { ReactNode } from "react";
 import { mainTrace, type RecordGame } from "./game";
 import { costly, statedRating, takenUp } from "./mistakes";
 import type { Speed } from "./online";
@@ -51,7 +52,14 @@ export type Mine = {
 };
 const kept = new Map<
   string,
-  { s: Study; pgn: string; rows?: Row[]; me: string; game: Mine }
+  {
+    s: Study;
+    pgn: string;
+    rows?: Row[];
+    me: string;
+    own: Study["own"];
+    game: Mine;
+  }
 >();
 /** Seconds on a clock as games write it, "0:03:00" or "1:02.5". */
 export function seconds(clk: string) {
@@ -65,6 +73,18 @@ export function controlOf(g: RecordGame) {
   const m = (g.headers.get("TimeControl") || "").match(/^(\d+)(?:\+(\d+))?$/);
   return m ? { base: +m[1], plus: +(m[2] || 0) } : undefined;
 }
+/** "1–0" for the "1-0" of a game file. */
+export const outcome = (result: string) =>
+  result.replaceAll("1/2", "½").replace("-", "–");
+/** "Nov 22, 2026" for "2026.11.22", or as much of the date as is known. */
+export const dated = (date: string) =>
+  /^\d{4}\.\d\d\.\d\d$/.test(date)
+    ? new Date(date.replaceAll(".", "-") + "T12:00").toLocaleDateString("en", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : date.replaceAll(".??", "");
 /** What a game file says about its game, in words instead of tag names. */
 export function facts(g: RecordGame) {
   const time = controlOf(g);
@@ -79,7 +99,11 @@ export function facts(g: RecordGame) {
       k === "TimeControl" && time
         ? (time.base % 60 ? time.base + " s" : time.base / 60 + " min") +
           (time.plus ? " + " + time.plus + " s" : "")
-        : v,
+        : k === "Result"
+          ? outcome(v)
+          : /Date$/.test(k)
+            ? dated(v)
+            : v,
     ]);
 }
 /** What the clock showed after each move. */
@@ -186,7 +210,8 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
       old.s === s &&
       old.pgn === s.pgn &&
       old.rows === rows &&
-      old.me === me
+      old.me === me &&
+      old.own === s.own
     ) {
       out.push(old.game);
       continue;
@@ -194,7 +219,7 @@ export function mine(items: Study[], me: string, book: string): Mine[] {
     try {
       const game = read(s, me, book, rows, seen.get(s.id));
       if (!game) continue;
-      kept.set(s.id, { s, pgn: s.pgn, rows, me, game });
+      kept.set(s.id, { s, pgn: s.pgn, rows, me, own: s.own, game });
       out.push(game);
     } catch {}
   }
@@ -224,4 +249,6 @@ export type PageProps = {
   open: (id: string, ply?: number) => void;
   /** Opens the opening trainer on a line. */
   train: (line: { sans: string[]; side: Side }) => void;
+  /** The row that leads to the other pages. It stands on top of the panel. */
+  topics: ReactNode;
 };

@@ -208,7 +208,7 @@ export function byPhase(games: Played[], last = 20) {
 }
 /** The pages of the Progress room. */
 export type InsightTab =
-  "trends" | "mistakes" | "duel" | "openings" | "time" | "week";
+  "trends" | "mistakes" | "duel" | "openings" | "time" | "week" | "goal";
 export type Target =
   | {
       room: "puzzles";
@@ -219,7 +219,8 @@ export type Target =
   | { room: "insights"; tab: InsightTab }
   | { room: "puzzles"; theme: string }
   | { room: "endgames"; lesson?: string }
-  | { room: "openings" }
+  /** With a line to begin with, by its id, or just the page. */
+  | { room: "openings"; line?: string }
   | { room: "bots" }
   | { room: "review"; id: string }
   | { room: "library"; tab: "new" | "all" };
@@ -346,12 +347,11 @@ export function advice(games: Played[], puzzles: Kept, slips: number): Advice {
     go: { room: "puzzles", mode: "rated" },
   };
 }
+/** One thing to do on a day, and how far it is. */
 export type Step = {
-  id: string;
-  title: string;
+  id: "fixes" | "puzzles" | "openings" | "endgames" | "game";
   done: number;
   goal: number;
-  cta: string;
   go: Target;
 };
 /** Puzzles of the weak spot to solve in a day, without a mistake or a hint. */
@@ -381,13 +381,6 @@ export function aimOf(
   const w = problems.find((w) => w.kind !== "opening" && w.kind !== "won");
   return { day, theme: (w && themeOf(w.theme)?.id) || "" };
 }
-/** "hanging piece" and "rook endgame", as in "5 hanging piece puzzles". */
-const spoken = (theme: string) =>
-  (themeOf(theme)?.name || "")
-    .toLowerCase()
-    .replace(/^any /, "")
-    .replace(/endgames$/, "endgame")
-    .replace("x-ray", "X-ray");
 /** Today's training, in the order that pays off most. */
 export function plan(x: {
   today: Day;
@@ -396,90 +389,45 @@ export function plan(x: {
   slips: number;
   lines: number;
   dueLines: number;
-  endgame?: { id: string; title: string };
-  /** Reviews that are ready and unseen: how many, and the newest of them. */
-  news?: { count: number; id: string };
+  /** The endgame to play next. */
+  endgame?: string;
+  /** The newest of the reviews that are ready and unseen. */
+  news?: string;
   /** The newest game of the student that has no review yet. */
   pending?: string;
 }): Step[] {
-  const { today } = x,
-    out: Step[] = [
-      x.aim?.theme
-        ? {
-            id: "puzzles",
-            title: "Solve " + DOSE + " " + spoken(x.aim.theme) + " puzzles",
-            done: Math.min(DOSE, x.aim.solved),
-            goal: DOSE,
-            cta: "Solve",
-            go: { room: "puzzles", theme: x.aim.theme },
-          }
-        : {
-            id: "puzzles",
-            title: "Solve 10 puzzles",
-            done: Math.min(10, today.puzzles),
-            goal: 10,
-            cta: "Solve",
-            go: { room: "puzzles", mode: "rated" },
-          },
-    ];
-  const fixes = Math.min(5, x.slips + today.fixes);
-  if (fixes)
-    out.push({
-      id: "fixes",
-      title:
-        "Fix " +
-        fixes +
-        (fixes === 1 ? " mistake" : " mistakes") +
-        " from your games",
-      done: Math.min(fixes, today.fixes),
-      goal: fixes,
-      cta: "Practice",
-      go: { room: "puzzles", mode: "mistakes" },
-    });
-  const reviews = Math.min(3, x.dueLines + today.openings);
-  if (reviews || !x.lines)
-    out.push({
-      id: "openings",
-      title: reviews
-        ? "Review " +
-          reviews +
-          (reviews === 1 ? " opening line" : " opening lines")
-        : "Learn your first opening line",
-      done: Math.min(reviews || 1, today.openings),
-      goal: reviews || 1,
-      cta: reviews ? "Review" : "Choose one",
-      go: { room: "openings" },
-    });
-  out.push({
-    id: "endgames",
-    title: x.endgame ? "Endgame: " + x.endgame.title : "Play an endgame",
-    done: Math.min(1, today.endgames),
-    goal: 1,
-    cta: "Play",
-    go: { room: "endgames", lesson: x.endgame?.id },
-  });
-  // Reviews that are ready come first, then a game that still needs one.
-  const { news } = x,
-    waiting = !today.reviews && x.pending;
-  out.push({
-    id: "game",
-    title: news
-      ? news.count === 1
-        ? "Look at your new review"
-        : "Look at your " + news.count + " new reviews"
-      : waiting
-        ? "Review your latest game"
-        : "Play a game and review it",
-    done: Math.min(1, today.reviews),
-    goal: 1,
-    cta: news ? "Open" : waiting ? "Review" : "Play",
-    go: news
-      ? { room: "review", id: news.id }
-      : waiting
-        ? { room: "review", id: waiting }
-        : { room: "bots" },
-  });
-  return out;
+  const { today, aim } = x,
+    step = (id: Step["id"], done: number, goal: number, go: Target): Step[] =>
+      goal ? [{ id, done: Math.min(goal, done), goal, go }] : [],
+    // Without a line to repeat, somebody new learns a first one.
+    due = Math.min(3, x.dueLines + today.openings),
+    // A review that is ready comes before a game that still needs one.
+    review = x.news || (!today.reviews && x.pending);
+  return [
+    ...step("fixes", today.fixes, Math.min(5, x.slips + today.fixes), {
+      room: "puzzles",
+      mode: "mistakes",
+    }),
+    ...(aim?.theme
+      ? step("puzzles", aim.solved, DOSE, {
+          room: "puzzles",
+          theme: aim.theme,
+        })
+      : step("puzzles", today.puzzles, 10, { room: "puzzles", mode: "rated" })),
+    ...step("openings", today.openings, due || +!x.lines, {
+      room: "openings",
+    }),
+    ...step("endgames", today.endgames, 1, {
+      room: "endgames",
+      lesson: x.endgame,
+    }),
+    ...step(
+      "game",
+      today.reviews,
+      1,
+      review ? { room: "review", id: review } : { room: "bots" },
+    ),
+  ];
 }
 /** Rough marks of candidate master strength, to measure progress against. */
 export const master = {

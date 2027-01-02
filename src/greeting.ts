@@ -1,4 +1,4 @@
-// What the robot on Home says to the student. Every sentence is counted from
+// What the coach on Home says to the student. Every sentence is counted from
 // saved games and training. Each day it picks another of those that are true.
 import { things } from "./memory";
 import { activeDays, streak, type Log, type Played } from "./progress";
@@ -142,19 +142,6 @@ export function truths(
 }
 /** Days since some first day, on the student's calendar. */
 const dayNumber = (now: number) => Math.round(Date.parse(dayOf(now)) / DAY);
-/** The greeting of the hour, and one true thing when there is one. */
-export function greeting(facts: string[], now = Date.now()) {
-  const hour = new Date(now).getHours(),
-    hello =
-      hour < 5
-        ? "Still up?"
-        : hour < 12
-          ? "Good morning"
-          : hour < 18
-            ? "Good afternoon"
-            : "Good evening";
-  return {
-    hello,
-    fact: facts.length ? facts[dayNumber(now) % facts.length] : "",
-  };
-}
+/** What is said today, out of everything that is true. */
+export const ofToday = (facts: string[], now = Date.now()) =>
+  facts.length ? facts[dayNumber(now) % facts.length] : "";

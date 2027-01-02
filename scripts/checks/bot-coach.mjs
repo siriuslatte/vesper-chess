@@ -1,7 +1,7 @@
 // The student's rating against the bots, the opponent at their level, the coach
 // beside a bot game, looking back through the moves, and draws and
 // resignations that come from the opponent.
-import { moment } from "../test-window.mjs";
+import { misfits, moment } from "../test-window.mjs";
 export const start = { season: true };
 const sizes = [
   [1044, 681],
@@ -12,35 +12,17 @@ const sizes = [
 export default async function check(t) {
   const { app, page, room, button, shot, square, size, assert } = t;
   const text = (s) => page.getByText(s, { exact: true }).first();
-  const log = () =>
-    page
-      .locator(".bot-log b")
-      .allInnerTexts()
-      .then((all) => all.filter(Boolean));
+  const log = () => page.locator(".scroller .move").allInnerTexts();
+  const resign = async () => {
+    await button("Resign").click();
+    await page.locator(".acts .sure").click();
+  };
   const views = async (what) => {
     for (const [w, h] of sizes) {
       await size(w, h);
       await page.waitForTimeout(250);
       await shot(what + "-" + w);
-      assert.deepEqual(
-        await page.evaluate(() =>
-          [
-            document.documentElement,
-            document.body,
-            ...document.querySelectorAll(
-              ".level-row > *, .rival-grid button, .bot-profile, .profile-body, .bot-desk, .coach-word, .bot-steps, .bot-actions button",
-            ),
-          ]
-            .filter(
-              (e) =>
-                e.scrollWidth > e.clientWidth + 1 ||
-                e.scrollHeight > e.clientHeight + 1,
-            )
-            .map((e) => e.className || e.tagName),
-        ),
-        [],
-        what + " at " + w,
-      );
+      assert.deepEqual(await page.evaluate(misfits), [], what + " at " + w);
     }
   };
   const click = async (...squares) => {
@@ -49,8 +31,9 @@ export default async function check(t) {
   const holds = (s) => square(s).locator(".piece").count();
 
   // Without games against bots there is no rating, and nothing in its place.
-  await room("Play bots");
-  await page.locator(".echo-pick").waitFor();
+  await room("Play");
+  await page.locator(".echo-pick").click();
+  await button("Play Echo").waitFor();
   assert.equal(await page.locator(".my-rank").count(), 0);
   await views("roster-new");
   // Four of the student's games, as if they had been played against bots.
@@ -80,11 +63,12 @@ export default async function check(t) {
     db.close();
   });
   await page.reload();
-  await room("Play bots");
-  await text("Provisional").waitFor();
-  const rating = +(await page.locator(".my-rank strong").innerText());
-  assert.ok(rating > 1000 && rating < 1500, "Rating " + rating);
+  await room("Play");
   await page.locator(".echo-pick").click();
+  const rank = await page.locator(".my-rank").innerText();
+  assert.match(rank, /about \d+\.$/);
+  const rating = +rank.match(/\d+/)[0];
+  assert.ok(rating > 1000 && rating < 1500, "Rating " + rating);
   await views("roster-ranked");
 
   // The coach and the opponent say what this check wants.
@@ -132,8 +116,8 @@ export default async function check(t) {
     }
     // The answer comes after a moment, as from a person.
     await page
-      .locator('.bot-player[data-active="true"]')
-      .filter({ hasText: "You" })
+      .getByRole("status")
+      .filter({ hasText: /^(Your move|You’re in check)$/ })
       .waitFor();
   };
 
@@ -143,7 +127,7 @@ export default async function check(t) {
   await click("e2", "e4");
   await bot("e7e5", 0);
   assert.equal(await looks(), 0);
-  assert.equal(await page.locator(".bot-status small").count(), 0);
+  assert.equal(await page.locator(".match .guide").count(), 0);
   // Look back and return with one click, or with the keys.
   await button("Previous move").click();
   assert.equal(await holds("e7"), 1);
@@ -153,20 +137,19 @@ export default async function check(t) {
   await shot("looking-back");
   await button("Back to the game").click();
   assert.deepEqual([await holds("e4"), await holds("e5")], [1, 1]);
-  await page.locator(".bot-log b button").first().click();
+  await page.locator(".scroller .move").first().click();
   assert.equal(await holds("e5"), 0);
   // Nothing can be played there.
   assert.equal(await page.locator(".square.own").count(), 0);
   await page.keyboard.press("End");
   assert.equal(await holds("e5"), 1);
-  await button("Resign").click();
-  await button("Confirm resignation").click();
-  await button("Change opponent").click();
+  await resign();
+  await button("Opponents").click();
 
   // With him, a blunder waits for a second thought.
-  await page.getByRole("switch", { name: "Coach beside you" }).click();
+  await button("Warns me").click();
   await button("Play Echo").click();
-  await text("With coach").waitFor();
+  await page.getByTitle("With coach").waitFor();
   await click("e2", "e4");
   await bot("e7e5", -20);
   await click("b1", "c3");
@@ -187,9 +170,8 @@ export default async function check(t) {
   await button("Play it anyway").click();
   await bot("f6g4", 900);
   assert.equal((await log()).length, 6);
-  await button("Resign").click();
-  await button("Confirm resignation").click();
-  await button("Review game").waitFor();
+  await resign();
+  await button("Review").waitFor();
   // They talk about what happened.
   const said = await page.locator(".bot-speech").innerText();
   assert.match(said, /3\. Qg4/);
@@ -209,8 +191,8 @@ export default async function check(t) {
   });
   assert.equal(stored.length, 1);
   assert.match(stored[0].bot, /^mirror:\d+$/);
-  await room("Library");
-  await page.locator(".game-tags").getByText("With coach").waitFor();
+  await room("Games");
+  await page.locator(".game").getByText("With coach").waitFor();
 
   // An offer of the opponent, in a game that is saved with one standing.
   await page.evaluate(() =>
@@ -229,14 +211,14 @@ export default async function check(t) {
     ),
   );
   await page.reload();
-  await room("Play bots");
+  await room("Play");
   await text("Bram offers a draw").waitFor();
   await views("offer");
   await button("Decline").click();
   assert.equal(await button("Accept draw").count(), 0);
   await button("Take back").waitFor();
   await page.reload();
-  await room("Play bots");
+  await room("Play");
   await button("Accept draw").click();
   await text("Draw by agreement").waitFor();
 }

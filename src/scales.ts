@@ -3,6 +3,9 @@
 import { dayOf } from "./tactics";
 export type Vertex = { at: number; value: number };
 export type Tick = { at: number; text: string };
+/** What the full height stands for. The tallest column ends a rank below it. */
+export const below = (values: (number | undefined)[]) =>
+  (7 * Math.max(...values.map((v) => v ?? 0))) / 6;
 /** Round numbers that cover all values, about as many as asked for. */
 export function marks(low: number, high: number, count: number): number[] {
   const span = Math.max(high - low, 1),
@@ -18,6 +21,48 @@ export function marks(low: number, high: number, count: number): number[] {
   return Array.from({ length: last - first + 1 }, (_, i) =>
     Number(((first + i) * step).toFixed(6)),
   );
+}
+/**
+ * The edges of the eight ranks of a board, from the bottom up, in round steps
+ * that cover all values and stay within the bounds.
+ */
+export function ladder(
+  low: number,
+  high: number,
+  [floor, roof]: [number, number],
+  least: number,
+): number[] {
+  const middle = (low + high) / 2,
+    // A little room above and below, as no point should sit on the edge.
+    half = Math.max((high - low) * 0.53, least / 2, 1e-6),
+    a = Math.max(floor, middle - half),
+    b = Math.min(roof, middle + half),
+    near = 1e-9;
+  for (let size = 10 ** Math.floor(Math.log10((b - a) / 8)); ; size *= 10)
+    // Quarters of a hundred are round, quarters of ten are not. Eight steps
+    // up to a hundred are eighths, where every second one is round.
+    for (const k of [
+      1,
+      ...(size === 10 && roof === 100 ? [1.25] : []),
+      2,
+      ...(size < 10 ? [] : [2.5]),
+      5,
+    ]) {
+      const step = size * k,
+        under = Math.floor(a / step + near),
+        // What is left over is shared between top and bottom, if it can be.
+        spare = Math.floor((under + 8 - b / step + near) / 2);
+      for (const from of [under - Math.max(0, spare), under]) {
+        const first = Math.max(
+          Math.min(from, Math.floor(roof / step + near) - 8),
+          Math.ceil(floor / step - near),
+        );
+        if (first <= a / step + near && first + 8 >= b / step - near)
+          return Array.from({ length: 9 }, (_, i) =>
+            Number(((first + i) * step).toFixed(6)),
+          );
+      }
+    }
 }
 const month = (d: Date) => d.toLocaleDateString("en", { month: "short" });
 /**

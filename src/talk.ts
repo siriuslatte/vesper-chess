@@ -78,6 +78,8 @@ export type Talk = {
   tip?: string;
   /** The heart of a slip as a clause: "Nxd5 simply takes your knight". */
   point?: string;
+  /** What to aim for where the known moves end. */
+  plan?: string;
   /** The same story in the order a coach shows it on a board. */
   told: Told[];
 };
@@ -99,6 +101,8 @@ export type Scene = {
   plan?: string;
   /** The whole game, to know what came before and what came of it. */
   rows?: Row[];
+  /** The first move the two played themselves, in a game taken up later. */
+  from?: number;
   history?: Chess[];
   /**
    * "short" leaves out what became of the game, for a move tried in an
@@ -113,6 +117,14 @@ export type Source = "a" | "b" | "k" | "t";
 const MARK = /\[\[([abkt])(\d+)\|([^\]]+)\]\]/g;
 const MOVE = /\[\[[abkt]\d+\|/;
 export const plain = (text: string) => text.replace(MARK, "$3");
+/** What speaks for the better move, where a title has named it already. */
+export function because(better: string) {
+  const rest = better.replace(
+    /^\[\[b0\|[^\]]+\]\] was (the move|stronger|better)[:.] /,
+    "",
+  );
+  return rest === better ? better : sentence(rest);
+}
 export type Bit = { text: string; of?: Source; n?: number };
 /** The text in pieces, with the moves of a line on their own. */
 export function bits(text: string): Bit[] {
@@ -2363,7 +2375,8 @@ export function talk(s: Scene): Talk {
     }
     if (w1.length || scheme)
       return (
-        (foe.tone.s ? they + " will probably go " : "They’ll probably go ") +
+        upper(foe.pos) +
+        " best reply is " +
         mv(of, 1) +
         ", " +
         (scheme || ing(foe, w1[0])) +
@@ -2753,7 +2766,7 @@ export function talk(s: Scene): Talk {
     // The same slip before, in this game.
     let times = 1;
     if (s.history)
-      for (const x of rows.slice(0, r.i))
+      for (const x of rows.slice(s.from ?? 0, r.i))
         if (
           x &&
           x.white === r.white &&
@@ -2859,7 +2872,6 @@ export function talk(s: Scene): Talk {
       if (m) out.push(m.text);
       out.push(sequel("a"));
     }
-    if (s.plan) out.push(s.plan);
   } else if (r.label === "Brilliant") {
     brilliant();
   } else if (r.label === "Great") {
@@ -2867,13 +2879,14 @@ export function talk(s: Scene): Talk {
   } else if (mate && mate > 0) {
     out.push(
       tellIt(main),
-      "It’s mate in " +
-        count(mate) +
-        " from here" +
+      // This move is the first of them, and it is on the board already.
+      (mate === 2
+        ? "Mate comes on the next move"
+        : "It’s mate in " + count(mate - 1) + " from here") +
         (mate <= 3 &&
         played.length >= 2 * mate - 1 &&
         /#/.test(played[2 * mate - 2])
-          ? ": " + run("a", 0, 2 * mate - 1)
+          ? ": " + run("a", 1, 2 * mate - 1)
           : ""),
     );
   } else if (
@@ -3103,6 +3116,22 @@ export function talk(s: Scene): Talk {
       return;
     }
     out.push(tellIt(idea));
+    // No move could stop the mate any more, and nothing else counts next to it.
+    const n = r.actual.mate && r.actual.mate < 0 ? -r.actual.mate : 0;
+    if (n) {
+      out.push(
+        foe.low +
+          " " +
+          foe.have +
+          " mate in " +
+          count(n) +
+          (n <= 3 && played.length >= 2 * n && /#/.test(played[2 * n - 1])
+            ? ": " + run("a", 1, 2 * n)
+            : ""),
+      );
+      if (mine) out.push("nothing could stop it any more");
+      return;
+    }
     const before = thread();
     if (before) out[out.length - 1] += before;
     // Something falls all the same, and nobody should hear it from the board.
@@ -3250,6 +3279,8 @@ export function talk(s: Scene): Talk {
       from = s.history?.[r.i - 2];
     if (!mine || !own || !from || s.mode || taken || p.isCheck() || q.isCheck())
       return "";
+    // Nobody prepares anything by stepping out of a check.
+    if (own.forced || from.isCheck()) return "";
     const { pv } = own.actual;
     if (
       own.label === "Book" ||
@@ -3484,5 +3515,6 @@ export function talk(s: Scene): Talk {
     better: show ? sentence(stronger()) : undefined,
     tip: lesson(),
     point,
+    plan: r.label === "Book" ? s.plan : undefined,
   };
 }

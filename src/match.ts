@@ -23,7 +23,8 @@ export const clocks = [
 export const speeds = [
   { name: "Bullet", clocks: [5, 6, 7] },
   { name: "Blitz", clocks: [1, 2, 8] },
-  { name: "Rapid", clocks: [3, 4, 9, 10, 11, 12] },
+  { name: "Rapid", clocks: [3, 10, 4] },
+  { name: "Long", clocks: [11, 9, 12] },
 ] as const;
 /**
  * How long an opponent may think about a move, in milliseconds. With a clock

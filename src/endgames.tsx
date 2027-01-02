@@ -1,22 +1,17 @@
-import {
-  memo,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+// The room of the endgames: the list, and a lesson that is played out.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Chess } from "chessops/chess";
-import { Board, Diagram } from "./board";
-import { Icon, Piece, type Theme as Skin } from "./art";
+import { Icon, type Theme as Skin } from "./art";
+import { Board } from "./board";
 import { Guide } from "./coach";
-import { EndgameList, Pips, wide } from "./endgame-list";
-import { legal, makeFen, play, position, sans as write } from "./game";
-import type { Table } from "./online";
-import { Cell } from "./puzzle-side";
-import { compare } from "./review";
-import { defaults, type Query } from "./shared";
-import { grade, when, type Book, type Progress } from "./training";
+import {
+  EndgameList,
+  placed,
+  shares,
+  spoken,
+  wide,
+  type View,
+} from "./endgame-list";
 import {
   best,
   holds,
@@ -26,39 +21,50 @@ import {
   path,
   reply,
   scripted,
-  tally,
   upNext,
   verdictOf,
   type Lesson,
 } from "./endings";
+import { legal, makeFen, play, position, sans as write } from "./game";
+import { Rest, Say, Stage, useKeys } from "./kit";
+import type { Table } from "./online";
 import { isOwn, over, ownEndgames } from "./own-endgames";
 import { loadBook, note } from "./progress";
+import { compare } from "./review";
+import { ScoreSheet, turn as unit } from "./score";
+import { defaults, type Query } from "./shared";
 import { sound } from "./sound";
-import { MoveLine } from "./score";
 import type { Study } from "./store";
-import "./train.css";
+import { grade, when, type Book, type Progress } from "./training";
+import "./endgames.css";
 const search = (q: Query) => window.desk.search(q, { ...defaults, threads: 4 });
 export function Endgames({
   skin,
   start,
   items,
   me,
+  turn,
 }: {
   skin: Skin;
   start?: string;
   items: Study[];
   /** The student's name in imported games, if known. */
   me: string;
+  /** To the openings, the other half of this place. */
+  turn: () => void;
 }) {
   const [book, setBook] = useState(() => loadBook("endgames"));
-  const [open, setOpen] = useState<{ id: string; n: number } | undefined>(() =>
+  const [open, setOpen] = useState<
+    { id: string; n: number; begin?: string } | undefined
+  >(() =>
     start && lessons.some((l) => l.id === start)
       ? { id: start, n: 0 }
       : undefined,
   );
-  const [view, setView] = useState(wide);
+  const [view, setView] = useState<View>(wide);
   const runs = useRef(0);
-  const go = (id: string) => setOpen({ id, n: ++runs.current });
+  const go = (id: string, begin?: string) =>
+    setOpen({ id, n: ++runs.current, begin });
   const own = useMemo(() => ownEndgames(items, me), [items, me]);
   const lesson = [...lessons, ...own].find((l) => l.id === open?.id);
   if (lesson)
@@ -66,15 +72,31 @@ export function Endgames({
       <Play
         key={open!.n}
         l={lesson}
+        begin={open!.begin}
         skin={skin}
         book={book}
         own={own}
+        place={placed(lesson, items)}
         next={
           isOwn(lesson)
             ? upNext(book, lesson.id, Date.now(), own)
             : upNext(book, lesson.id)
         }
-        leave={() => setOpen(undefined)}
+        leave={() => {
+          setOpen(undefined);
+          // The way may have led on to a lesson that the list did not show.
+          const seen = lesson.id === view.pick;
+          setView({
+            ...view,
+            level:
+              seen || isOwn(lesson) || lesson.level === view.level
+                ? view.level
+                : 0,
+            kind: seen || view.kind === "" ? view.kind : lesson.group,
+            pick: lesson.id,
+            back: true,
+          });
+        }}
         go={go}
         finish={(mistakes) => {
           const next = {
@@ -90,23 +112,44 @@ export function Endgames({
         }}
       />
     );
-  return <EndgameList {...{ book, skin, view, go, own }} look={setView} />;
+  return (
+    <EndgameList
+      {...{ book, skin, view, go, turn, own, items }}
+      look={setView}
+    />
+  );
+}
+/** What the coach says about a move. The point of it is in color. */
+function Verdict({ good, text }: { good: boolean; text: string }) {
+  const end = text.indexOf(". ") + 1;
+  return (
+    <p className={"verdict " + (good ? "right" : "wrong")}>
+      <b className={good ? "good" : "bad"}>{text.slice(0, end)}</b>
+      {text.slice(end)}
+    </p>
+  );
 }
 function Play({
   l,
+  begin,
   skin,
   book,
   own,
+  place,
   next,
   leave,
   go,
   finish,
 }: {
   l: Lesson;
+  /** The first move, when it was made on the board of the list. */
+  begin?: string;
   skin: Skin;
   book: Book;
   /** The endgames of the student's games. */
   own: Lesson[];
+  /** Its level, or the day of the game. */
+  place: string;
   next?: Lesson;
   leave: () => void;
   go: (id: string) => void;
@@ -294,12 +337,61 @@ function Play({
     }
     if (m) setHint(m);
   }
-  const side = l.side === "white" ? "White" : "Black",
+  useEffect(() => {
+    if (begin) void move(begin);
+  }, []);
+  const sheet = useRef<HTMLDivElement>(null),
+    yellow = useRef<HTMLButtonElement>(null),
+    onward =
+      state === "failed"
+        ? () => go(l.id)
+        : state && (next ? () => go(next.id) : leave);
+  // The latest moves are in sight.
+  useLayoutEffect(() => {
+    sheet.current!.scrollTop = sheet.current!.scrollHeight;
+  }, [at]);
+  useEffect(() => {
+    if (state) yellow.current?.focus({ preventScroll: true });
+  }, [state]);
+  useKeys({ Escape: leave, Enter: onward || undefined });
+  const title =
+      state === "done"
+        ? l.goal === "draw"
+          ? "Draw held!"
+          : p.isCheckmate()
+            ? "Checkmate!"
+            : "That’s won"
+        : state === "failed"
+          ? p.isCheckmate()
+            ? "Checkmate"
+            : "Only a draw"
+          : (l.side === "white" ? "White to " : "Black to ") +
+            (l.goal === "draw" ? "draw" : l.mate ? "mate" : "win"),
     listed = write(first, moves),
-    count = Math.ceil(held.current);
+    tries = slips === 1 ? "1 slip" : slips + " slips",
+    steps = (n: number) => n + (n === 1 ? " move" : " moves"),
+    wanted = l.hold || 10,
+    // A mate is measured against the best play.
+    measured = state === "done" && l.mate && par,
+    // What the lesson asks for, and how it goes.
+    standing = [
+      !state &&
+        (l.goal === "draw"
+          ? held.current
+            ? "Held " + held.current + " of " + wanted
+            : "Hold " + steps(wanted)
+          : l.mate && par && "Best play: " + steps(par)),
+      // After any other win the coach says how many there were.
+      (state !== "done" || measured) && slips && tries,
+    ]
+      .filter(Boolean)
+      .join(", "),
+    { known, all } = shares(book, own).find((x) => x.kind === l.group)!,
+    near = isOwn(l) ? own : path.filter((x) => x.group === l.group);
   return (
-    <section className="lesson">
-      <div className="lesson-board">
+    <Stage
+      name="endgames"
+      field={
         <Board
           grid={p.board}
           pos={p}
@@ -309,234 +401,137 @@ function Play({
           move={mine && !busy ? move : undefined}
           arrows={mine && hint ? [hint] : []}
         />
-      </div>
-      <aside className="lesson-panel solve">
-        <div className="lesson-title">
-          <button title="All endgames" onClick={leave}>
-            <Icon name="back" />
-          </button>
-          <h2>{l.title}</h2>
-          {!isOwn(l) && <Pips level={l.level} />}
-        </div>
-        <div className="lesson-body" aria-live="polite">
-          <div className="say">
-            <Guide
-              mood={
-                state === "done"
-                  ? "happy"
-                  : state === "failed" || (said && !said.good)
-                    ? "oops"
+      }
+    >
+      <Say
+        who={
+          <Guide
+            mood={
+              state === "done"
+                ? "happy"
+                : state === "failed" || said?.good === false
+                  ? "oops"
+                  : said
+                    ? "wow"
                     : "calm"
-              }
-            />
-            <div>
-              <h3>
-                {state === "done" ? (
-                  l.goal === "win" ? (
-                    p.isCheckmate() ? (
-                      "Checkmate!"
-                    ) : (
-                      "That’s won"
-                    )
-                  ) : (
-                    "Draw held!"
-                  )
-                ) : state === "failed" ? (
-                  p.isCheckmate() ? (
-                    "Checkmate"
-                  ) : (
-                    "Only a draw"
-                  )
-                ) : (
-                  <>
-                    <Piece k={l.side === "white" ? "K" : "k"} />
-                    {side} to{" "}
-                    {l.goal === "win" ? (l.mate ? "mate" : "win") : "draw"}
-                  </>
-                )}
-              </h3>
-              <p>
-                {state === "done"
-                  ? l.mate && par
+            }
+          />
+        }
+        least={5}
+        score={standing}
+        news={slips + (state || "")}
+        title={<span aria-live="polite">{title}</span>}
+        foot={l.title + ", " + place}
+      >
+        <div aria-live="polite">
+          {said && !state ? (
+            <Verdict {...said} />
+          ) : (
+            <p>
+              {state === "done"
+                ? (measured
                     ? "Mate in " +
-                      count +
-                      (count === 1 ? " move" : " moves") +
+                      steps(held.current) +
                       ". Best play needs " +
                       par +
                       "."
                     : slips
-                      ? slips +
-                        (slips === 1 ? " slip" : " slips") +
-                        " on the way."
+                      ? tries + " on the way."
                       : helped.current
                         ? "With a hint."
-                        : "Without a single slip."
-                  : state === "failed"
-                    ? l.goal === "win"
-                      ? "The win was there. Try it once more."
-                      : "That one got away. Try it once more."
-                    : l.idea}
-              </p>
-            </div>
-          </div>
-          {said?.text && !state && (
-            <p className={"verdict " + (said.good ? "right" : "wrong")}>
-              {said.text}
+                        : "Without a single slip.") +
+                  (result
+                    ? " It comes back " + when(result).toLowerCase() + "."
+                    : "")
+                : state === "failed"
+                  ? l.goal === "win"
+                    ? "The win was there. Try it once more."
+                    : "That one got away. Try it once more."
+                  : l.idea}
             </p>
           )}
-          <Beside
-            {...{ l, skin, book, slips, go, own }}
-            back={state === "done" ? result : undefined}
-          />
-          {/* At the bottom, so a new line of moves pushes nothing down. */}
-          <MoveLine
-            className="strip endgame-moves"
-            first={{ turn: first.turn, fullmoves: 1 }}
-            count={listed.length}
-            cell={(i) => <span>{listed[i]}</span>}
-          />
-          {!exact && first.board.occupied.size() <= 7 && (
-            <div className="warn">
-              <span>No connection. Stockfish is judging the moves.</span>
-            </div>
-          )}
         </div>
-        <div className="lesson-actions">
-          {state === "done" ? (
-            <>
-              {next ? (
-                <button
-                  className="primary"
-                  title={next.title}
-                  onClick={() => go(next.id)}
-                >
-                  Next endgame <Icon name="arrow" />
-                </button>
-              ) : (
-                <button className="primary" onClick={leave}>
-                  Done
-                </button>
-              )}
-              <button className="outline" onClick={() => go(l.id)}>
-                Again
-              </button>
-            </>
-          ) : state === "failed" ? (
-            <>
-              <button className="primary" onClick={() => go(l.id)}>
-                Try again
-              </button>
-              <button className="outline" onClick={leave}>
-                Back
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                className="outline"
-                disabled={!at}
-                onClick={() => go(l.id)}
-              >
-                Restart
-              </button>
-              <button
-                className="outline"
-                disabled={!mine || busy || !!hint}
-                onClick={() => void showHint()}
-              >
-                Hint
-              </button>
-            </>
+      </Say>
+      <p className="unseen" role="status">
+        {listed.at(-1)}
+      </p>
+      <Rest label="Moves" unit={unit} ref={sheet}>
+        <ScoreSheet
+          first={{ turn: first.turn, fullmoves: 1 }}
+          count={listed.length}
+          cell={(i) => (
+            <span aria-current={i === at - 1 || undefined}>{listed[i]}</span>
           )}
-        </div>
-      </aside>
-    </section>
-  );
-}
-/** The other lessons: first those of the same kind, from this one onward. */
-function others(l: Lesson, own: Lesson[]) {
-  if (isOwn(l)) return [...own.filter((x) => x.id !== l.id), ...path];
-  const at = path.indexOf(l),
-    order = [...path.slice(at + 1), ...path.slice(0, at)];
-  return [
-    ...order.filter((x) => x.group === l.group),
-    ...order.filter((x) => x.group !== l.group),
-  ];
-}
-// The two boxes and the space below them, the name under a small board and the
-// space between boards, as puzzle-side.css and endgame-list.css draw them.
-const BOXES = 68,
-  SPACE = 12,
-  NAME = 22,
-  GAP = 9;
-/**
- * How far this kind is learned and how the lesson goes, then as many full rows
- * of other lessons as the panel has room for.
- */
-const Beside = memo(function Beside({
-  l,
-  skin,
-  book,
-  slips,
-  back,
-  go,
-  own,
-}: {
-  l: Lesson;
-  own: Lesson[];
-  skin: Skin;
-  book: Book;
-  slips: number;
-  /** When the lesson comes back, once it is done. */
-  back?: Progress;
-  go: (id: string) => void;
-}) {
-  const root = useRef<HTMLDivElement>(null),
-    [{ w, h }, measure] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = root.current!,
-      read = () => measure({ w: el.clientWidth, h: el.clientHeight }),
-      eye = new ResizeObserver(read);
-    read();
-    eye.observe(el);
-    return () => eye.disconnect();
-  }, []);
-  const { known, all } = tally(book).find((x) => x.kind === l.group) || {
-      known: own.filter((x) => learned(book[x.id])).length,
-      all: own.length,
-    },
-    card = (w - 2 * GAP) / 3 + NAME,
-    rows = Math.max(0, Math.floor((h - BOXES - SPACE + GAP) / (card + GAP)));
-  return (
-    <div className="endgame-beside" ref={root} aria-live="off">
-      {h >= BOXES && (
-        <div className="puzzle-standing">
-          <Cell name={l.group}>
-            {known} / {all}
-          </Cell>
-          {back ? (
-            <Cell name="Comes back">{when(back)}</Cell>
-          ) : (
-            <Cell name="Slips">{slips}</Cell>
-          )}
+        />
+      </Rest>
+      {!exact && first.board.occupied.size() <= 7 && (
+        <p className="offline" role="status">
+          No connection. Stockfish judges the moves.
+        </p>
+      )}
+      <div className="entry kind">
+        <span className="lead">
+          {known} of {all}
+        </span>
+        <b>{l.group}</b>
+      </div>
+      {all > 1 && (
+        <div
+          className="track"
+          role="group"
+          aria-label={l.group + ", " + known + " of " + all + " learned"}
+        >
+          {near.map((x) => (
+            <button
+              key={x.id}
+              title={x.title}
+              aria-label={spoken(x, book[x.id])}
+              aria-current={x.id === l.id || undefined}
+              disabled={x.id === l.id}
+              data-mark={learned(book[x.id]) ? "right" : undefined}
+              onClick={() => go(x.id)}
+            >
+              {learned(book[x.id]) && <Icon name="check" />}
+            </button>
+          ))}
         </div>
       )}
-      {rows > 0 && (
-        <div className="endgame-others">
-          {others(l, own)
-            .slice(0, 3 * rows)
-            .map((x) => (
-              <button key={x.id} title={x.title} onClick={() => go(x.id)}>
-                <Diagram
-                  p={position(x.fen)}
-                  theme={skin}
-                  flip={x.side === "black"}
-                />
-                <b>{x.title}</b>
-              </button>
-            ))}
-        </div>
-      )}
-    </div>
+      <div className="acts">
+        {(!state || state === "failed" || next) && (
+          <button title="All endgames" onClick={leave}>
+            Endgames
+          </button>
+        )}
+        {state === "failed" ? (
+          <button className="go" ref={yellow} onClick={onward}>
+            Try again
+          </button>
+        ) : state ? (
+          <>
+            <button onClick={() => go(l.id)}>Again</button>
+            <button
+              className="go"
+              title={next?.title}
+              ref={yellow}
+              onClick={onward}
+            >
+              {next ? "Next endgame" : "Done"}
+            </button>
+          </>
+        ) : (
+          <>
+            <button disabled={!at && !slips && !hint} onClick={() => go(l.id)}>
+              Restart
+            </button>
+            <button
+              disabled={!mine || busy || !!hint}
+              onClick={() => void showHint()}
+            >
+              Hint
+            </button>
+          </>
+        )}
+      </div>
+    </Stage>
   );
-});
+}

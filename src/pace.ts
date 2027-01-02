@@ -76,13 +76,13 @@ const whiteFirst = (g: Mine) => fen(g)[1] !== "b";
 /** Whether the student made this half-move. */
 export const own = (g: Mine, i: number) =>
   ((i % 2 === 0) === whiteFirst(g)) === g.white;
-/** A move as a book writes it, "17. Rd1" or "17… Rd1". */
+/** A move as a book writes it, "17. Rd1" or "17... Rd1". */
 export function written(g: Mine, i: number) {
   const n = i + (whiteFirst(g) ? 0 : 1);
   return (
     (Number(fen(g)[5]) || 1) +
     Math.floor(n / 2) +
-    (n % 2 ? "… " : ". ") +
+    (n % 2 ? "... " : ". ") +
     g.sans[i]
   );
 }

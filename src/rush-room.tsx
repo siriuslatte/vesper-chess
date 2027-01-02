@@ -1,16 +1,24 @@
 // The room for puzzle rush: three ways to play, the run itself, and what it
 // came to. The rules and the numbers are in rush.ts.
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import type { Chess } from "chessops/chess";
-import { Icon, Piece, type Theme as Skin } from "./art";
-import { Spark } from "./bits";
-import { Board, Diagram } from "./board";
+import { Icon, type Theme as Skin } from "./art";
+import { Board } from "./board";
+import { Columns } from "./chart";
 import { Guide } from "./coach";
+import { Man } from "./figures";
 import { play, position, sans } from "./game";
+import { Go, Row, Rows, Say, Seg, Stage, useKeys } from "./kit";
 import type { Puzzle } from "./online";
 import { note } from "./progress";
-import { RoomIcon } from "./rooms";
-import { Cell, Marks, ideasOf } from "./puzzle-side";
+import { ideasOf } from "./puzzle-side";
 import {
   LIVES,
   Stock,
@@ -19,10 +27,8 @@ import {
   clock,
   comment,
   deal,
-  elapsed,
   end,
   left,
-  level,
   mark,
   missed,
   of,
@@ -39,10 +45,10 @@ import {
   type Run,
   type Way,
 } from "./rush";
+import { MoveLine } from "./score";
 import { sound } from "./sound";
 import { puzzles } from "./stash";
 import { aside, dayOf, right, unfold, type Kept } from "./tactics";
-import { MoveLine } from "./score";
 import "./rush.css";
 // Leftovers of a run serve the next one, also after a visit to another room.
 const stock = new Stock((level) => puzzles(level, ""));
@@ -56,13 +62,17 @@ const REPLY = 180,
 type Props = {
   skin: Skin;
   leave: () => void;
+  /** The rows that lead to the other ways to train. */
+  modes: ReactNode;
   kept: Kept;
   keep: (k: Kept) => void;
   /** Goes through missed puzzles again, without the clock. */
   retry: (list: Puzzle[]) => void;
 };
-export function Rush({ skin, leave, kept, keep, retry }: Props) {
+export function Rush({ skin, leave, modes, kept, keep, retry }: Props) {
   const [runs, setRuns] = useState(saved),
+    // At first the one that was played last.
+    [way, setWay] = useState<Way>(runs.at(-1)?.way ?? ways[0].id),
     [run, setRun] = useState<Run>(),
     [record, setRecord] = useState<number>(),
     [stuck, setStuck] = useState(false),
@@ -164,93 +174,94 @@ export function Rush({ skin, leave, kept, keep, retry }: Props) {
     else put(undefined);
   }
   if (!run)
-    return <Lobby {...{ skin, leave, start, runs }} last={runs.at(-1)} />;
+    return (
+      <Lobby
+        {...{ skin, leave, modes, runs, way }}
+        choose={setWay}
+        start={() => start(way)}
+      />
+    );
   if (run.over)
     return (
-      <Over
+      <Outcome
         {...{ skin, run, record, retry }}
         again={() => start(run.way)}
         leave={() => put(undefined)}
       />
     );
-  const way = wayOf(run.way),
-    line = run.now && unfold(run.now),
-    score = solved(run),
-    lost = missed(run);
+  const score = solved(run),
+    side = run.now && unfold(run.now)?.white === false ? "Black" : "White",
+    lost = stuck && !run.now,
+    won = run.done.at(-1)?.ok;
   return (
-    <section className="lesson rush" data-task={run.now?.id}>
-      <div className={"lesson-board rush-board " + flash}>
-        {run.now ? (
-          <Round
-            key={run.now.id}
-            puzzle={run.now}
-            {...{ skin, answer }}
-            off={lost >= LIVES}
-          />
-        ) : (
-          <>
+    <Stage
+      name="rush"
+      field={
+        <div data-task={run.now?.id}>
+          {run.now ? (
+            <Round
+              key={run.now.id}
+              puzzle={run.now}
+              {...{ skin, answer, flash }}
+              off={missed(run) >= LIVES}
+            />
+          ) : (
             <Board grid={opera.board} theme={skin} flip={false} />
-            <div className="rush-wait" role="status">
-              {stuck ? (
-                <>
-                  <Guide mood="oops" />
-                  <h2>No puzzles came through</h2>
-                  <p>Check your connection.</p>
-                  <button className="primary" onClick={() => void next()}>
-                    Try again
-                  </button>
-                </>
-              ) : (
-                <>
-                  <span className="rush-dots" aria-hidden>
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  <h2>Getting puzzles…</h2>
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-      <aside className="lesson-panel solve">
-        <div className="lesson-title">
-          <button title="End the run" onClick={() => stop("left")}>
-            <Icon name="back" />
-          </button>
-          <h2>{way.name}</h2>
-          {record !== undefined && (
-            <div className={"rush-record" + (score > record ? " beaten" : "")}>
-              <small>{score > record ? "New best" : "Best"}</small>
-              <b>{Math.max(score, record)}</b>
-            </div>
           )}
         </div>
-        <div className="rush-play">
-          <Watch
-            run={run}
-            white={line?.white}
-            expire={() => stop("time")}
-            limit={way.limit}
+      }
+    >
+      <Say
+        className={run.now || lost ? "" : "waits"}
+        who={
+          <Guide
+            mood={
+              lost || won === false
+                ? "oops"
+                : run.now
+                  ? won
+                    ? "happy"
+                    : "calm"
+                  : "think"
+            }
           />
-          <div className="rush-score">
-            <div aria-live="polite">
-              <b key={score}>{score}</b>
-              <small>Solved</small>
-            </div>
-            <Lives lost={lost} />
+        }
+        news={+lost}
+        title={
+          run.now
+            ? side + " to move"
+            : lost
+              ? "No puzzles came through"
+              : "Getting puzzles…"
+        }
+        foot={
+          <div className="sum">
+            {run.way === "survival" ? (
+              "Survival"
+            ) : (
+              <span aria-live="polite">
+                <b>{score}</b> {within(run.way)}
+              </span>
+            )}
+            {record !== undefined && (
+              <span className={score > record ? "good" : ""}>
+                {score > record ? "New best" : "Best " + record}
+              </span>
+            )}
           </div>
-          <Marks list={run.done.map((d) => d.ok)} now={!!run.now} most={60} />
-          <Climb run={run} />
-        </div>
-        <div className="lesson-actions">
-          <button className="outline" onClick={() => stop("left")}>
-            End run
-          </button>
-        </div>
-      </aside>
-    </section>
+        }
+      >
+        {lost ? "Check your connection." : ""}
+      </Say>
+      <Watch {...{ run, side }} expire={() => stop("time")} />
+      <Climb {...{ run, record }} />
+      <div className="acts">
+        <button title="End the run" onClick={() => stop("left")}>
+          Stop
+        </button>
+        {lost && <Go press={() => void next()}>Try again</Go>}
+      </div>
+    </Stage>
   );
 }
 /** One puzzle on the board. The other side answers almost at once. */
@@ -258,11 +269,14 @@ function Round({
   puzzle,
   skin,
   answer,
+  flash,
   off,
 }: {
   puzzle: Puzzle;
   skin: Skin;
   answer: (ok: boolean, move?: string) => void;
+  /** How it went, for the moment before the next one. */
+  flash: string;
   off: boolean;
 }) {
   const line = useMemo(() => unfold(puzzle)!, [puzzle]),
@@ -296,27 +310,31 @@ function Round({
       theme={skin}
       flip={!line.white}
       last={own?.m || puzzle.moves[step - 1]}
+      badge={flash === "right" ? "Good" : flash ? "Miss" : undefined}
       move={mine ? move : undefined}
     />
   );
 }
-/** The clock, in the colour of the side to play, or just that side. */
+/**
+ * The time that is left, or the score where there is no clock, and the lives.
+ * It stays for the whole run, as it ends the run and warns only once.
+ */
 function Watch({
   run,
-  white,
-  limit,
+  side,
   expire,
 }: {
   run: Run;
-  white?: boolean;
-  limit: number;
+  side: string;
   expire: () => void;
 }) {
   const [, tick] = useState(0),
-    warned = useRef(false);
-  const ms = left(run);
+    warned = useRef(false),
+    { limit } = wayOf(run.way),
+    ms = left(run),
+    still = run.since === undefined;
   useEffect(() => {
-    if (!limit || run.since === undefined) return;
+    if (!limit || still) return;
     const t = setInterval(() => tick((n) => n + 1), 100);
     return () => clearInterval(t);
   }, [run.since, limit]);
@@ -328,106 +346,92 @@ function Watch({
       sound("low");
     }
   });
-  const side = white === false ? "Black" : "White";
+  const lost = missed(run),
+    lives = LIVES - lost;
   return (
-    <div
-      className={
-        "rush-clock " +
-        side.toLowerCase() +
-        (white === undefined ? " idle" : "") +
-        (ms !== undefined && ms < 10000 ? " low" : "")
-      }
-    >
-      <Piece k={white === false ? "k" : "K"} />
+    <div className="watch">
       {ms === undefined ? (
-        <b className="rush-side">{side} to move</b>
+        <div className="clock" aria-live="polite">
+          {solved(run)} <small>solved</small>
+        </div>
       ) : (
-        <b role="timer" aria-label={"Time left, " + side + " to move"}>
+        <div
+          className="clock"
+          role="timer"
+          aria-label={"Time left, " + side + " to move"}
+          data-still={still || undefined}
+          data-low={ms < 10000 || undefined}
+          style={{ "--share": ms / limit } as CSSProperties}
+        >
           {clock(ms)}
-        </b>
+        </div>
       )}
-      {ms !== undefined && <i style={{ width: (100 * ms) / limit + "%" }} />}
-    </div>
-  );
-}
-/** Three kings. One fades with every mistake. */
-const Lives = ({ lost }: { lost: number }) => (
-  <div
-    className="rush-lives"
-    role="img"
-    aria-label={LIVES - lost + (LIVES - lost === 1 ? " life" : " lives")}
-  >
-    {Array.from({ length: LIVES }, (_, i) => (
-      <span key={i} className={i >= LIVES - lost ? "fallen" : ""}>
-        <Piece k="K" />
-      </span>
-    ))}
-  </div>
-);
-/**
- * The way up: a step for every puzzle, as high as it was hard. A pawn stands
- * where the player is, and before a run where the best one so far ended.
- */
-function Climb({ run, best = 0 }: { run?: Run; best?: number }) {
-  const done = run?.done || [],
-    from = run ? solved(run) : 0;
-  const steps = [
-    ...done.map((d) => ({
-      at: d.puzzle.rating,
-      kind: d.ok ? "won" : "lost",
-    })),
-    // The steps still to climb, as steep as the puzzles get harder.
-    ...Array.from(
-      { length: Math.max(run?.over ? 0 : best + 4, 18 - done.length) },
-      (_, i) => ({ at: level(from + i), kind: i < best ? "past" : "" }),
-    ),
-  ];
-  const high = Math.max(...steps.map((s) => s.at)),
-    here = run ? done.length : best;
-  return (
-    <div className="rush-steps" aria-hidden>
-      <div style={{ gap: steps.length > 40 ? 1 : 3 }}>
-        {steps.map((s, i) => (
-          <i
-            key={i}
-            className={s.kind}
-            style={{ height: (100 * (s.at - 300)) / (high - 300) + "%" }}
-          >
-            {i === here && !run?.over && <Piece k="P" />}
-          </i>
+      <div
+        className="track lives"
+        role="img"
+        aria-label={lives + (lives === 1 ? " life" : " lives")}
+      >
+        {Array.from({ length: LIVES }, (_, i) => (
+          <span key={i} data-lost={i >= lives || undefined}>
+            <Man k="wK" />
+          </span>
         ))}
       </div>
     </div>
   );
 }
-/** A clock face with the minutes of a run marked on it. */
-function Dial({ minutes }: { minutes: number }) {
-  const a = (minutes * Math.PI) / 6,
-    x = 24 + 15 * Math.sin(a),
-    y = 24 - 15 * Math.cos(a);
+/** Rows of squares on the page during a run. */
+const ROWS = 7;
+/** A square for every puzzle of a run, and the one where the record stands. */
+function Climb({ run, record }: { run: Run; record?: number }) {
+  const { done } = run,
+    // A long run moves up by whole rows, so there is always one still to fill.
+    from = 8 * Math.max(0, Math.ceil((done.length + 1) / 8) - ROWS + 1),
+    goal =
+      record === undefined ? undefined : done.length + record - solved(run) - 1;
   return (
-    <svg className="rush-dial" viewBox="0 0 48 48" aria-hidden>
-      <path d="M21 3.500h6M24 4v4" />
-      <circle cx="24" cy="25.500" r="19" />
-      <g transform="translate(0 1.500)">
-        <path
-          className="rush-slice"
-          d={`M24 24V9A15 15 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)}z`}
-        />
-        <path d={`M24 9v15L${x.toFixed(2)} ${y.toFixed(2)}`} />
-      </g>
-    </svg>
+    <div
+      className="climb"
+      role="img"
+      aria-label={solved(run) + " of " + done.length + " right"}
+    >
+      {Array.from({ length: ROWS }, (_, row) => (
+        <div key={row} className="track">
+          {Array.from({ length: 8 }, (_, file) => {
+            const i = from + 8 * row + file,
+              d = done[i];
+            return (
+              <span
+                key={file}
+                data-mark={
+                  d
+                    ? d.ok
+                      ? "right"
+                      : "wrong"
+                    : i === done.length && missed(run) < LIVES
+                      ? "now"
+                      : undefined
+                }
+              >
+                {d ? (
+                  d.ok ? (
+                    d.puzzle.rating
+                  ) : (
+                    <Icon name="close" />
+                  )
+                ) : (
+                  i === goal && "Best"
+                )}
+              </span>
+            );
+          })}
+        </div>
+      ))}
+    </div>
   );
 }
-const Art = ({ way }: { way: Way }) => (
-  <span className={"rush-art " + way}>
-    {way === "survival" ? (
-      <Piece k="K" />
-    ) : (
-      <Dial minutes={wayOf(way).limit / 60000} />
-    )}
-  </span>
-);
+/** "in 3 minutes", as it stands behind every score. */
+const within = (way: Way) => "in " + wayOf(way).name.toLowerCase();
 function dayName(date: number) {
   const day = dayOf(date),
     d = new Date();
@@ -439,108 +443,128 @@ function dayName(date: number) {
     month: "short",
   });
 }
+/** "today" or "on Dec 28", inside a sentence. */
+const on = (date: number) => {
+  const day = dayName(date);
+  return /day$/.test(day) ? day.toLowerCase() : "on " + day;
+};
+/** What else is known of a run. In survival the third miss ends every one. */
+const how = (r: Past) =>
+  [
+    r.way === "survival" && r.missed === LIVES
+      ? ""
+      : (r.missed || "None") + " missed.",
+    r.peak ? "The hardest one solved was " + r.peak + "." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 /** Before a run: how to play, and how the last ones went. */
 function Lobby({
   skin,
   leave,
-  start,
+  modes,
   runs,
-  last,
+  way,
+  choose,
+  start,
 }: {
   skin: Skin;
   leave: () => void;
-  start: (way: Way) => void;
+  modes: ReactNode;
   runs: Past[];
-  last?: Past;
+  way: Way;
+  choose: (way: Way) => void;
+  start: () => void;
 }) {
-  const goal = last && best(runs, last.way);
-  const top = Math.max(0, ...runs.map((r) => r.score));
+  const [old, look] = useState<Past>(),
+    list = of(runs, way).slice(-8),
+    top = best(runs, way) || 0,
+    // A single result is told, as one column is no picture.
+    only = list.length === 1 ? list[0] : undefined;
+  useKeys({ Escape: leave, Enter: start });
   return (
-    <section className="lesson rush">
-      <div className="lesson-board">
-        <Board
-          grid={opera.board}
-          pos={opera}
-          theme={skin}
-          flip={false}
-          last="d1d8"
-        />
+    <Stage
+      name="rush"
+      field={
+        list.length && !only ? (
+          <Columns
+            name={"The last runs " + within(way)}
+            list={list.map((r) => ({
+              name: dayName(r.date),
+              value: r.score,
+              title:
+                r.score +
+                ", " +
+                dayName(r.date) +
+                ", " +
+                r.missed +
+                " missed, hardest puzzle solved " +
+                (r.peak || "–"),
+              tone: old && old !== r ? "off" : undefined,
+            }))}
+            most={(Math.max(1, ...list.map((r) => r.score)) * 7) / 6}
+            press={(i) => look(old === list[i] ? undefined : list[i])}
+          />
+        ) : (
+          <Board
+            grid={opera.board}
+            pos={opera}
+            theme={skin}
+            flip={false}
+            last="d1d8"
+          />
+        )
+      }
+    >
+      <Seg
+        label="Ways to play"
+        value={way}
+        options={ways.map((w) => [w.id, w.name] as const)}
+        choose={(id) => {
+          look(undefined);
+          choose(id);
+        }}
+      />
+      <Say
+        who={<Guide mood="happy" />}
+        title={
+          old || top > 2 ? (
+            <>
+              {old ? old.score : top}{" "}
+              <small>{old ? on(old.date) : within(way)}</small>
+            </>
+          ) : (
+            "Three mistakes and it’s over"
+          )
+        }
+      >
+        {old
+          ? how(old)
+          : (top > 2 ? "Can you beat it?" : "Ready?") +
+            (only
+              ? (top > 2 ? " That was " : " You solved " + only.score + " ") +
+                on(only.date) +
+                ". " +
+                how(only)
+              : "")}
+      </Say>
+      {modes}
+      <div className="acts">
+        <button title="Back to the puzzles" onClick={leave}>
+          Puzzles
+        </button>
+        <button className="go" onClick={start}>
+          Start
+        </button>
       </div>
-      <aside className="lesson-panel solve">
-        <div className="lesson-title">
-          <button title="Back to the puzzles" onClick={leave}>
-            <Icon name="back" />
-          </button>
-          <h2>Puzzle rush</h2>
-        </div>
-        <div className="rush-lobby">
-          <div className="say">
-            <Guide mood="happy" />
-            <div>
-              <h3>
-                {goal && goal > 2
-                  ? goal +
-                    " in " +
-                    wayOf(last.way).name.toLowerCase() +
-                    ". Can you beat it?"
-                  : "Three mistakes and it’s over. Ready?"}
-              </h3>
-            </div>
-          </div>
-          <div className="rush-ways">
-            {ways.map((w) => {
-              const scores = of(runs, w.id).map((r) => r.score);
-              return (
-                <button key={w.id} onClick={() => start(w.id)}>
-                  <Art way={w.id} />
-                  <b>{w.name}</b>
-                  <Spark values={scores.slice(-12)} />
-                  {!!scores.length && (
-                    <span>
-                      <small>Best</small>
-                      <strong>{Math.max(...scores)}</strong>
-                    </span>
-                  )}
-                  <Icon name="play" />
-                </button>
-              );
-            })}
-          </div>
-          {!!runs.length && (
-            <div className="rush-past">
-              {runs
-                .slice(-5)
-                .reverse()
-                .map((r) => (
-                  <div key={r.date}>
-                    <Art way={r.way} />
-                    <b>{r.score}</b>
-                    <span
-                      className="rush-misses"
-                      role="img"
-                      aria-label={r.missed + " missed"}
-                    >
-                      {Array.from({ length: LIVES }, (_, i) => (
-                        <i key={i} className={i < r.missed ? "lost" : ""} />
-                      ))}
-                    </span>
-                    <span title="Hardest puzzle solved">
-                      <RoomIcon name="puzzles" />
-                      {r.peak || "–"}
-                    </span>
-                    <small>{dayName(r.date)}</small>
-                  </div>
-                ))}
-            </div>
-          )}
-          <Climb best={top} />
-        </div>
-      </aside>
-    </section>
+    </Stage>
   );
 }
+/** The letter of the piece in a move, and the king when there is none. */
+const pieceOf = (move = "K") =>
+  /^[KQRBN]/.test(move) ? move[0] : move[0] === "O" ? "K" : "P";
 /** After a run: the score, and every missed puzzle with its solution. */
-function Over({
+function Outcome({
   skin,
   run,
   record,
@@ -567,19 +591,27 @@ function Over({
       ...(!list.length && !open ? run.done.slice(-1) : []),
     ].map((d) => ({ ...d, line: unfold(d.puzzle)! }));
   }, [run]);
-  const [at, setAt] = useState(0),
+  // The way up is on the squares until somebody asks for a puzzle. A single
+  // step is no way, so the first puzzle is there at once.
+  const way = run.done.length > 1,
+    [at, setAt] = useState(way ? undefined : 0),
     [step, setStep] = useState(1),
     [auto, setAuto] = useState(true),
     opened = useRef(performance.now()),
     line = useRef<HTMLDivElement>(null);
-  /** The second half of a double click on "End run" is not meant for here. */
+  /** The second half of a double click on "Stop" is not meant for here. */
   const meant = (f: () => void) => () => {
     if (performance.now() - opened.current > 450) f();
   };
-  const card = cards[at],
-    total = card.puzzle.moves.length,
+  const card = at === undefined ? undefined : cards[at],
+    total = card?.puzzle.moves.length || 0,
     score = solved(run),
     fresh = record === undefined ? score > 4 : score > record;
+  function look(i?: number) {
+    setAt(i === at && way ? undefined : i);
+    setStep(1);
+    setAuto(true);
+  }
   const go = (n: number) => {
     setAuto(false);
     setStep(Math.max(0, Math.min(total, n)));
@@ -591,141 +623,163 @@ function Over({
   }, [auto, step, at]);
   useEffect(() => {
     // The strip of a long solution follows the move on the board.
-    line.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+    line.current
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "nearest" });
   }, [step, at]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") go(step - 1);
-      else if (e.key === "ArrowRight") go(step + 1);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+  useKeys({
+    Escape: card && way ? () => look() : leave,
+    ArrowLeft: card && (() => go(step - 1)),
+    ArrowRight: () => (card ? go(step + 1) : look(0)),
+    Enter: meant(again),
   });
-  const seconds = pace(run),
-    themes = ideasOf(card.puzzle).slice(0, 3);
+  // With a single puzzle below there is room for the numbers and its solution.
+  const roomy = !way || cards.length < 2,
+    seconds = pace(run),
+    numbers = [
+      [Math.max(score, record || 0), "Best"],
+      [peak(run), "Hardest"],
+      [
+        seconds &&
+          (seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)) + " s",
+        "Per puzzle",
+      ],
+    ] as const,
+    high = Math.max(...run.done.map((d) => d.puzzle.rating));
   return (
-    <section className="lesson rush" data-over={run.over}>
-      <div className="lesson-board">
-        <Board
-          key={card.puzzle.id}
-          grid={card.line.history[step].board}
-          pos={card.line.history[step]}
-          theme={skin}
-          flip={!card.line.white}
-          last={card.puzzle.moves[step - 1]}
-          arrows={step === 1 ? [card.puzzle.moves[1]] : []}
-        />
-      </div>
-      <aside className="lesson-panel solve">
-        <div className="lesson-title">
-          <button title="Back to puzzle rush" onClick={leave}>
+    <Stage
+      name="rush"
+      field={
+        <div data-over={run.over}>
+          {card ? (
+            <Board
+              key={card.puzzle.id}
+              grid={card.line.history[step].board}
+              pos={card.line.history[step]}
+              theme={skin}
+              flip={!card.line.white}
+              last={card.puzzle.moves[step - 1]}
+              arrows={step === 1 ? [card.puzzle.moves[1]] : []}
+            />
+          ) : (
+            // Each puzzle is a step as high as it was hard.
+            <Columns
+              name="The puzzles of this run"
+              list={run.done.map((d) => ({
+                name: d.ok ? "Solved" : "Missed",
+                value: d.puzzle.rating - 300,
+                title: d.puzzle.rating + (d.ok ? ", solved" : ", missed"),
+                tone: d.ok ? undefined : "bad",
+              }))}
+              most={((high - 300) * 7) / 6}
+              show={(v) => String(v + 300)}
+            />
+          )}
+        </div>
+      }
+    >
+      <Say
+        who={<Guide mood={fresh ? "wow" : score ? "happy" : "calm"} />}
+        title={
+          <>
+            {score} <small>{within(run.way)}</small>
+          </>
+        }
+      >
+        {comment(score, record)}
+      </Say>
+      {(!card || roomy) && (
+        // Away from the other rows, which keep their colors without these.
+        <div>
+          <Rows tall={roomy && !card} label="This run">
+            {numbers.map(
+              ([n, name]) =>
+                !!n && (
+                  <Row key={name} lead={n}>
+                    {name}
+                  </Row>
+                ),
+            )}
+          </Rows>
+        </div>
+      )}
+      {card && (
+        <div className="answer">
+          <button
+            className="icon"
+            title="Previous move"
+            disabled={!step}
+            onClick={() => go(step - 1)}
+          >
             <Icon name="back" />
           </button>
-          <h2>{wayOf(run.way).name}</h2>
-        </div>
-        <div className="rush-end">
-          <div className={"rush-hero" + (fresh ? " fresh" : "")}>
-            <Guide mood={fresh ? "wow" : score ? "happy" : "calm"} />
-            <div>
-              <b className="rush-total">{score}</b>
-              <h3>{comment(score, record)}</h3>
-            </div>
-          </div>
-          <div className="puzzle-standing">
-            <Cell name="Best">{Math.max(score, record || 0)}</Cell>
-            <Cell name="Hardest">{peak(run) || "–"}</Cell>
-            <Cell name="Per puzzle">
-              {seconds === undefined
-                ? "–"
-                : seconds < 10
-                  ? seconds.toFixed(1) + " s"
-                  : Math.round(seconds) + " s"}
-            </Cell>
-          </div>
-          <Climb run={run} />
-          <div className="rush-cards">
-            {cards.map((c, i) => (
+          <button
+            className="icon"
+            title="Next move"
+            disabled={step >= total}
+            onClick={() => go(step + 1)}
+          >
+            <Icon name="next" />
+          </button>
+          <MoveLine
+            ref={line}
+            first={card.line.history[0]}
+            count={card.line.sans.length}
+            cell={(i) => (
               <button
-                key={c.puzzle.id}
-                aria-pressed={i === at}
-                aria-label={
-                  "Solution of puzzle " + (i + 1) + ", rated " + c.puzzle.rating
-                }
-                onClick={() => {
-                  setAt(i);
-                  setStep(1);
-                  setAuto(true);
-                }}
+                aria-current={step === i + 1 ? "step" : undefined}
+                onClick={() => go(i + 1)}
               >
-                <Diagram
-                  p={c.line.history[1]}
-                  theme={skin}
-                  flip={!c.line.white}
-                  last={c.puzzle.moves[0]}
-                />
-                <span>
-                  <i className={c.ok ? "won" : c.move ? "lost" : "rush-open"} />
-                  <b>{c.move || c.puzzle.rating}</b>
-                </span>
+                {card.line.sans[i]}
               </button>
-            ))}
-          </div>
-          <div className="rush-line">
-            <button
-              title="Previous move"
-              disabled={!step}
-              onClick={() => go(step - 1)}
-            >
-              <Icon name="back" />
-            </button>
-            <MoveLine
-              ref={line}
-              first={card.line.history[0]}
-              count={card.line.sans.length}
-              cell={(i) => (
-                <button
-                  className={step === i + 1 ? "on" : ""}
-                  onClick={() => go(i + 1)}
-                >
-                  {card.line.sans[i]}
-                </button>
-              )}
-            />
-            <button
-              title="Next move"
-              disabled={step >= total}
-              onClick={() => go(step + 1)}
-            >
-              <Icon name="next" />
-            </button>
-          </div>
-          <div className="chips">
-            <span>{card.puzzle.rating}</span>
-            {themes.map((t) => (
-              <span key={t!.id}>{t!.name}</span>
-            ))}
-          </div>
+            )}
+          />
+          <p>
+            <b>{card.puzzle.rating}</b>{" "}
+            {ideasOf(card.puzzle)
+              .slice(0, 3)
+              .map((t) => t!.name)
+              .join(", ")}
+          </p>
         </div>
-        <div className="lesson-actions">
-          <button className="primary" autoFocus onClick={meant(again)}>
-            Play again
+      )}
+      <Rows tall label="Puzzles to look at">
+        {cards.map((c, i) => (
+          <button
+            key={c.puzzle.id}
+            className="entry"
+            aria-pressed={i === at}
+            aria-label={
+              "Solution of puzzle " + (i + 1) + ", rated " + c.puzzle.rating
+            }
+            onClick={() => look(i)}
+          >
+            <span className="lead">
+              <Man k={(c.line.white ? "w" : "b") + pieceOf(c.move)} />
+            </span>
+            <b className={c.ok ? "good" : c.move ? "bad" : ""}>
+              {c.ok ? "Solved" : c.move || "Still open"}
+            </b>
+            <span className="note">{c.puzzle.rating}</span>
           </button>
-          {!!lost.length && (
-            <button
-              className="outline"
-              title="Solve the missed puzzles now"
-              onClick={meant(() => retry(lost))}
-            >
-              Retry missed
-            </button>
-          )}
-          <button className="outline" onClick={meant(leave)}>
-            Other mode
+        ))}
+      </Rows>
+      <div className="acts">
+        <button title="Back to puzzle rush" onClick={meant(leave)}>
+          Other mode
+        </button>
+        {!!lost.length && (
+          <button
+            title="Solve the missed puzzles now"
+            onClick={meant(() => retry(lost))}
+          >
+            Retry missed
           </button>
-        </div>
-      </aside>
-    </section>
+        )}
+        <button className="go" autoFocus onClick={meant(again)}>
+          Play again
+        </button>
+      </div>
+    </Stage>
   );
 }

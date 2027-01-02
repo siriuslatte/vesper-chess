@@ -1,27 +1,30 @@
 import {
+  Fragment,
   useState,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
-  type CSSProperties,
 } from "react";
 import type { Chess } from "chessops/chess";
 import { Board } from "./board";
-import { catalog, named, type Named } from "./training";
-import { Piece, Icon, type Theme } from "./art";
+import { catalog, named, spelled, type Named } from "./training";
+import { Icon, type Theme } from "./art";
 import { create, type Study } from "./store";
-import { INITIAL_FEN, legal, play as put, type Root } from "./game";
+import { Face, Man, Poster } from "./figures";
+import { Choice, Go, Rest, Say, Stage, useColors } from "./kit";
+import { spoils, Taken } from "./spoils";
+import { ScoreSheet, turn as line } from "./score";
+import { INITIAL_FEN, legal, play as put, terminal, type Root } from "./game";
 import { gameOf, takenUp, usualRating } from "./mistakes";
 import { rivals, rivalById, band, isMirror, kin, type Rival } from "./rivals";
 import { recount } from "./afterwards";
-import { EFFORT, PATIENCE, warning } from "./aside";
+import { EFFORT, PATIENCE, thrown, warning } from "./aside";
 import { Guide } from "./coach";
-import { echoFor, levelOf, standing } from "./ladder";
+import { echoFor, levelOf, rung, standing } from "./ladder";
 import { written } from "./notation";
 import { defaults, type Line } from "./shared";
 import { tempo } from "./tempo";
-import { Portrait } from "./portraits";
 import {
   onDraw,
   greet,
@@ -34,6 +37,7 @@ import {
 import { lowTime, soundOf } from "./hear";
 import { cost, planned, premoves } from "./premove";
 import { sound } from "./sound";
+import { KEY, readStudent } from "./student";
 import {
   answer,
   mayOffer,
@@ -49,7 +53,6 @@ import {
   readMatch,
   begun,
   given,
-  sheet,
   viewMatch,
   advance,
   agree,
@@ -81,7 +84,6 @@ type Props = {
   archive: (s: Study) => void;
   review: (s: Study) => void;
   tell: (message: string) => void;
-  leave: () => void;
 };
 const live = "bot.live";
 const restore = () => readMatch(localStorage.getItem(live));
@@ -109,22 +111,6 @@ function stored(m: Match, tell: Props["tell"]) {
     tell("Couldn’t save this match. Check local storage space.");
   }
 }
-const tone = (b: Rival) => ({ "--tone": b.tone }) as CSSProperties;
-/** How each character plays, out of five. Attack, defense, tactics, endgame. */
-const traits: Record<Rival["style"], number[]> = {
-  collector: [2, 1, 1, 1],
-  builder: [1, 2, 1, 1],
-  trickster: [3, 1, 3, 1],
-  racer: [3, 2, 2, 2],
-  guardian: [2, 4, 2, 3],
-  gambiteer: [5, 2, 4, 2],
-  squeezer: [2, 4, 3, 5],
-  hunter: [5, 3, 5, 3],
-  strategist: [3, 5, 4, 5],
-  calculator: [5, 5, 5, 5],
-  echo: [3, 3, 3, 3],
-};
-const skills = ["Attack", "Defense", "Tactics", "Endgame"];
 /** How a game ended, in the words that follow "You won" or "Draw". */
 const endings: Record<string, string> = {
   Checkmate: "by checkmate",
@@ -186,41 +172,43 @@ function meeting(s: Study, result: Past, book: string): Meeting | undefined {
     };
   } catch {}
 }
-const letter = { pawn: "p", knight: "n", bishop: "b", rook: "r", queen: "q" };
-const worth = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9 };
-/** Pieces one side has taken, and how far ahead it is in material. */
-function spoils(p: Chess, white: boolean, start: Chess) {
-  const taken: string[] = [];
-  let lead = 0;
-  for (const role of Object.keys(worth) as (keyof typeof worth)[]) {
-    const count = (color: "white" | "black", at = p) =>
-      at.board[color].intersect(at.board[role]).size();
-    const theirs = count(white ? "black" : "white"),
-      mine = count(white ? "white" : "black");
-    for (let i = theirs; i < count(white ? "black" : "white", start); i++)
-      taken.push(white ? letter[role] : letter[role].toUpperCase());
-    lead += (mine - theirs) * worth[role];
-  }
-  return { taken, lead };
+/** What was chosen for the last game, for the next one. */
+const keep = (what: string, value: string) =>
+  localStorage.setItem("bot." + what, value);
+const last = (what: string) => localStorage.getItem("bot." + what);
+const setUp = (
+  bot: string,
+  side: Color | "Random",
+  clock: number,
+  coach: boolean,
+): Match => ({
+  ...newMatch(
+    bot,
+    side === "Random" ? (Math.random() < 0.5 ? "White" : "Black") : side,
+    clock,
+  ),
+  ...(coach && { coach }),
+});
+/** The side and the clock of the last game. */
+const usualSide = () =>
+  (["Random", "Black"] as const).find((s) => s === last("side")) || "White";
+const usualClock = () => (clocks[Number(last("clock"))] ? +last("clock")! : 0);
+/** Begins a game like the last one was, unless another is still running. */
+export function challenge(bot: string) {
+  if (running()) return;
+  keep("choice", bot);
+  const game = setUp(bot, usualSide(), usualClock(), last("coach") === "1");
+  localStorage.setItem(live, JSON.stringify(game));
 }
-const bands = [...new Set(rivals.map(band))];
-export function BotIcon() {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      fill="none"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-    >
-      <rect x="4" y="7" width="16" height="13" rx="4" />
-      <path d="M2 12v3m20-3v3M9 12v2m6-2v2m-5 3h4M12 3v4" />
-      <circle cx="12" cy="3" r="1.2" />
-    </svg>
-  );
-}
+/** "3 won, 1 drawn, 5 lost", without what never happened. */
+const score = ({
+  won,
+  drawn,
+  lost,
+}: Omit<ReturnType<typeof record>, "games">) =>
+  [won && won + " won", drawn && drawn + " drawn", lost && lost + " lost"]
+    .filter(Boolean)
+    .join(", ");
 export function BotRoom(props: Props) {
   const [match, start] = useState(restore);
   const [chosen, pick] = useState(
@@ -243,20 +231,16 @@ export function BotRoom(props: Props) {
   const [coach, seat] = useState(
     () => match?.coach ?? localStorage.getItem("bot.coach") === "1",
   );
-  const [side, choose] = useState<Color | "Random">(
-    () => match?.side || "White",
-  );
-  const [tc, setTc] = useState(match?.clock || 0);
-  const mine = record(props.items, bot.id),
-    last = mine.games[0];
+  // A game that began somewhere else does not change what is chosen here.
+  const [side, choose] = useState<Color | "Random">(usualSide);
+  const [tc, setTc] = useState(usualClock);
+  const mine = record(props.items, bot.id);
   const all = useMemo(
     () => rivals.map((b) => record(props.items, b.id)),
     [props.items],
   );
-  const beaten = all.filter((r) => r.won).length,
-    top = all.findLastIndex((r) => r.won),
-    // The next rung of the ladder, once the climb has begun.
-    next = beaten && top < rivals.length - 1 ? rivals[top + 1] : undefined;
+  // The next rung of the ladder, once the climb has begun.
+  const next = useMemo(() => rung(props.items), [props.items]);
   const likes = useMemo(() => favorites(bot, props.book), [bot, props.book]);
   function begin(game: Match) {
     stored(game, props.tell);
@@ -267,11 +251,8 @@ export function BotRoom(props: Props) {
     if (!isMirror(b.id)) pick(b);
     localStorage.setItem("bot.choice", b.id);
   };
-  const launch = (color: Color, helped = coach) =>
-    begin({
-      ...newMatch(bot.id, color, tc),
-      ...(helped && { coach: true as const }),
-    });
+  const launch = (color: Color | "Random", helped = coach, clock = tc) =>
+    begin(setUp(bot.id, color, clock, helped));
   if (match)
     return (
       <BoardMatch
@@ -281,7 +262,7 @@ export function BotRoom(props: Props) {
         back={() => start(undefined)}
         rematch={() =>
           match.from === undefined
-            ? launch(match.side, !!match.coach)
+            ? launch(match.side, !!match.coach, match.clock)
             : // The same position again.
               begin(
                 matchFrom(
@@ -297,284 +278,140 @@ export function BotRoom(props: Props) {
         }
       />
     );
+  const time = (s: (typeof speeds)[number]) =>
+    [...s.clocks, ...(s.name === "Long" ? [0] : [])].map(
+      (i) => [String(i), clocks[i].name] as const,
+    );
   return (
-    <section className="bot-page" style={tone(bot)}>
-      <div className="roster">
-        <div className="bot-heading">
-          <div>
-            <h1>Choose an opponent</h1>
-          </div>
-          <div className="roster-progress">
-            <span>
-              <b>
-                {beaten} / {rivals.length}
-              </b>{" "}
-              defeated
-            </span>
-            <progress
-              value={beaten}
-              max={rivals.length}
-              aria-label="Opponents defeated"
-            />
-          </div>
-        </div>
-        <div className="level-row" data-ranked={!!rank || undefined}>
-          <button
-            className="echo-pick"
-            style={tone(echo)}
-            aria-pressed={even}
-            onClick={() => choice(echo)}
-          >
-            <Portrait b={echo} />
-            <span>
-              <b>{echo.name}</b>
-              <small>{echo.role}</small>
-            </span>
-            <strong>{echo.elo}</strong>
-          </button>
-          {rank && (
-            <div className="my-rank">
-              <span>
-                <b>Your rating</b>
-                <small>
-                  {rank.provisional ? "Provisional" : "Against bots"}
-                </small>
+    <Stage
+      name="rivals"
+      field={
+        <div className="wall" role="group" aria-label="Opponents">
+          {[...rivals, echo].map((b, i) => (
+            <button
+              key={kin(b.id)}
+              className={isMirror(b.id) ? "echo-pick" : undefined}
+              data-id={kin(b.id)}
+              aria-pressed={b === bot}
+              onClick={() => choice(b)}
+            >
+              <Poster id={b.id} />
+              <span className="name">
+                <b>{b.name}</b>
+                {b.elo}
               </span>
-              <strong>{rank.rating}</strong>
-            </div>
-          )}
-        </div>
-        <div className="rival-grid">
-          {bands.map((level) => (
-            <section className="rival-tier" key={level} aria-label={level}>
-              <h2>{level}</h2>
-              {rivals.map(
-                (b, i) =>
-                  band(b) === level && (
-                    <button
-                      key={b.id}
-                      style={tone(b)}
-                      aria-pressed={b === bot}
-                      onClick={() => choice(b)}
-                    >
-                      <span className="rival-art">
-                        <Portrait b={b} />
-                      </span>
-                      <span className="rival-label">
-                        <span className="rival-name">
-                          <b>{b.name}</b>
-                          <strong>{b.elo}</strong>
-                        </span>
-                        <small>{b.role}</small>
-                      </span>
-                      {all[i].won ? (
-                        <em
-                          className="beaten"
-                          title={all[i].won + " victories"}
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="m5 12 4 4L19 6" />
-                          </svg>
-                          {all[i].won}
-                        </em>
-                      ) : b === next ? (
-                        <em className="next">Next</em>
-                      ) : null}
-                    </button>
-                  ),
-              )}
-            </section>
-          ))}
-        </div>
-      </div>
-      <section className="bot-profile" aria-label="Selected opponent">
-        <div className="profile-art">
-          <Portrait b={bot} />
-          <div className="profile-name">
-            <small>{band(bot)}</small>
-            <h2>{bot.name}</h2>
-            <span>{bot.role}</span>
-            <strong>{bot.elo}</strong>
-          </div>
-        </div>
-        <div className="profile-body">
-          <div className="profile-details">
-            <blockquote>“{bot.intro}”</blockquote>
-            <div className="profile-facts">
-              <div>
-                <h3>Playing style</h3>
-                {skills.map((k, i) => (
-                  <div key={k} className="trait">
-                    <span>{k}</span>
-                    {Array.from({ length: 5 }, (_, n) => (
-                      <i
-                        key={n}
-                        className={n < traits[bot.style][i] ? "on" : ""}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </div>
-              <div>
-                <h3>Favorite openings</h3>
-                <div className="likes">
-                  {likes.map(([name, entry]) => (
-                    <button
-                      key={name}
-                      title="Practice this opening"
-                      onClick={() => props.train(entry)}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {!!mine.games.length && (
-                <div>
-                  <h3>Your record</h3>
-                  <div className="tallies">
-                    <b>{mine.won}</b>
-                    <small>won</small>
-                    <b>{mine.drawn}</b>
-                    <small>drawn</small>
-                    <b>{mine.lost}</b>
-                    <small>lost</small>
-                  </div>
-                  <button
-                    className="last-game"
-                    onClick={() => props.review(last)}
-                  >
-                    Review the last game <Icon name="arrow" size={15} />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="profile-controls">
-            <div className="bot-sides" aria-label="Play as">
-              {(["White", "Random", "Black"] as const).map((s) => (
-                <button
-                  key={s}
-                  aria-pressed={s === side}
-                  onClick={() => choose(s)}
+              {all[i]?.won ? (
+                <span
+                  className="beaten"
+                  title={
+                    all[i].won + (all[i].won > 1 ? " victories" : " victory")
+                  }
                 >
-                  {s === "Random" ? (
-                    <Icon name="flip" />
-                  ) : (
-                    <Piece k={s === "White" ? "K" : "k"} />
-                  )}
-                  {s}
-                </button>
-              ))}
-            </div>
-            <Clocks value={tc} set={setTc} />
-            <button
-              className="coach-seat"
-              role="switch"
-              aria-checked={coach}
-              onClick={() => {
-                seat(!coach);
-                localStorage.setItem("bot.coach", coach ? "0" : "1");
-              }}
-            >
-              <Icon name="coach" />
-              Coach beside you
-              <i />
+                  <Icon name="check" />
+                </span>
+              ) : (
+                b === next && <b className="next">Next</b>
+              )}
             </button>
-            <button
-              className="primary"
-              onClick={() =>
-                launch(
-                  side === "Random"
-                    ? Math.random() < 0.5
-                      ? "White"
-                      : "Black"
-                    : side,
-                )
-              }
-            >
-              Play {bot.name} <Icon name="arrow" />
-            </button>
-          </div>
-        </div>
-      </section>
-    </section>
-  );
-}
-
-const speedArt = {
-  // A bullet, a bolt of lightning and a stopwatch.
-  Bullet:
-    "M20 4c-4 0-7 1-9.500 3.500L5 13l6 6 5.500-5.500C19 11 20 8 20 4ZM4.500 15.500 3 21l5.500-1.500z",
-  Blitz: "M13 2 5 13h5l-1 9 8-12h-5z",
-  Rapid: "M12 21a8 8 0 1 1 0-16 8 8 0 0 1 0 16M12 9v4l3 2M9 2h6",
-};
-/** The clock for the next game: none, or one of the usual ones by speed. */
-function Clocks({ value, set }: { value: number; set: (i: number) => void }) {
-  const [open, show] = useState(false),
-    box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) show(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") show(false);
-    };
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", key);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", key);
-    };
-  }, [open]);
-  const kind = speeds.find((s) =>
-    (s.clocks as readonly number[]).includes(value),
-  );
-  const option = (i: number) => (
-    <button
-      key={i}
-      aria-pressed={i === value}
-      onClick={() => {
-        set(i);
-        show(false);
-      }}
-    >
-      {clocks[i].name}
-    </button>
-  );
-  return (
-    <div className="clock-pick" ref={box}>
-      <button
-        className="clock-now"
-        aria-label="Time control"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => show(!open)}
-      >
-        <Icon name="clock" />
-        <b>{clocks[value].name}</b>
-        {kind && <small>{kind.name}</small>}
-        <span className="spacer" />
-        <Icon name="down" size={16} />
-      </button>
-      {open && (
-        <div className="clock-menu" role="dialog" aria-label="Time controls">
-          {option(0)}
-          {speeds.map((s) => (
-            <section key={s.name} data-speed={s.name}>
-              <h3>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d={speedArt[s.name]} />
-                </svg>
-                {s.name}
-              </h3>
-              <div>{s.clocks.map(option)}</div>
-            </section>
           ))}
         </div>
-      )}
-    </div>
+      }
+    >
+      <Say
+        who={<Face id={bot.id} />}
+        title={
+          <>
+            {bot.name} <small>{bot.elo}</small>
+          </>
+        }
+      >
+        <p>{bot.intro}</p>
+        {(!!mine.games.length || (even && rank)) && (
+          <p className="soft">
+            {!!mine.games.length && (
+              <button
+                className="said"
+                title="Review the last game"
+                onClick={() => props.review(mine.games[0])}
+              >
+                {score(mine)}
+              </button>
+            )}
+            {even && rank && (
+              <span className="my-rank">
+                {mine.games.length ? ". " : ""}Your rating here is{" "}
+                {rank.provisional ? "about " : ""}
+                <b>{rank.rating}</b>.
+              </span>
+            )}
+          </p>
+        )}
+      </Say>
+      <Choice
+        label="Play as"
+        name="You play"
+        value={side}
+        options={[
+          ["White", "White"],
+          ["Random", "Random"],
+          ["Black", "Black"],
+        ]}
+        choose={(s) => {
+          choose(s);
+          keep("side", s);
+        }}
+      />
+      {speeds.map((s) => (
+        <Choice
+          key={s.name}
+          label={s.name}
+          value={String(tc)}
+          options={time(s)}
+          choose={(i) => {
+            setTc(+i);
+            keep("clock", i);
+          }}
+        />
+      ))}
+      <Choice
+        label="Coach"
+        value={coach ? "1" : "0"}
+        options={[
+          ["1", "Warns me"],
+          ["0", "Stays quiet"],
+        ]}
+        choose={(on) => {
+          seat(on === "1");
+          keep("coach", on);
+        }}
+      />
+      <Say>
+        <p>{bot.plan}</p>
+        {!!likes.length && (
+          <p className="soft">
+            Often plays{" "}
+            {likes.map(([name, entry], i) => (
+              <Fragment key={name}>
+                <span className="kept">
+                  <button
+                    className="said"
+                    title="Practice this opening"
+                    onClick={() => props.train(entry)}
+                  >
+                    {spelled(name)}
+                  </button>
+                  {[".", "", ","][Math.min(2, likes.length - 1 - i)]}
+                </span>
+                {i === likes.length - 2 ? " and " : " "}
+              </Fragment>
+            ))}
+          </p>
+        )}
+      </Say>
+      <div className="acts">
+        <Go press={() => launch(side)}>Play {bot.name}</Go>
+      </div>
+    </Stage>
   );
 }
 
@@ -588,7 +425,6 @@ function BoardMatch({
   review,
   back,
   rematch,
-  leave,
   tell,
 }: Props & { initial: Match; back: () => void; rematch: () => void }) {
   const [m, set] = useState(initial),
@@ -681,12 +517,17 @@ function BoardMatch({
   /** The game goes on as `next`. A line given here is said in any case. */
   function apply(next: Match, line?: string) {
     if (latest.current !== m || m.end) return;
+    // A game that ends without a move keeps the time that was on the clock.
+    const spent =
+      next.end && next.moves === m.moves && !pausedForError.current
+        ? elapsed()
+        : 0;
     restart();
     held.current = undefined;
     setDoubt(undefined);
     latest.current = next;
     pausedForError.current = false;
-    refresh(0);
+    refresh(spent);
     fail("");
     // A question stays open while the opponent moves.
     if (next.end || turn(next) !== next.side) confirm("");
@@ -694,6 +535,7 @@ function BoardMatch({
       lineUp([]);
       setOffer(false);
       setLook(undefined);
+      turnDown(undefined);
     }
     set(next);
     try {
@@ -753,13 +595,15 @@ function BoardMatch({
     const spent = elapsed(),
       next = p.clone();
     put(next, uci);
-    if (next.isEnd()) return play(uci);
+    const over = terminal(next, [...history, next]);
+    if (next.isCheckmate()) return play(uci);
     held.current = spent;
     setDoubt({ move: uci });
     const look = async () => {
       const best = await (ready.current?.m === m
         ? ready.current.line
         : glance(m.moves));
+      if (best && over) return thrown(over, best, level, b.name);
       if (!best || best.pv[0] === uci) return;
       const reply = await glance([...m.moves, uci]);
       return reply && warning(p, uci, best, reply, level, b.name);
@@ -811,15 +655,23 @@ function BoardMatch({
     if (m.coach && myTurn && !m.end)
       ready.current = { m, line: glance(m.moves) };
   }, [m]);
-  useEffect(() => {
-    list.current
-      ?.querySelector("[data-shown]")
-      ?.scrollIntoView({ block: "nearest" });
-  }, [look]);
   // Back and forth through the moves. The game goes on meanwhile.
   const total = m.moves.length;
+  // The move on the board stays in sight, also when the list gets less room.
+  useEffect(() => {
+    const el = list.current!,
+      follow = () => {
+        const at = el.querySelector("[aria-current]");
+        if (at) at.scrollIntoView({ block: "nearest" });
+        else el.scrollTop = 0;
+      },
+      watch = new ResizeObserver(follow);
+    follow();
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [look, total]);
   const show = (at: number) =>
-    setLook(at >= total ? undefined : Math.max(0, at));
+    setLook(!total || at >= total ? undefined : Math.max(0, at));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -896,17 +748,7 @@ function BoardMatch({
       void window.desk.botStop();
     };
   }, []);
-  // The last move stays in sight when the list gets less room.
   useEffect(() => {
-    const el = list.current!,
-      watch = new ResizeObserver(() => {
-        el.scrollTop = el.scrollHeight;
-      });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
     if (m.end || error) return;
     const timer = tc.seconds
       ? window.setInterval(() => {
@@ -992,36 +834,84 @@ function BoardMatch({
           : premoves(plan, m.side === "White" ? "white" : "black"),
       [plan, myTurn, m.end, error],
     );
+  const colors = useColors(m.bot);
+  const you = useMemo(
+      () => readStudent(localStorage.getItem(KEY)).name || me || "You",
+      [me],
+    ),
+    rank = useMemo(() => standing(items)?.rating, [items]);
+  /** What the student has to know besides whose turn it is. */
+  const word = m.end
+    ? score(record(items, m.bot))
+    : offer
+      ? "Draw offered"
+      : // With the chat off nobody says no.
+        muted && m.refused !== undefined && m.moves.length - m.refused < 2
+        ? "Draw declined"
+        : myTurn && p.isCheck()
+          ? "Check"
+          : "";
+  /** How it went for the student. */
+  const ending =
+    m.end &&
+    (m.end.result === "1/2-1/2"
+      ? "drawn"
+      : (m.end.result === "1-0") === (m.side === "White")
+        ? "won"
+        : "lost");
+  /** Someone at the edge of the board: a square of it, a name and a clock. */
   const player = (side: Color) => {
-    const bot = side !== m.side,
-      active = !m.end && side === moving,
+    const mine = side === m.side,
+      active = !m.end && !error && side === moving,
+      left = timeLeft(m, side, tick),
       { taken, lead } = spoils(p, side === "White", history[0]);
     return (
-      <div className="bot-player" data-active={active}>
-        {bot ? (
-          <Portrait b={b} />
+      <div
+        className={"bot-player" + (mine ? " mine" : "")}
+        data-active={(active && !(mine && doubt?.text)) || undefined}
+      >
+        {!mine ? (
+          <Face id={b.id} />
+        ) : m.coach && !doubt?.text ? (
+          <span className="seat" title="With coach">
+            <Guide
+              mood={
+                doubt
+                  ? "think"
+                  : ending === "lost"
+                    ? "oops"
+                    : ending === "won"
+                      ? "happy"
+                      : "calm"
+              }
+            />
+          </span>
         ) : (
-          <div className="you-icon">
-            <Piece theme={theme} k={side === "White" ? "K" : "k"} />
-          </div>
+          <span className="seat">
+            <Man k={(side === "White" ? "w" : "b") + "P"} />
+          </span>
         )}
-        <div className="bot-who">
-          <div>
-            <b>{bot ? b.name : "You"}</b>
-            <span>{bot ? b.elo : side}</span>
-            {active && <i />}
+        <div>
+          <h2>{mine ? you : b.name}</h2>
+          <div className="holds">
+            {(mine ? rank : b.elo) && <span>{mine ? rank : b.elo}</span>}
+            <Taken list={taken} />
+            {lead > 0 && <b>+{lead}</b>}
+            {mine && word && <b>{word}</b>}
           </div>
-          {!!taken.length && (
-            <div className="taken" data-dark={side === "White" || undefined}>
-              {taken.map((k, i) => (
-                <Piece key={i} k={k} theme={theme} />
-              ))}
-              {lead > 0 && <small>+{lead}</small>}
-            </div>
-          )}
         </div>
-        <div className="spacer" />
-        {!!tc.seconds && <strong>{formatTime(timeLeft(m, side, tick))}</strong>}
+        <strong
+          aria-label={(mine ? "Your" : b.name + "’s") + " clock"}
+          role={tc.seconds ? "timer" : undefined}
+          data-low={
+            (mine && active && !!tc.seconds && left < lowTime(m.clock)) ||
+            undefined
+          }
+        >
+          {tc.seconds
+            ? formatTime(left)
+            : active && (mine ? "Your move" : "Thinking…")}
+        </strong>
       </div>
     );
   };
@@ -1048,23 +938,136 @@ function BoardMatch({
         ? { pos: trial, grid: trial.board, last: doubt!.move }
         : { pos: p, grid: plan.board, last: m.moves.at(-1) };
   const still = shown !== undefined || !!trial;
-  const title = m.end
-    ? m.end.result === "1/2-1/2"
-      ? "Draw"
-      : (m.end.result === "1-0") === (m.side === "White")
-        ? "You won"
-        : b.name + " won"
-    : error
-      ? "Game paused"
-      : myTurn
-        ? p.isCheck()
-          ? "You’re in check"
-          : "Your move"
-        : b.name + " is thinking…";
+  const sign = (
+    title: string,
+    icon: Parameters<typeof Icon>[0]["name"],
+    press: () => void,
+    off = false,
+  ) => (
+    <button className="icon" title={title} disabled={off} onClick={press}>
+      <Icon name={icon} />
+    </button>
+  );
+  /** Something has to be answered before the game goes on. */
+  const urgent = !!doubt?.text || !!error;
+  const tools = (
+    <div className="transport" role="group" aria-label="Moves">
+      {sign("Flip board", "flip", () => setFlip(!flip))}
+      {sign(
+        "First move",
+        "first",
+        () => show(0),
+        !total || shown === 0 || !!doubt,
+      )}
+      {sign(
+        "Previous move",
+        "back",
+        () => show((shown ?? total) - 1),
+        !total || shown === 0 || !!doubt,
+      )}
+      {sign("Next move", "next", () => show(shown! + 1), shown === undefined)}
+      {sign(
+        "Back to the game",
+        "last",
+        () => setLook(undefined),
+        shown === undefined,
+      )}
+      {sign(
+        muted ? "Turn chat on" : "Turn chat off",
+        muted ? "quiet" : "coach",
+        () => {
+          mute(!muted);
+          localStorage.setItem("bot.muted", muted ? "0" : "1");
+        },
+      )}
+    </div>
+  );
+  const acts = (
+    <div className="acts">
+      {doubt?.text ? (
+        <>
+          <button onClick={() => play(doubt.move)}>Play it anyway</button>
+          <Go eager press={reconsider}>
+            Take it back
+          </Go>
+        </>
+      ) : m.end ? (
+        <>
+          <button onClick={rematch}>Rematch</button>
+          <button onClick={back}>Opponents</button>
+          {study.current && (
+            <Go press={() => review(study.current!)}>Review</Go>
+          )}
+        </>
+      ) : ask ? (
+        <>
+          <button onClick={() => confirm("")}>Keep playing</button>
+          {ask === "draw" ? (
+            <button
+              disabled={!canOffer}
+              onClick={() => {
+                confirm("");
+                setOffer(true);
+              }}
+            >
+              Offer draw
+            </button>
+          ) : (
+            <button className="sure" onClick={() => apply(resign(m))}>
+              Resign
+            </button>
+          )}
+        </>
+      ) : asked && !error ? (
+        <>
+          <button onClick={() => turnDown(m.moves.length)}>Decline</button>
+          <button onClick={() => apply(agree(m))}>Accept draw</button>
+        </>
+      ) : (
+        <>
+          <button
+            disabled={!canUndo}
+            onClick={() => apply({ ...takeBack(m), backs: (m.backs ?? 0) + 1 })}
+          >
+            Take back
+          </button>
+          {canUndo && !error && (
+            <button disabled={!canOffer} onClick={() => confirm("draw")}>
+              Draw
+            </button>
+          )}
+          <button
+            onClick={() => {
+              if (!canUndo) {
+                latest.current = undefined;
+                localStorage.removeItem(live);
+                back();
+              } else confirm("resign");
+            }}
+          >
+            {canUndo ? "Resign" : "Opponents"}
+          </button>
+          {error && (
+            <Go
+              press={() => {
+                pausedForError.current = false;
+                restart();
+                fail("");
+              }}
+            >
+              Try again
+            </Go>
+          )}
+        </>
+      )}
+    </div>
+  );
   return (
-    <section className="bot-game" style={tone(b)}>
-      <div className="bot-board">
-        {player(flip ? "White" : "Black")}
+    <Stage
+      name="match"
+      night={m.side === "Black"}
+      colors={colors}
+      field={
         <Board
           theme={theme}
           flip={flip}
@@ -1077,251 +1080,84 @@ function BoardMatch({
             clear: () => still || lineUp([]),
           }}
         />
-        {player(flip ? "Black" : "White")}
-      </div>
-      <aside className="bot-desk">
-        <div className="bot-banner">
-          <Portrait b={b} />
-          <div>
-            <b>{b.name}</b>
-            <small>{b.role}</small>
-          </div>
-          <div className="spacer" />
-          <button
-            onClick={() => {
-              mute(!muted);
-              localStorage.setItem("bot.muted", muted ? "0" : "1");
-            }}
-            aria-pressed={!muted}
-            title="Toggle bot chat"
-          >
-            <Icon name="coach" />
-            Chat {muted ? "off" : "on"}
-          </button>
-          <button title="Flip board" onClick={() => setFlip(!flip)}>
-            <Icon name="flip" />
-          </button>
-        </div>
-        {doubt?.text ? (
-          <div className="coach-word" role="alert">
-            <Guide mood="oops" />
-            <p>{doubt.text}</p>
-          </div>
-        ) : (
-          !muted && (
-            <div className="bot-speech" aria-live="polite">
-              <blockquote
-                key={speech.text}
-                data-old={m.moves.length - speech.at >= 4 || undefined}
-              >
-                {speech.text}
-              </blockquote>
-            </div>
-          )
-        )}
-        <div className="bot-status" role="status">
-          <h2>
-            {title}
-            {m.end && <span> {endings[m.end.reason] ?? m.end.reason}</span>}
-          </h2>
-          {offer ? (
-            <span>Draw offered</span>
-          ) : asked ? (
-            <span>{b.name} offers a draw</span>
-          ) : (
-            // With the chat off nobody says no.
-            muted &&
-            !m.end &&
-            m.refused !== undefined &&
-            m.moves.length - m.refused < 2 && <span>Draw declined</span>
-          )}
-          {m.coach && <small>With coach</small>}
-        </div>
-        {opening && (
-          <small className="bot-opening">
-            <Icon name="books" size={15} />
-            {opening}
-          </small>
-        )}
-        {error && (
-          <div className="opponent-error">
-            <p>{error}</p>
-            <button
-              className="outline"
-              onClick={() => {
-                pausedForError.current = false;
-                restart();
-                fail("");
-              }}
-            >
-              Retry bot move
-            </button>
-          </div>
-        )}
-        <div className="bot-log" ref={list}>
-          {sheet(m, notation).map(({ n, white, black }) => (
-            <div key={n}>
-              <small>{n}.</small>
-              {[white, black].map((x, i) => (
-                <b
-                  key={i}
-                  data-given={(x && x.i < given(m)) || undefined}
-                  data-last={x?.i === total - 1 || undefined}
-                  data-shown={(x && x.i + 1 === shown) || undefined}
-                >
-                  {x ? (
-                    <button tabIndex={-1} onClick={() => show(x.i + 1)}>
-                      {x.san}
-                    </button>
-                  ) : i ? (
-                    ""
-                  ) : (
-                    "…"
-                  )}
-                </b>
-              ))}
-            </div>
-          ))}
-        </div>
-        <div className="bot-steps" role="group" aria-label="Moves">
-          <button
-            aria-label="Previous move"
-            title="Previous move"
-            disabled={!total || shown === 0 || !!doubt}
-            onClick={() => show((shown ?? total) - 1)}
-          >
-            <Icon name="back" />
-          </button>
-          <button
-            aria-label="Next move"
-            title="Next move"
-            disabled={shown === undefined}
-            onClick={() => show(shown! + 1)}
-          >
-            <Icon name="next" />
-          </button>
-          {shown !== undefined && (
-            <>
-              <span>
-                {shown
-                  ? written(history[shown - 1], [notation[shown - 1]])
-                  : "Start"}
-              </span>
-              <button className="now" onClick={() => setLook(undefined)}>
-                Back to the game
-              </button>
-            </>
-          )}
-        </div>
-        <div className="bot-actions">
-          {doubt?.text ? (
-            <div>
-              <button className="primary" onClick={reconsider}>
-                Take it back
-              </button>
-              <button className="outline" onClick={() => play(doubt.move)}>
-                Play it anyway
-              </button>
-            </div>
+      }
+    >
+      <p className="unseen" role="status">
+        {m.end
+          ? ""
+          : error
+            ? "Game paused"
+            : myTurn
+              ? p.isCheck()
+                ? "You’re in check"
+                : "Your move"
+              : b.name + " is thinking…"}
+      </p>
+      {player(m.side === "White" ? "Black" : "White")}
+      <Say
+        who={doubt?.text ? <Guide mood="oops" /> : <></>}
+        title={
+          doubt?.text ? (
+            "Are you sure?"
           ) : m.end ? (
             <>
-              {study.current && (
-                <button
-                  className="primary"
-                  onClick={() => review(study.current!)}
-                >
-                  <Icon name="review" />
-                  Review game
-                </button>
-              )}
-              <div>
-                <button className="outline" onClick={rematch}>
-                  Rematch
-                </button>
-                <button className="outline" onClick={back}>
-                  Change opponent
-                </button>
-              </div>
+              {ending === "drawn"
+                ? "Draw"
+                : ending === "won"
+                  ? "You won"
+                  : b.name + " won"}{" "}
+              <small>{endings[m.end.reason] ?? m.end.reason}</small>
             </>
-          ) : asked && !ask ? (
-            <div>
-              <button className="outline" onClick={() => apply(agree(m))}>
-                Accept draw
-              </button>
-              <button
-                className="outline"
-                onClick={() => turnDown(m.moves.length)}
-              >
-                Decline
-              </button>
-            </div>
-          ) : ask ? (
-            <>
-              <b>{ask === "draw" ? "Offer a draw?" : "Resign this game?"}</b>
-              <div>
-                <button className="outline" onClick={() => confirm("")}>
-                  Keep playing
-                </button>
-                {ask === "draw" ? (
-                  <button
-                    className="outline"
-                    disabled={!canOffer}
-                    onClick={() => {
-                      confirm("");
-                      setOffer(true);
-                    }}
-                  >
-                    Offer draw
-                  </button>
-                ) : (
-                  <button className="outline" onClick={() => apply(resign(m))}>
-                    Confirm resignation
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <button
-                  className="outline"
-                  disabled={!canUndo}
-                  onClick={() =>
-                    apply({ ...takeBack(m), backs: (m.backs ?? 0) + 1 })
-                  }
-                >
-                  Take back
-                </button>
-                {canUndo && (
-                  <button
-                    className="outline"
-                    disabled={!canOffer}
-                    onClick={() => confirm("draw")}
-                  >
-                    Draw
-                  </button>
-                )}
-                <button
-                  className="outline"
-                  onClick={() => {
-                    if (!canUndo) {
-                      latest.current = undefined;
-                      localStorage.removeItem(live);
-                      back();
-                    } else confirm("resign");
-                  }}
-                >
-                  {canUndo ? "Resign" : "Change opponent"}
-                </button>
-              </div>
-              <button onClick={leave}>
-                <Icon name="save" />
-                Save &amp; leave
-              </button>
-            </>
+          ) : error ? (
+            "Game paused"
+          ) : asked ? (
+            b.name + " offers a draw"
+          ) : undefined
+        }
+      >
+        {doubt?.text ? (
+          <p className="coach-word" role="alert">
+            {doubt.text}
+          </p>
+        ) : error ? (
+          <p>{error}</p>
+        ) : (
+          !muted && (
+            <p
+              className="bot-speech"
+              aria-live="polite"
+              data-old={m.moves.length - speech.at >= 4 || undefined}
+            >
+              {speech.text}
+            </p>
+          )
+        )}
+        {opening && !doubt?.text && (
+          <p className="soft bot-opening">{spelled(opening)}</p>
+        )}
+      </Say>
+      <Rest ref={list} unit={line} label="Moves">
+        <ScoreSheet
+          first={history[0]}
+          count={total}
+          cell={(i) => (
+            <button
+              className="move"
+              tabIndex={-1}
+              data-given={i < given(m) || undefined}
+              aria-current={i + 1 === (shown ?? total) ? "step" : undefined}
+              // Not while the coach waits for an answer about the board.
+              onClick={() => doubt || show(i + 1)}
+            >
+              {notation[i]}
+            </button>
           )}
-        </div>
-      </aside>
-    </section>
+        />
+      </Rest>
+      {!urgent && tools}
+      {!m.end && acts}
+      {player(m.side)}
+      {m.end && acts}
+    </Stage>
   );
 }

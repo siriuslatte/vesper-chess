@@ -49,10 +49,8 @@ export function firstPuzzles(
 ): string | undefined {
   const level = rating ?? levels.find((l) => l.id === s.level)?.rating;
   if (saved || !level) return;
-  return JSON.stringify({
-    ...fresh(),
-    rating: Math.max(600, Math.min(2000, Math.round(level / 50) * 50)),
-  });
+  const start = Math.max(600, Math.min(2000, Math.round(level / 50) * 50));
+  return JSON.stringify({ ...fresh(), rating: start, start });
 }
 /** What Home offers to somebody without reviewed games. */
 export function wish({ goal }: Student): Advice | undefined {
@@ -78,6 +76,6 @@ export function wish({ goal }: Student): Advice | undefined {
       go: { room: "endgames" },
     };
 }
-/** "Good morning, Arden", and "Still up, Arden?" */
-export const greet = (hello: string, { name }: Student) =>
-  name ? hello.replace(/(\?|)$/, ", " + name + "$1") : hello;
+/** "Done for today, Arden" */
+export const greet = (words: string, { name }: Student) =>
+  words + (name ? ", " + name : "");

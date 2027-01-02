@@ -1,6 +1,6 @@
 // Premoves, draw offers, and a game that goes on from a position of a review.
 import { readFileSync } from "node:fs";
-import { moment } from "../test-window.mjs";
+import { misfits, moment } from "../test-window.mjs";
 export const start = { season: true };
 // What the opponents can say, read from where it is written.
 const words = readFileSync("src/lines.ts", "utf8");
@@ -23,46 +23,32 @@ const sizes = [
   [1394, 900],
 ];
 export default async function check(t) {
-  const { app, page, room, button, shot, square, size, assert } = t;
+  const { app, page, room, game, button, shot, square, size, assert } = t;
   const text = (s) => page.getByText(s, { exact: true }).first();
-  // It says so above the moves, unless the student is in check.
-  const myMove = () =>
-    page
-      .locator('.bot-player[data-active="true"]')
-      .filter({ hasText: "You" })
-      .waitFor();
+  /** What is said about the game to someone who cannot see it. */
+  const status = (word) =>
+    page.getByRole("status").filter({ hasText: word }).waitFor();
+  const myMove = () => status(/^(Your move|You’re in check)$/);
+  /** The moves of the game. Before a move of Black that begins it stands "…". */
   const log = () =>
-    page
-      .locator(".bot-log b")
-      .allInnerTexts()
-      .then((all) => all.filter(Boolean));
+    page.locator(".scroller .turn > :not(small)").allInnerTexts();
+  const played = (san) =>
+    page.locator(".scroller .move").filter({ hasText: san }).waitFor();
+  const opponent = (name) =>
+    page.locator(".wall button").filter({ hasText: name }).click();
+  const resign = async () => {
+    await button("Resign").click();
+    await page.locator(".acts .sure").click();
+  };
   const says = async (...kinds) => {
-    const line = await page.locator(".bot-speech blockquote").innerText();
+    const line = await page.locator(".bot-speech").innerText();
     assert.ok(
       kinds.flatMap(lines).some(begins(line)),
       line + " is not " + kinds,
     );
   };
   const fits = async (what) =>
-    assert.deepEqual(
-      await page.evaluate(() =>
-        [
-          document.documentElement,
-          document.body,
-          ...document.querySelectorAll(
-            ".modal, .here-side, .here-bots button, .bot-desk, .bot-banner small, .bot-actions button, header, .transport, .transport button",
-          ),
-        ]
-          .filter(
-            (e) =>
-              e.scrollWidth > e.clientWidth + 1 ||
-              e.scrollHeight > e.clientHeight + 1,
-          )
-          .map((e) => e.className || e.tagName),
-      ),
-      [],
-      what,
-    );
+    assert.deepEqual(await page.evaluate(misfits), [], what);
   const views = async (what) => {
     for (const [w, h] of sizes) {
       await size(w, h);
@@ -72,7 +58,7 @@ export default async function check(t) {
       // The move just played stays in sight in the list of a bot game.
       assert.ok(
         await page.evaluate(() => {
-          const e = document.querySelector(".bot-log");
+          const e = document.querySelector(".match .scroller");
           return !e || e.scrollTop + e.clientHeight >= e.scrollHeight - 1;
         }),
         what + " ends at the last move at " + w,
@@ -91,57 +77,57 @@ export default async function check(t) {
   };
 
   // From a position in the middle of a review, against a real opponent.
-  await room("Library");
-  await page.locator(".game").filter({ hasText: "Arden" }).first().click();
-  await page.locator(".review-workspace").waitFor();
-  await page.locator(".moves .move").nth(8).click();
+  await room("Games");
+  await game("Cole");
+  await button("Start review").click();
+  await page.locator(".review .scroller .move").nth(8).click();
   await views("review");
-  await button("Play from here").click();
-  const sheet = page.locator(".here");
+  await button("Play on").click();
+  const sheet = page.getByRole("dialog", { name: "Play from here" }),
+    side = sheet.getByRole("group", { name: "Play as" }),
+    against = (name) =>
+      sheet.locator(".scroller .entry").filter({ hasText: name }).click();
   await sheet.waitFor();
-  assert.equal(await sheet.locator(".here-bots button").count(), 10);
+  assert.equal(await sheet.locator(".scroller .entry").count(), 11);
   // The side to move is chosen: Black, after White's fifth move.
-  assert.equal(
-    await sheet.locator(".here-colors [aria-pressed=true]").innerText(),
-    "Black",
-  );
-  await sheet.locator(".here-bots button").filter({ hasText: "Miso" }).click();
+  assert.equal(await side.locator("[aria-pressed=true]").innerText(), "Black");
+  await against("Miso");
   await views("sheet");
   // Escape closes the sheet, and the arrow keys do not reach the review.
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
   await legal();
-  await button("Return to main line").waitFor();
+  await button("Back to the game").waitFor();
   await button("Undo my move").waitFor();
   await views("line");
   // One move later in a line of its own it is White's turn.
-  await button("Play from here").click();
-  assert.equal(
-    await sheet.locator(".here-colors [aria-pressed=true]").innerText(),
-    "White",
-  );
-  await sheet.locator(".here-bots button").filter({ hasText: "Miso" }).click();
-  await sheet.getByRole("button", { name: "Black", exact: true }).click();
+  await button("Play on").click();
+  assert.equal(await side.locator("[aria-pressed=true]").innerText(), "White");
+  await against("Miso");
+  await side.getByRole("button", { name: "Black", exact: true }).click();
   await button("Play Miso").click();
   await myMove();
   await says("here");
   assert.equal((await log()).length, 11);
-  assert.equal(await page.locator(".bot-log [data-given]").count(), 10);
+  assert.equal(await page.locator(".scroller [data-given]").count(), 10);
   // Nothing of the student's to take back yet.
   assert.ok(await button("Take back").isDisabled());
   await shot("taken-up");
   await legal();
-  await page.locator(".bot-actions").getByText("Draw").waitFor();
+  await button("Draw").waitFor();
   await myMove();
   assert.equal((await log()).length, 13);
-  await button("Save & leave").click();
   // The review is at its end again: checkmate, and nothing to play from there.
-  assert.ok(await button("Play from here").isDisabled());
-  await page.locator(".moves .move").nth(8).click();
+  await room("Games");
+  await game("Cole");
+  await button("Start review").click();
+  await button("End").click();
+  assert.ok(await button("Play on").isDisabled());
+  await page.locator(".review .scroller .move").nth(8).click();
   // One game at a time.
-  await button("Play from here").click();
-  await text("Finish your game first").waitFor();
-  await text("Miso · 1700").waitFor();
+  await button("Play on").click();
+  const busy = page.getByRole("dialog", { name: "Finish your game first" });
+  await busy.getByText("Miso 1700").waitFor();
   await views("busy");
   await button("Resume game").click();
   await myMove();
@@ -150,10 +136,9 @@ export default async function check(t) {
   assert.equal((await log()).length, 11);
   await legal();
   await myMove();
-  await button("Resign").click();
-  await button("Confirm resignation").click();
+  await resign();
   await text("Miso won by resignation").waitFor();
-  await button("Review game").waitFor();
+  await button("Review").waitFor();
   const stored = await page.evaluate(async () => {
     const db = await new Promise((ok) => {
       const r = indexedDB.open("vesper", 1);
@@ -176,31 +161,39 @@ export default async function check(t) {
   // The same position again.
   await button("Rematch").click();
   await myMove();
-  assert.equal(await page.locator(".bot-log [data-given]").count(), 10);
-  await button("Change opponent").click();
+  assert.equal(await page.locator(".scroller [data-given]").count(), 10);
+  await button("Opponents").click();
   // A game that was taken up does not count on the ladder.
-  assert.equal(await page.locator(".tallies").count(), 0);
+  await button("Play Miso").waitFor();
+  assert.equal(await page.locator(".rivals .beaten, .rivals .next").count(), 0);
+  assert.equal(await page.getByText(/\d (won|lost|drawn)/).count(), 0);
 
   // From a board that was set up, with Black to move and no moves before.
-  await button("Import PGN").click();
-  await page
-    .locator("textarea")
-    .fill('[FEN "8/5k2/3r4/8/8/4R3/5PK1/8 b - - 3 41"]\n\n*');
-  await button("Import game").click();
-  await button("Play from here").click();
-  await sheet.getByRole("button", { name: "White", exact: true }).click();
+  const add = async (pgn) => {
+    await room("Games");
+    await button("Add games").click();
+    await page.getByLabel("PGN").fill(pgn);
+    await button("Add").click();
+  };
+  await add('[FEN "8/5k2/3r4/8/8/4R3/5PK1/8 b - - 3 41"]\n\n*');
+  await button("Play on").click();
+  await side.getByRole("button", { name: "White", exact: true }).click();
   await shot("sheet-endgame");
   await button("Play Miso").click();
   await myMove();
   assert.equal((await log())[0], "…");
-  assert.match(await page.locator(".bot-log").innerText(), /^41\./);
+  assert.equal(
+    await page.locator(".scroller .turn small").first().innerText(),
+    "41.",
+  );
   await shot("endgame");
-  // Home counts the moves as the board did.
+  // Home counts on from there.
   await room("Home");
-  assert.match(await page.locator(".resume").innerText(), /Miso\s+Move 41 /);
-  await room("Play bots");
+  await page.locator(".entry").filter({ hasText: "Miso" }).waitFor();
+  await page.getByText(/^Move 42\./).waitFor();
+  await button("Resume").click();
   await myMove();
-  await button("Change opponent").click();
+  await button("Opponents").click();
 
   // From here on the opponent moves when it is told to.
   await app.evaluate(({ ipcMain }) => {
@@ -218,11 +211,11 @@ export default async function check(t) {
     const late = performance.now() + moment;
     for (;;) {
       // A game that Black begins has an empty place in front.
-      const played = (await log()).filter((x) => x !== "…").length;
+      const seen = (await log()).filter((x) => x !== "…").length;
       const done = await app.evaluate(
-        (_, [move, view, played]) => {
+        (_, [move, view, seen]) => {
           const { asked } = globalThis;
-          if (asked?.moves.length !== played) return false;
+          if (asked?.moves.length !== seen) return false;
           globalThis.asked = undefined;
           asked.ok(
             move
@@ -237,14 +230,14 @@ export default async function check(t) {
           );
           return true;
         },
-        [move, view, played],
+        [move, view, seen],
       );
       if (done) return;
       assert.ok(performance.now() < late, "Nobody asked for " + move);
       await page.waitForTimeout(50);
     }
   };
-  const thinks = () => page.getByText(/ is thinking…$/).waitFor();
+  const thinks = () => status(/ is thinking…$/);
   const click = async (...squares) => {
     for (const s of squares) await square(s).click();
   };
@@ -259,7 +252,7 @@ export default async function check(t) {
     await page.mouse.up();
   };
   const red = () =>
-    page.locator(".bot-board .square").evaluateAll((all) =>
+    page.locator(".match .board .square").evaluateAll((all) =>
       all
         .filter((e) => e.style.backgroundImage.includes("184, 67, 63"))
         .map((e) => e.dataset.square)
@@ -267,9 +260,8 @@ export default async function check(t) {
     );
   const holds = (s) => square(s).locator(".piece").count();
   const mine = () => page.locator(".bot-player strong").last().innerText();
-  await page.locator(".rival-grid button").filter({ hasText: "Ember" }).click();
+  await opponent("Ember");
   await button("White").click();
-  await button("Time control").click();
   await button("5 min").click();
   await button("Play Ember").click();
   await click("e2", "e4");
@@ -293,16 +285,16 @@ export default async function check(t) {
   await views("premoves");
   const before = await mine();
   await bot("e7e5", 20);
-  await page.locator(".bot-log b").filter({ hasText: "Nf3" }).waitFor();
+  await played("Nf3");
   await thinks();
   assert.deepEqual(await log(), ["e4", "e5", "Nf3"]);
   // It cost no more than a tenth of a second.
   const secs = (s) => s.split(":").reduce((n, x) => n * 60 + +x, 0);
   assert.ok(secs(before) - secs(await mine()) <= 1, before);
   await bot("b8c6", 20);
-  await page.locator(".bot-log b").filter({ hasText: "Bc4" }).waitFor();
+  await played("Bc4");
   await bot("f8c5", 20);
-  await page.locator(".bot-log b").filter({ hasText: "O-O" }).waitFor();
+  await played("O-O");
   assert.deepEqual(await red(), ["d2", "d3"]);
   // A right click takes them back, and so does a click on an empty square.
   await square("h5").click({ button: "right" });
@@ -339,7 +331,6 @@ export default async function check(t) {
 
   // A draw offered right after a move is answered with the next one.
   await button("Draw").click();
-  await text("Offer a draw?").waitFor();
   await button("Offer draw").click();
   await text("Draw offered").waitFor();
   await shot("offered");
@@ -367,24 +358,22 @@ export default async function check(t) {
   await text("Draw by agreement").waitFor();
   await says("agree");
   await shot("agreed");
-  assert.equal(await button("Review game").count(), 1);
+  assert.equal(await button("Review").count(), 1);
 
   // With the chat off the answer is still there to see.
   await button("Rematch").click();
   await click("e2", "e4");
   await thinks();
-  await button("Chat on").click();
+  await button("Turn chat off").click();
   await button("Draw").click();
   await button("Offer draw").click();
   await bot("e7e5", 0);
   await text("Draw declined").waitFor();
-  await button("Resign").click();
-  await button("Confirm resignation").click();
+  await resign();
 
   // The same from the other side of the board, with a clock of one minute.
-  await button("Change opponent").click();
+  await button("Opponents").click();
   await button("Black").click();
-  await button("Time control").click();
   await button("1 min").click();
   await button("Play Ember").click();
   await bot("e2e4", 0);
@@ -397,37 +386,31 @@ export default async function check(t) {
   assert.deepEqual(await red(), ["c5", "e8", "f6", "f8", "g8"]);
   await shot("premoves-black");
   for (const m of ["g1f3", "f1c4", "d2d3"]) await bot(m, 0);
-  await page.locator(".bot-log b").filter({ hasText: "O-O" }).waitFor();
+  await played("O-O");
   assert.equal((await log()).length, 8);
   // When the opponent does not answer, nothing stays lined up.
   await click("d7", "d6");
   await bot("", 0);
-  await text("Game paused").waitFor();
+  await status("Game paused");
   assert.deepEqual(await red(), []);
-  await button("Retry bot move").click();
+  await button("Try again").click();
   await bot("c2c3", 0);
   await myMove();
-  await button("Resign").click();
-  await button("Confirm resignation").click();
+  await resign();
 
   // A pawn that is lined up for the last rank is a queen from then on.
-  await button("Import PGN").click();
-  await page
-    .locator("textarea")
-    .fill('[FEN "1r6/P4k2/8/8/8/8/5K2/8 b - - 0 40"]\n\n*');
-  await button("Import game").click();
-  await button("Play from here").click();
-  await sheet.getByRole("button", { name: "White", exact: true }).click();
+  await add('[FEN "1r6/P4k2/8/8/8/8/5K2/8 b - - 0 40"]\n\n*');
+  await button("Play on").click();
+  await side.getByRole("button", { name: "White", exact: true }).click();
   await button("Play Ember").click();
   await click("a7", "b8");
   await click("b8", "b3");
   assert.deepEqual(await red(), ["a7", "b3", "b8"]);
   await bot("f7g7", -900);
   await bot("g7g6", -900);
-  await page.locator(".bot-log b").filter({ hasText: "Qb3" }).waitFor();
+  await played("Qb3");
   assert.deepEqual(await log(), ["…", "Kg7", "axb8=Q", "Kg6", "Qb3"]);
-  await button("Resign").click();
-  await button("Confirm resignation").click();
+  await resign();
 
   // The review of a game that was taken up speaks of the moves played in it.
   const later = await page.evaluate(async () => {
@@ -452,19 +435,18 @@ export default async function check(t) {
     return s.report.rows.length - 24;
   });
   await page.reload();
-  await room("Library");
-  await page.locator(".game").first().click();
-  await page.locator(".sheet").waitFor();
+  await room("Games");
+  await game();
   const counted = await page
-    .locator(".sheet > button strong")
+    .locator(".tally button[aria-label]:not(.about):enabled")
     .allInnerTexts()
     .then((all) => all.reduce((n, x) => n + +x, 0));
   assert.equal(counted, later);
   // The moves from before it are in the list, without a verdict.
-  const given = page.locator(".moves .move[data-given]");
+  await button("Analysis").click();
+  const given = page.locator(".review .scroller .move[data-given]");
   assert.equal(await given.count(), 24);
   assert.equal(await given.locator(".badge").count(), 0);
-  await page.locator(".moves .move").nth(23).click();
+  await page.locator(".review .scroller .move").nth(23).click();
   await shot("taken-moves");
-  await shot("taken-review");
 }

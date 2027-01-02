@@ -1,177 +1,245 @@
-// The Time page: the clocks, the rushed mistakes and where they lead.
+// The Time page of the Progress room: the clocks, the rushed mistakes and
+// where they lead.
+import { misfits } from "../test-window.mjs";
 export const start = { season: true };
-export default async function check({
-  page,
-  room,
-  button,
-  shot,
-  size,
-  assert,
-}) {
-  const scroll = page.locator(".train-scroll"),
-    slips = page.locator(".time-slips button"),
-    speed = (name) => page.locator(".time-top button", { hasText: name }),
+// The first one is what the smallest window leaves for the page.
+const sizes = [
+  [1044, 681],
+  [1440, 900],
+  [1920, 1032],
+  [3440, 1392],
+];
+/** The rows of the page, and something that only this one says. */
+const topics = {
+  left: "Time left",
+  phase: "Time per move",
+  pace: "Mistakes by thinking time",
+  low: "under 10%",
+  rushed: "Rushed mistake",
+  longest: "Longest thinks",
+};
+export default async function check(t) {
+  const { page, room, button, shot, size, assert } = t;
+  const flat = (text) => text.replace(/\s+/g, " ").trim(),
+    line = async (at) => flat(await at.innerText()),
+    percent = (x) => Math.round(x * 100) + "%",
+    group = (name) => page.getByRole("group", { name, exact: true }),
+    speeds = group("Speed").getByRole("button"),
+    speed = (name) =>
+      group("Speed").getByRole("button", { name: RegExp("^" + name) }),
+    topic = (name) =>
+      group("Your clock").getByRole("button", { name: topics[name] }),
+    title = page.locator(".say h1"),
+    words = page.locator(".say p"),
+    plot = page.getByRole("slider", { name: "Move", exact: true }),
+    columns = (name) =>
+      page.getByRole("list", { name, exact: true }).getByRole("button"),
+    // A few rushed mistakes are on the page, all of them behind "Show all".
+    slips = page.locator(".examples button[aria-label]"),
+    dialog = page.getByRole("dialog", { name: "Rushed mistakes", exact: true }),
+    listed = dialog.locator(".entry"),
+    // The move on the board of a review, and who played.
+    now = page.locator('.scroller .move[aria-current="step"]'),
+    players = page.locator(".turn.names"),
     enter = async () => {
       await room("Progress");
-      await page.locator('.insights [data-tab="time"]').click();
+      await group("Progress")
+        .getByRole("button", { name: "Time", exact: true })
+        .click();
     };
-  /** A picture once the charts have drawn themselves, at the top or the end. */
-  const picture = async (what, end = false) => {
-    await scroll.evaluate((e, end) => e.scrollTo(0, end ? 9999 : 0), end);
-    await page.waitForFunction(() =>
-      // The coach never stops blinking.
-      document
-        .getAnimations()
-        .every(
-          (a) =>
-            a.playState !== "running" ||
-            a.effect.getComputedTiming().endTime === Infinity,
-        ),
-    );
-    // Nothing is wider than its card and no text is cut off. Only a long name
-    // ends in dots, and the flag of a lost game may lean over the next bars.
+  /** Everything is in sight, and only a long name of a person ends in dots. */
+  const whole = async (what) => {
+    assert.deepEqual(await page.evaluate(misfits), [], what);
     assert.deepEqual(
-      await page.evaluate(() =>
-        [...document.querySelectorAll(".time, .time *")]
-          .filter(
-            (e) =>
-              e instanceof HTMLElement &&
-              !e.closest(".diagram, .time-plot, .time-low, .time-name") &&
-              e.scrollWidth > e.clientWidth + 1 &&
-              e.clientWidth,
-          )
-          .map((e) => e.className + ": " + e.textContent.slice(0, 40)),
-      ),
+      await page
+        .locator(".entry > :is(b, .note)")
+        .evaluateAll((list) =>
+          list
+            .filter((e) => e.scrollWidth > e.clientWidth + 1)
+            .map((e) => e.textContent),
+        ),
       [],
-      what,
+      what + ": cut rows",
     );
-    assert.ok(
-      await scroll.evaluate((e) => e.scrollWidth <= e.clientWidth),
-      what + " scrolls sideways",
+    assert.doesNotMatch(
+      await page.locator(".stage").innerText(),
+      /NaN|undefined|Infinity/,
+      what,
     );
     await shot(what);
   };
-  await size(1394, 900);
+  /** And that whatever the size of the window, for each of these rows. */
+  const fits = async (what, names = []) => {
+    // A picture is not to show a column on its way.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const [w, h] of sizes) {
+      await size(w, h);
+      await page.waitForTimeout(150);
+      if (!names.length) await whole(what + "-" + w);
+      for (const name of names) {
+        if (await topic(name).isDisabled()) continue;
+        await topic(name).click();
+        await whole(what + "-" + name + "-" + w);
+      }
+    }
+    await size(1440, 900);
+    await page.emulateMedia({ reducedMotion: null });
+  };
+  const every = (what) => fits(what, Object.keys(topics));
+  await size(1440, 900);
   await enter();
   // It opens on the speed that was played most.
-  assert.deepEqual(await page.locator(".time-top button").allInnerTexts(), [
-    "Bullet\n1",
-    "Blitz\n19",
-    "Rapid\n10",
-    "All\n30",
+  await speed("Blitz").waitFor();
+  assert.deepEqual((await speeds.allInnerTexts()).map(flat), [
+    "Bullet 1",
+    "Blitz 19",
+    "Rapid 10",
+    "All 30",
   ]);
   assert.equal(await speed("Blitz").getAttribute("aria-pressed"), "true");
+  await topic("rushed").click();
   assert.equal(await slips.count(), 4);
-  await picture("usual");
-  const over = await scroll.evaluate((e) => e.scrollHeight - e.clientHeight);
-  assert.ok(over <= 0, "The usual window is too low by " + over);
-  await picture("usual-end", true);
+  await every("blitz");
   // The columns are as high as their numbers say, each against the tallest.
-  const columns = await page
-    .locator(".time-columns .me, .time-columns .foe")
-    .evaluateAll((list) =>
-      list.map((e) => [
-        parseInt(e.innerText),
-        e.querySelector("i").getBoundingClientRect().height,
-      ]),
-    );
-  assert.equal(columns.length, 6);
-  const tall = columns.reduce((a, b) => (b[1] > a[1] ? b : a));
-  for (const [percent, height] of columns)
-    assert.ok(
-      Math.abs(height / tall[1] - percent / tall[0]) < 0.05,
-      JSON.stringify(columns),
-    );
-  // The clock chart follows the mouse and the arrow keys.
-  const field = page.locator(".time-field"),
-    box = await field.boundingBox();
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
-  const middle = +(await field.getAttribute("aria-valuenow"));
-  assert.ok(middle > 10 && middle < 18, "Move " + middle);
-  await field.focus();
-  await page.keyboard.press("ArrowRight");
-  assert.equal(+(await field.getAttribute("aria-valuenow")), middle + 1);
-  await page.keyboard.press("Home");
-  assert.equal(await field.getAttribute("aria-valuenow"), "1");
-  await page.keyboard.press("End");
-  assert.equal(
-    await field.getAttribute("aria-valuenow"),
-    await field.getAttribute("aria-valuemax"),
+  await topic("pace").click();
+  const paces = columns("Mistakes by thinking time");
+  await paces.first().waitFor();
+  // Once they stand still.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running"),
   );
-  await scroll.evaluate((e) => e.scrollTo(0, 0));
-  await shot("hover");
-  await field.blur();
-  // Every size of the window, and every speed.
-  await size(1044, 681);
-  await picture("small");
-  await picture("small-end", true);
-  // The longest move and the longest name still fit.
-  await page.evaluate(() => {
-    for (const e of document.querySelectorAll(
-      ".time-slips b, .time-longest b, .time-name",
-    ))
-      e.lastChild.data = e.matches("b")
-        ? "103… dxe1=Q+"
-        : "A_name_as_long_as_they_get_30";
-  });
-  await picture("long");
-  await picture("long-end", true);
-  await speed("All").click();
-  await speed("Blitz").click();
-  await size(1920, 1080);
-  await picture("large");
+  const rates = await paces.evaluateAll((list) =>
+      list.map((e) => {
+        const high = (at) => e.querySelector(at).getBoundingClientRect().height,
+          [name, ...n] = e.title
+            .match(
+              /^(\w+), you (\d+) of (\d+) moves, opponents (\d+) of (\d+)$/,
+            )
+            .slice(1);
+        return {
+          name,
+          says: e.querySelector("small b").textContent,
+          wrong: n[0] + " of " + n[1],
+          me: [n[0] / n[1], high("i:not(.other)")],
+          foe: [n[2] / n[3], high("i.other")],
+        };
+      }),
+    ),
+    bars = rates.flatMap((r) => [r.me, r.foe]),
+    tall = bars.reduce((a, b) => (b[1] > a[1] ? b : a));
+  assert.equal(bars.length, 6);
+  for (const [rate, height] of bars)
+    assert.ok(
+      Math.abs(height / tall[1] - rate / tall[0]) < 0.05,
+      JSON.stringify(rates),
+    );
+  // The coach says both numbers of the one that is chosen.
+  for (const [i, { name, says, wrong, me, foe }] of rates.entries()) {
+    assert.equal(says, percent(me[0]));
+    await paces.nth(i).click();
+    assert.equal(await line(title), name + " moves " + says + " go wrong");
+    const told = await line(words);
+    assert.ok(
+      told.startsWith(wrong + ", with ") &&
+        told.endsWith(" for each. Your opponents: " + percent(foe[0]) + "."),
+      told,
+    );
+  }
+  // The clock chart follows the mouse and the arrow keys.
+  await topic("left").click();
+  const box = await plot.boundingBox(),
+    move = async () => +(await plot.getAttribute("aria-valuenow"));
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+  await page.locator(".tip").waitFor();
+  const middle = await move();
+  assert.ok(middle > 10 && middle < 18, "Move " + middle);
+  await plot.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await move(), middle + 1);
+  await page.keyboard.press("Home");
+  assert.equal(await move(), 1);
+  await page.keyboard.press("End");
+  assert.equal(await move(), +(await plot.getAttribute("aria-valuemax")));
+  await shot("pointer");
+  await plot.blur();
+  await page.mouse.move(5, 5);
+  // Every other speed.
   for (const name of ["Rapid", "All", "Bullet"]) {
     await speed(name).click();
-    await picture(name.toLowerCase());
-    assert.ok(!/NaN|undefined|Infinity/.test(await scroll.innerText()));
+    await every(name.toLowerCase());
   }
   // One bullet game is no habit.
-  await page.locator(".time-few", { hasText: "Two more games" }).waitFor();
-  assert.equal(await page.locator(".time-course, .time-paces").count(), 0);
+  for (const name of ["left", "phase", "pace"])
+    assert.ok(await topic(name).isDisabled(), name);
+  await topic("low").click();
+  await words.filter({ hasText: "Two more games" }).waitFor();
+  assert.equal(await page.locator(".plot, .columns").count(), 0);
   // Nothing moves for a person who asked for that.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speed("Rapid").click();
-  await page.locator(".time-course").waitFor();
-  assert.deepEqual(
-    await page.evaluate(() =>
-      document
-        .getAnimations()
-        .map((a) => a.animationName)
-        .filter((n) => n?.startsWith("time-")),
-    ),
-    [],
-  );
+  for (const name of Object.keys(topics)) {
+    await topic(name).click();
+    assert.deepEqual(
+      await page.evaluate(() =>
+        document
+          .getAnimations()
+          .map((a) => a.animationName || a.transitionProperty),
+      ),
+      [],
+      name,
+    );
+  }
   await page.emulateMedia({ reducedMotion: null });
-  await speed("Bullet").click();
-  await size(1044, 681);
-  await picture("bullet-small");
-  await size(1394, 900);
-  // A rushed mistake opens the game at that move.
+  // The list has every rushed mistake, and it opens the game at that move.
   await speed("All").click();
-  await button("Show all").click();
-  const count = +(await page.locator(".time-rushed em").innerText());
+  await topic("rushed").click();
+  const count = +(await topic("rushed").locator(".lead").innerText());
   assert.ok(count > 8);
-  assert.equal(await slips.count(), count);
-  await picture("all-open");
-  const name = await slips.nth(1).getAttribute("aria-label"),
-    san = name.match(/\s(\S+) against/)[1];
-  await slips.nth(1).click();
-  await page.locator(".move.on", { hasText: san }).first().waitFor();
+  await button("Show all").click();
+  assert.equal(await listed.count(), count);
+  await fits("all-open");
+  const second = listed.nth(1),
+    san = (await second.getAttribute("aria-label")).match(/\s(\S+) against/)[1];
+  await second.click();
+  assert.equal(await second.getAttribute("aria-current"), "true");
+  await dialog.getByRole("button", { name: "Open game", exact: true }).click();
+  await now.filter({ hasText: san }).waitFor();
   await shot("opened");
   // Practice asks for exactly these moves, the worst one first.
   await enter();
   await speed("Rapid").click();
-  const first = (await slips.first().getAttribute("aria-label")).split(
-    " against ",
+  await topic("rushed").click();
+  await button("Show all").click();
+  const asked = await listed.evaluateAll((list) =>
+    list.map((e) => e.getAttribute("aria-label")),
   );
-  await button("Practice").click();
-  await page.locator(".solve").waitFor();
-  await page.getByText(first[1]).first().waitFor();
-  await shot("practice");
-  // A bar of the lowest clocks leads to its game as well.
+  await page.keyboard.press("Escape");
+  await button("Practice " + asked.length).click();
+  for (const [i, name] of asked.entries()) {
+    const [, move, foe] = name.match(/(\d+\.(?:\.\.)? \S+) against (.+)$/);
+    await page
+      .locator(".told", { hasText: `You played ${move} against ${foe}.` })
+      .waitFor();
+    assert.equal(
+      await line(
+        group("Ways to train").getByRole("button", { name: "Your mistakes" }),
+      ),
+      "Your mistakes " + (asked.length - i) + " left",
+    );
+    if (!i) await shot("practice");
+    await button("Solution").click();
+    await button("Next").click();
+  }
+  await page.getByRole("heading", { name: "All done", exact: true }).waitFor();
+  // A column of the lowest clocks leads to its game as well.
   await enter();
-  await page.locator(".time-low button").first().click();
-  await page.locator(".move.on").first().waitFor();
+  await topic("low").click();
+  const lows = columns("Lowest clock"),
+    whose = async (at) => (await at.getAttribute("aria-label")).split(",")[0],
+    oldest = await whose(lows.first());
+  await lows.first().click();
+  await players.filter({ hasText: oldest }).waitFor();
+  await now.waitFor();
   /**
    * Changes the saved games and starts the window again: into games against a
    * bot, into one reviewed game without a mistake among many, into games
@@ -209,37 +277,72 @@ export default async function check({
       db.close();
     }, what);
     await page.reload();
-    await page.locator(".home").waitFor();
+    await page.locator(".stage").waitFor();
     await enter();
   };
   // A bot is no opponent to be held against.
   await change("bots");
-  await page.locator(".time-course").waitFor();
-  assert.equal(await page.locator(".time .foe").count(), 0);
-  await picture("bots");
-  await picture("bots-end", true);
+  await plot.waitFor();
+  for (const name of Object.keys(topics)) {
+    await topic(name).click();
+    assert.equal(
+      await page.locator(".trend.foe, .columns .other").count(),
+      0,
+      name,
+    );
+    for (const at of [page.locator(".say"), group("Your clock")])
+      assert.doesNotMatch(await at.innerText(), /opponent/i, name);
+  }
+  await every("bots");
+  // The longest move and the longest name still fit.
+  const long = () =>
+    page.evaluate(() => {
+      const write = (css, end, text) => {
+        for (const e of document.querySelectorAll(css)) e[end].data = text;
+      };
+      const [number, san] = ["103...", "dxe1=Q+"],
+        name = "A_name_as_long_as_they_get_30";
+      write(".examples span > i", "firstChild", number);
+      write(".examples span:has(> i)", "lastChild", san);
+      write(".say h1", "firstChild", number + " " + san);
+      write(".say h1 > small", "lastChild", name);
+      write(".over .entry > b", "lastChild", number + " " + san);
+      write(".over .entry > .flow", "lastChild", name);
+    });
+  await topic("longest").click();
+  await long();
+  await fits("long-think");
+  await topic("rushed").click();
+  await button("Show all").click();
+  await long();
+  await fits("long-list");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await fits("long-rushed");
   // One review is too little for a word of praise.
   await change("one");
-  await page.locator(".time-few .ring", { hasText: "1/3" }).waitFor();
-  await picture("one-review");
+  await topic("rushed").click();
+  assert.equal(await line(topic("rushed")), "Rushed mistakes 1 of 3 reviewed");
+  assert.match(await line(words), /^Review these games /);
+  await every("one-review");
   await change("reviews");
-  await page.locator(".time-course").waitFor();
-  assert.equal(await page.locator(".time-paces, .time-longest").count(), 0);
-  await page.locator(".time-few .ring", { hasText: "0/3" }).waitFor();
-  await picture("no-reviews");
+  await plot.waitFor();
+  for (const name of ["pace", "longest"])
+    assert.ok(await topic(name).isDisabled(), name);
+  assert.equal(await line(topic("rushed")), "Rushed mistakes 0 of 3 reviewed");
+  await every("no-reviews");
   // The button leads to the newest of these games, not to the last one seen.
-  const newest = (
-    await page.locator(".time-low button").last().getAttribute("aria-label")
-  ).split(",")[0];
-  await page.locator(".time-few .primary").click();
-  await page.locator(".player", { hasText: newest }).first().waitFor();
+  await topic("low").click();
+  const newest = await whose(lows.last());
+  assert.notEqual(newest, oldest);
+  await button("Review").click();
+  await players.filter({ hasText: newest }).waitFor();
   await shot("review");
-  await enter();
   await change("clocks");
-  await page.locator(".time-none").waitFor();
-  await shot("no-clocks");
-  await size(1044, 681);
-  await shot("no-clocks-small");
+  await page
+    .getByRole("heading", { name: "Play a game with a clock", exact: true })
+    .waitFor();
+  await fits("no-clocks");
   await button("Play a bot").click();
-  await page.locator(".time-none").waitFor({ state: "detached" });
+  await page.locator(".stage.rivals").waitFor();
 }

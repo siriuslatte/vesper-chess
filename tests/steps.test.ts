@@ -103,3 +103,41 @@ test("the coach counts only earlier games", () => {
   assert.equal(remember([], games[0], games[0].rows[0], history0), undefined);
   assert.equal(growth(games.slice(0, 1), games[0] as Now), "");
 });
+test("slips from before a game was taken up again do not count", () => {
+  const g = games.findLast((g) => growth(games, g).includes("again here"))!;
+  assert.ok(g, "a game repeats what went wrong before");
+  assert.equal(growth(games, { ...g, from: g.rows.length }), "");
+  // The coach counts within the game in the same way.
+  const { id, p, r, story } = walks.find((x) =>
+      /^That’s the .* in this game\./.test(x.story.tip || ""),
+    )!,
+    s = studies.find((s) => id.startsWith(s.id + "/"))!,
+    { history } = mainTrace(parseGames(s.pgn)[0]),
+    you = r.white ? "white" : "black",
+    { rows } = s.report!;
+  assert.equal(talk({ p, r, you, rows, history }).tip, story.tip);
+  const { tip } = talk({ p, r, you, rows, history, from: r.i });
+  assert.ok(tip);
+  assert.doesNotMatch(tip, /in this game/);
+});
+test("where the known moves end, the plan is a step of its own", () => {
+  const x = walks.find((x) => x.r.label === "Book")!,
+    plan = "Castle early, then build with c3 and d4.",
+    story = talk({ p: x.p, r: x.r, you: "white", plan });
+  assert.ok(!story.why.includes(plan));
+  const list = steps(x.p, x.r, story);
+  assert.deepEqual(
+    list.map((s) => [s.name, s.text]),
+    [
+      ["The opening", story.why],
+      ["The plan", plan],
+    ],
+  );
+  // Neither takes the board anywhere, so nothing points at a move either.
+  assert.deepEqual(
+    list.map((s) => pointer(s, x.r)),
+    [undefined, undefined],
+  );
+  // The other known moves are said in one go.
+  assert.deepEqual(steps(x.p, x.r, x.story), []);
+});

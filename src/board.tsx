@@ -4,13 +4,14 @@ import type { Board as Grid } from "chessops/board";
 import { makeBoardFen, makePiece } from "chessops/fen";
 import { parseSquare } from "chessops/util";
 import { Piece, type Theme } from "./art";
-import { legal, sq } from "./game";
+import { INITIAL_FEN, legal, position, sq } from "./game";
 import { slides } from "./slides";
 import { listener, pieces } from "./hear";
 import { sound } from "./sound";
 import { arrow } from "./arrow";
 import { begins, read, typable } from "./typing";
-import { Badge } from "./badge";
+import { Badge, colorOf } from "./badge";
+import "./board.css";
 /** What an arrow is about: the better move, a threat, an idea or your own. */
 export type Tone = "best" | "threat" | "idea" | "own";
 const tones: Record<Tone, string> = {
@@ -108,10 +109,24 @@ function useTyping(
     now.current = to;
     show(to);
   };
+  // A whole move is played with its last letter. An Enter right behind it still
+  // belongs to the move, and not to the yellow thing of the room.
+  const sent = useRef(-Infinity);
   function enter(uci: string) {
     set("");
+    sent.current = performance.now();
     send(uci);
   }
+  useEffect(() => {
+    const late = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || performance.now() - sent.current > 700) return;
+      sent.current = -Infinity;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", late, true);
+    return () => window.removeEventListener("keydown", late, true);
+  }, []);
   useLayoutEffect(() => {
     if (!open) {
       if (now.current) set("");
@@ -192,6 +207,18 @@ export function Board({
   const [selected, select] = useState(""),
     [draw, setDraw] = useState<string[]>([]),
     [promotion, promote] = useState<string[]>([]);
+  // Escape puts the pawn back, and nothing else in the room hears it.
+  useEffect(() => {
+    if (!promotion.length) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      promote([]);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [promotion]);
   const start = useRef({ s: "", x: 0, y: 0, button: 0 });
   const [drag, setDrag] = useState<{
     s: string;
@@ -357,24 +384,26 @@ export function Board({
             (m) => m.slice(2, 4) === s,
           );
         const isLast = last?.slice(2, 4) === s;
-        const flat = (c: string) => "linear-gradient(" + c + "," + c + ")";
         const wash =
           s === (drag?.s ?? selected)
-            ? flat("#4ba8a394")
+            ? "#f2c84bbf"
             : lined.has(s)
-              ? flat("#b8433fb3")
+              ? "#b8433fb3"
               : marks.includes(s) || draw.includes(s)
-                ? flat("#e174578c")
+                ? "#d5524ca8"
                 : pos?.isCheck() && pos.board.kingOf(pos.turn) === n
-                  ? "radial-gradient(circle, #e3534c 22%, #e3534c80 58%, #e3534c26 80%)"
-                  : last?.startsWith(s) || isLast
-                    ? flat("#edb84d80")
-                    : "";
+                  ? "#d5524ca8"
+                  : isLast && badge
+                    ? colorOf(badge) + "a8"
+                    : last?.startsWith(s) || isLast
+                      ? "#f2c84b85"
+                      : "";
         const own = piece && all.some((m) => m.startsWith(s));
         return (
           <div
             className={
-              "square" +
+              "square " +
+              t +
               (own ? " own" : "") +
               (drag?.over === s && hint ? " over" : "") +
               (drag?.s === s ? " lifted" : "")
@@ -382,14 +411,12 @@ export function Board({
             data-square={s}
             key={s}
             style={{
-              backgroundColor: theme[t],
               backgroundImage: [
-                wash,
+                wash && "linear-gradient(" + wash + "," + wash + ")",
                 theme.images[t] && "url(" + theme.images[t] + ")",
               ]
                 .filter(Boolean)
                 .join(","),
-              color: dark ? theme.light : theme.dark,
             }}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -404,7 +431,7 @@ export function Board({
           >
             {i % 8 === 0 && <small>{s[1]}</small>}
             {i >= 56 && <small className="file">{s[0]}</small>}
-            {piece && <Piece k={makePiece(piece)} theme={theme} board />}
+            {piece && <Piece k={makePiece(piece)} theme={theme} />}
             {hint && <span className={piece ? "capture" : "dot"} />}
             {badge && isLast && <Badge name={badge} />}
           </div>
@@ -428,7 +455,14 @@ export function Board({
         })}
       </svg>
       {drag && grid.get(parseSquare(drag.s)!) && (
-        <div className="drag" style={{ left: drag.x, top: drag.y }}>
+        <div
+          className="drag"
+          style={{
+            left: drag.x,
+            top: drag.y,
+            width: root.current!.clientWidth / 8,
+          }}
+        >
           <Piece k={makePiece(grid.get(parseSquare(drag.s)!)!)} theme={theme} />
         </div>
       )}
@@ -441,9 +475,16 @@ export function Board({
           {typed.names.join(" · ") || typed.text}
         </div>
       )}
-      {!!promotion.length && <div className="dim" />}
       {!!promotion.length && (
-        <div className="promotion">
+        <div className="dim" onPointerDown={() => promote([])} />
+      )}
+      {!!promotion.length && (
+        // The choice stands on the file of the pawn.
+        <div
+          className="promotion"
+          data-low={(promotion[0][3] === "8") === flip || undefined}
+          style={{ left: (xy(promotion[0].slice(2, 4))[0] - 0.5) * 12.5 + "%" }}
+        >
           {promotion.map((m) => (
             <button
               key={m}
@@ -458,12 +499,19 @@ export function Board({
               />
             </button>
           ))}
-          <button onClick={() => promote([])}>×</button>
+          <button aria-label="Cancel" onClick={() => promote([])}>
+            ×
+          </button>
         </div>
       )}
     </div>
   );
 }
+const beginning = position(INITIAL_FEN);
+/** Where every game begins, for a page that has nothing to show yet. */
+export const Beginning = ({ theme }: { theme: Theme }) => (
+  <Board grid={beginning.board} pos={beginning} theme={theme} flip={false} />
+);
 export function Diagram({
   p,
   theme,
@@ -486,12 +534,12 @@ export function Diagram({
         return (
           <span
             key={n}
+            className={(n + (n >> 3)) % 2 ? "light" : "dark"}
             style={{
-              backgroundColor: (n + (n >> 3)) % 2 ? theme.light : theme.dark,
               backgroundImage: marks.includes(sq(n))
-                ? "linear-gradient(#e17457b3,#e17457b3)"
+                ? "linear-gradient(#d5524ca8,#d5524ca8)"
                 : last?.startsWith(sq(n)) || last?.slice(2, 4) === sq(n)
-                  ? "linear-gradient(#edb84d80,#edb84d80)"
+                  ? "linear-gradient(#f2c84b85,#f2c84b85)"
                   : undefined,
             }}
           >

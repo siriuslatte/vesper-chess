@@ -128,7 +128,9 @@ export function named(all: Named[], sans: string[]) {
       best = o;
   return best;
 }
-export const familyOf = (name: string) => name.split(/[:,]/)[0];
+export const familyOf = (name: string) => name.split(/[:,]| · /)[0];
+/** The name of an opening on the screen. The data has typewriter apostrophes. */
+export const spelled = (name: string) => name.replaceAll("'", "’");
 export const drillOf = (o: Named, side: Side): Drill => ({
   id: side + ":" + o.sans.join(" "),
   family: familyOf(o.name),
@@ -139,14 +141,19 @@ export const drillOf = (o: Named, side: Side): Drill => ({
 const begins = (sans: string[], root: string[]) =>
   root.every((x, i) => clean(sans[i] || "") === clean(x));
 /** Whether a named line belongs to a course. */
-export const covers = (c: Course, o: { name: string; sans: string[] }) =>
-  begins(o.sans, c.root.split(" ")) &&
-  c.match.some(
-    (n) =>
-      o.name === n ||
-      [":", ","].some((x) => o.name.startsWith(n + x)) ||
-      (n.includes(":") && o.name.startsWith(n)),
+export const covers = (c: Course, o: { name: string; sans: string[] }) => {
+  // A line that goes on from a name has its next move behind it.
+  const [name] = o.name.split(" · ");
+  return (
+    begins(o.sans, c.root.split(" ")) &&
+    c.match.some(
+      (n) =>
+        name === n ||
+        [":", ","].some((x) => name.startsWith(n + x)) ||
+        (n.includes(":") && name.startsWith(n)),
+    )
   );
+};
 /** The closest course for a line, whose plans the coach can repeat. */
 export const courseOf = (o: { name: string; sans: string[] }, side: Side) =>
   courses

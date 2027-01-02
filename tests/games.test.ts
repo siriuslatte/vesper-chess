@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { exercisesIn, mine, seconds } from "../src/games";
 import { slips } from "../src/mistakes";
+import type { Study } from "../src/store";
 import { season, STUDENT } from "./season";
 const book = Array.from("abcde", (k) =>
   readFileSync("assets/" + k + ".tsv", "utf8").trim(),
@@ -63,6 +64,16 @@ test("a pasted game counts on the day it was played", () => {
   assert.equal(dated('[Date "2019.03.01"]', { source }), added);
   const match = { bot: "otter", side: one.own, result: "1-0" };
   assert.equal(dated('[Date "2019.03.01"]', { match }), added);
+});
+test("a game changes sides when the student says so", () => {
+  const { own, source, ...game } = season()[0],
+    s: Study = { ...game, id: "claimed" };
+  assert.equal(mine([s], "", book).length, 0);
+  for (const side of ["White", "Black"] as const) {
+    // The app writes it into the same game.
+    s.own = side;
+    assert.equal(mine([s], "", book)[0].white, side === "White");
+  }
 });
 test("exercises are known in every game, however many there are", () => {
   const items = season(),

@@ -123,6 +123,12 @@ test("mates have rules of their own", () => {
   assert.equal(into(6, -400), "Inaccuracy");
   assert.equal(into(6, -900), "Good");
   assert.equal(into(5, 0), "Blunder");
+  // One mate on the spot is as good as another, a slower one is not.
+  assert.equal(case_(line({ mate: 1 }), line({ mate: 1 }, "a2a3")), "Best");
+  assert.equal(
+    case_(line({ mate: 1 }), line({ mate: 3 }, "a2a3")),
+    "Excellent",
+  );
 });
 test("the same loss weighs more for a stronger player", () => {
   const r = {

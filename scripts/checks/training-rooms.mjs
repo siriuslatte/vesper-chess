@@ -1,6 +1,7 @@
 // The exercises made from the student's own games: pieces that hang, tactic or
 // not, endgames to play out, their openings, their learned lines and an
 // opponent who leaves one of them.
+import { misfits } from "../test-window.mjs";
 const puzzles = [
   ["7k/6bp/4K3/4P3/8/p4r2/8/B1R5 b - - 1 56", "f3b3 c1c8 g7f8 c8f8"],
   ["2q5/kp4p1/p6p/P1b5/3n2P1/8/3BQP1P/R5K1 w - - 0 29", "e2c4 d4f3 g1g2 f3d2"],
@@ -49,9 +50,9 @@ export const start = {
 };
 const sizes = [
   [1044, 681],
-  [1366, 700],
-  [1920, 1080],
-  [1394, 900],
+  [1440, 900],
+  [1920, 1032],
+  [3440, 1392],
 ];
 export default async function check({
   page,
@@ -62,40 +63,40 @@ export default async function check({
   size,
   assert,
 }) {
-  /** Nothing scrolls the page, and no button is cut off. */
+  const group = (name) => page.getByRole("group", { name, exact: true }),
+    mode = (name) =>
+      group("Ways to train").locator(".entry", { hasText: name }),
+    /** A square of the wall in the openings. */
+    tile = (id) => page.locator(".courses > [data-tile=" + id + "]"),
+    title = page.locator(".say h1"),
+    says = (text) => page.locator(".say h1", { hasText: text }).waitFor();
+  /** Everything is in sight, whatever the size of the window. */
   const fits = async (what) => {
     for (const [w, h] of sizes) {
       await size(w, h);
       await page.waitForTimeout(150);
-      assert.deepEqual(
-        await page.evaluate(() => [
-          document.documentElement.scrollHeight > innerHeight + 1,
-          [
-            ...document.querySelectorAll(
-              ".lesson-actions, .lesson-actions button, .openings-head, .modes.extra .mode, .scan-ask button, .about-head, .my-openings > button",
-            ),
-          ]
-            .filter((e) => e.scrollWidth > e.clientWidth + 1)
-            .map((e) => e.className + ": " + e.textContent.slice(0, 50)),
-        ]),
-        [false, []],
-        what + " at " + w + " x " + h,
-      );
+      assert.deepEqual(await page.evaluate(misfits), [], what + " at " + w);
       await shot(what + "-" + w);
     }
+    await size(1440, 900);
   };
-  const mode = (name) => page.locator(".mode").filter({ hasText: name });
   await room("Puzzles");
   await mode("What hangs here?").waitFor();
+  // The list stands there while the first puzzle is still on its way.
+  await page.locator("[data-task]").waitFor();
   await fits("puzzles");
-  // A round: a square where nothing hangs, then giving up on the rest.
+  // A round begins with a click on the board. Giving up shows what hangs.
   await mode("What hangs here?").click();
   await page.locator(".vision-start").click();
+  await page.locator("[data-drill=hangs][data-phase=run]").waitFor();
   const spot = page.locator("[data-drill=hangs]"),
+    hanging = page.locator("[data-square][data-mark=here]"),
     first = await spot.getAttribute("data-spot");
   assert.match(first, /^season-/, "from the student's own games");
-  await button("I see no more").click();
-  assert.ok((await page.locator(".vision-layer .here").count()) >= 1);
+  assert.equal(await hanging.count(), 0);
+  await button("Solution").click();
+  await page.locator("[data-phase=told]").waitFor();
+  assert.ok((await hanging.count()) >= 1);
   assert.match(
     await page.locator(".say p").innerText(),
     /^(Your|Their) \w+ on [a-h][1-8] /,
@@ -103,49 +104,62 @@ export default async function check({
   await fits("hangs");
   await button("Next").click();
   assert.notEqual(await spot.getAttribute("data-spot"), first);
-  await button("All exercises").click();
+  await page.getByTitle("All exercises").click();
   // Tactic or not: ten positions, whatever the answers are.
   await mode("Tactic or not?").click();
-  const quiz = page.locator("[data-drill=tactic]");
-  await quiz.waitFor();
+  await page.locator("[data-drill=tactic]").waitFor();
   await fits("tactic");
   for (let i = 0; ; i++) {
     assert.ok(i <= 12);
-    await button("Nothing").click();
+    await button("Nothing here").click();
     await page.locator("[data-phase=told]").waitFor();
     assert.ok((await page.locator(".say p").innerText()).length > 10);
     await button("Next").click();
     if (await page.locator("[data-phase=over]").count()) break;
   }
-  assert.match(await page.locator(".scan-total").innerText(), /^\d+\s+of \d+$/);
-  await shot("tactic-over");
+  assert.match(await title.innerText(), /^\d+\s+of \d+$/);
+  await fits("tactic-over");
   // An endgame of an own game.
-  await room("Endgames");
+  await room("Learn");
+  await button("Endgames").click();
+  await group("Kind")
+    .getByRole("button", { name: "Yours", exact: true })
+    .click();
   const own = page.locator("[data-own]");
   await own.first().waitFor();
-  await shot("own-endgames");
+  const all = await own.count();
+  await fits("own-endgames");
+  // The first one stands on the board already, so one click opens it.
+  assert.equal(await own.first().getAttribute("aria-current"), "true");
   await own.first().click();
-  await page
-    .locator(".say h3")
-    .getByText(/to (win|draw)$/)
-    .waitFor();
+  await says(/to (win|draw)$/);
   assert.match(
-    await page.locator(".endgame-beside .puzzle-standing").innerText(),
-    /^Your games\s+0 \/ \d+/,
+    await page
+      .locator(".endgames .entry", { hasText: "Your games" })
+      .innerText(),
+    RegExp("^0 of " + all + "\\s+Your games$"),
   );
   await fits("own-endgame");
   // The openings they play, and the line they learned.
-  await room("Openings");
-  assert.ok((await page.locator(".my-openings > button").count()) >= 1);
-  assert.equal(await page.locator(".courses > button").count(), 13);
+  await room("Learn");
+  await button("Openings").click();
+  await tile("played").waitFor();
+  const squares = await page
+    .locator(".courses > button")
+    .evaluateAll((all) => all.map((e) => e.dataset.tile));
+  assert.deepEqual(squares.slice(13), ["all", "played", "lines"]);
   await fits("openings");
-  await page.locator(".lines-button").click();
+  await tile("played").click();
+  assert.ok((await group("You play these").getByRole("button").count()) >= 1);
+  await fits("played");
+  await tile("lines").click();
   const known = page.locator(".my-lines button");
   assert.equal(await known.count(), 1);
-  assert.match(await known.innerText(), /Italian Game[\s\S]*Due now/);
-  await shot("lines");
+  assert.match(await known.innerText(), /Italian Game[\s\S]*Today/);
+  await fits("lines");
   await known.click();
-  await button("Surprise me").waitFor();
+  // Nobody answers for the masters here, so the page says that as well.
+  await page.getByText("No connection.", { exact: true }).waitFor();
   await fits("opening");
   await button("Surprise me").click();
   const ply = Number(await page.locator("[data-ply]").getAttribute("data-ply"));
@@ -166,9 +180,6 @@ export default async function check({
   ];
   for (let i = Math.max(0, ply - 4); i < ply; i++)
     if (i % 2 === 0) await move(moves[i]);
-  await page
-    .locator(".say h3")
-    .getByText(/leaves your line with/)
-    .waitFor();
+  await says("leaves your line with");
   await fits("surprise");
 }

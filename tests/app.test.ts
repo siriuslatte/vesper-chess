@@ -24,7 +24,7 @@ import {
   unknown,
   wish,
 } from "../src/student";
-import { read } from "../src/tactics";
+import { read, record, today } from "../src/tactics";
 import { knownInParts, knownPositions, type Tree } from "../src/theory";
 import { opening } from "../src/review";
 import { parseGames } from "../src/game";
@@ -200,7 +200,8 @@ test("reviews wait for a student who plays or solves, not for an empty chair", (
   assert.ok(!occupied({ ...x, playing: false }));
   assert.ok(!occupied({ ...x, now: 1000 + AWAY }));
   assert.ok(occupied({ ...x, room: "puzzles", playing: false }));
-  assert.ok(!occupied({ ...x, room: "home" }));
+  assert.ok(occupied({ ...x, room: "home" }));
+  assert.ok(!occupied({ ...x, room: "home", playing: false }));
   assert.ok(!occupied({ ...x, room: "review" }));
 });
 const book = Array.from("abcde", (k) =>
@@ -255,11 +256,22 @@ test("the coach asks a new student only, and remembers the answers", () => {
     goal: "tactics",
   });
   assert.deepEqual(readStudent("[broken"), {});
-  assert.equal(greet("Good morning", { name: "Arden" }), "Good morning, Arden");
-  assert.equal(greet("Still up?", { name: "Arden" }), "Still up, Arden?");
-  assert.equal(greet("Still up?", {}), "Still up?");
+  assert.equal(
+    greet("Done for today", { name: "Arden" }),
+    "Done for today, Arden",
+  );
+  assert.equal(greet("Done for today", {}), "Done for today");
   assert.equal(read(firstPuzzles(null, { level: "new" })!).rating, 600);
   assert.equal(read(firstPuzzles(null, { level: "new" }, 1512)!).rating, 1500);
+  // The first day counts from there and not from the usual 1200.
+  const one = { id: "x", fen: "", moves: [], rating: 700, themes: [] },
+    solved = record(read(firstPuzzles(null, { level: "new" })!), one, true);
+  assert.ok(solved.rating > 600);
+  assert.equal(today(solved)!.change, solved.rating - 600);
+  assert.equal(
+    today(read(JSON.stringify(solved)))!.change,
+    solved.rating - 600,
+  );
   assert.equal(firstPuzzles("{}", { level: "new" }), undefined);
   assert.equal(firstPuzzles(null, {}), undefined);
   assert.equal(wish({ goal: "games" }), undefined);

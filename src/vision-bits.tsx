@@ -1,10 +1,12 @@
-// What the rounds of board vision have in common.
-import { useEffect, useRef, type ReactNode } from "react";
+// What the drills have in common: "What hangs here?", "Tactic or not?" and the
+// rounds of Board vision.
+import { useRef, type ReactNode } from "react";
 import { Icon, type Theme as Skin } from "./art";
-import { Guide } from "./coach";
-import { isLight, type Sight } from "./vision";
+import { Columns, Squares } from "./chart";
+import { Track, type Mark } from "./kit";
+import type { Sight } from "./vision";
+import "./drills.css";
 export type RoundProps = {
-  title: string;
   sight: Sight;
   skin: Skin;
   /** The board is seen from the black side. */
@@ -13,167 +15,206 @@ export type RoundProps = {
   finish: (score: number) => void;
   leave: () => void;
   again: () => void;
+  /** The rows of all exercises. */
+  list: ReactNode;
 };
-/** The name of a square on its own color. */
-export function Tile({
-  square,
-  skin,
-  ok,
+/**
+ * A field of ink with a number in it, as long as there is something left of
+ * it, and another number beside it.
+ */
+export const Gauge = ({
+  share,
+  low,
+  still,
+  small,
+  beside,
   children,
 }: {
-  square: string;
-  skin: Skin;
-  ok?: boolean;
-  children?: ReactNode;
+  /** How much is left. */
+  share: number;
+  /** Nearly nothing is. */
+  low?: boolean;
+  /** It stands still for a while. */
+  still?: boolean;
+  /** Half as high. */
+  small?: boolean;
+  beside: ReactNode;
+  children: ReactNode;
+}) => (
+  <div
+    className="gauge"
+    data-small={small || undefined}
+    data-low={low || undefined}
+    data-still={still || undefined}
+  >
+    <div>
+      <b>{children}</b>
+      <span>
+        <i style={{ width: 100 * share + "%" }} />
+      </span>
+    </div>
+    <p>{beside}</p>
+  </div>
+);
+/** The clock of a round and the points so far. */
+export function Clock({
+  left,
+  of,
+  score,
+  unit,
+  ...look
+}: {
+  /** In milliseconds, as the whole round. */
+  left: number;
+  of: number;
+  /** Nothing before it begins. */
+  score?: number;
+  /** What is counted, for one of them. */
+  unit: string;
+  still?: boolean;
+  small?: boolean;
 }) {
-  const light = isLight(square);
+  const rest = Math.ceil(left / 1000);
   return (
-    <span
-      className={"vision-tile" + (ok === false ? " missed" : "")}
-      style={{
-        backgroundColor: light ? skin.light : skin.dark,
-        color: light ? "#2c3327" : "#f6f8ef",
-      }}
+    <Gauge
+      {...look}
+      share={left / of}
+      low={rest <= 10}
+      beside={
+        score !== undefined && (
+          <>
+            <b data-score={score}>{score}</b> {unit + (score === 1 ? "" : "s")}
+          </>
+        )
+      }
     >
-      {square}
-      {children}
+      <span role="timer">
+        {Math.floor(rest / 60) + ":" + String(rest % 60).padStart(2, "0")}
+      </span>
+    </Gauge>
+  );
+}
+/** What is asked or played, large enough to read it beside the board. */
+export const Call = ({
+  before,
+  children,
+}: {
+  before?: string;
+  children: string;
+}) => (
+  <h1 className="call">
+    {before}
+    <span className="vision-call" role="status">
+      <b>{children}</b>
     </span>
-  );
-}
-/** A word across the board. */
-export function Call({ text, next }: { text: string; next?: string }) {
+  </h1>
+);
+/** How it went so far, ten at a time. */
+export function Results({
+  marks,
+  size = Infinity,
+  now,
+}: {
+  marks: boolean[];
+  /** How many there are, when that is known. */
+  size?: number;
+  /** The next one is on the board. */
+  now: boolean;
+}) {
+  const at = marks.length - +!now,
+    from = 10 * Math.floor(Math.max(0, Math.min(at, size - 1)) / 10),
+    list = Array.from({ length: Math.min(10, size - from) }, (_, i): Mark => {
+      const ok = marks[from + i];
+      return ok
+        ? "right"
+        : ok === false
+          ? "wrong"
+          : now && from + i === at
+            ? "now"
+            : "";
+    });
   return (
-    <div className="vision-call" role="status">
-      <b>{text}</b>
-      {next && <span aria-hidden>{next}</span>}
-    </div>
-  );
-}
-export function Title({ title, leave }: { title: string; leave: () => void }) {
-  return (
-    <div className="lesson-title">
-      <button title="All exercises" onClick={leave}>
-        <Icon name="back" />
-      </button>
-      <h2>{title}</h2>
-    </div>
-  );
-}
-export function Figures({ list }: { list: [string, ReactNode][] }) {
-  return (
-    <div className="outcome">
-      {list.map(([name, value]) => (
-        <div key={name}>
-          <small>{name}</small>
-          <b>{value}</b>
-        </div>
-      ))}
-    </div>
+    <Track
+      marks={list}
+      label={marks.filter(Boolean).length + " of " + marks.length + " right"}
+    >
+      {(i) =>
+        list[i] === "right" ? (
+          <Icon name="check" />
+        ) : (
+          list[i] === "wrong" && <Icon name="close" />
+        )
+      }
+    </Track>
   );
 }
 const cheers = ["Well done.", "Good round.", "Nice work."];
-export function Verdict({
-  best,
-  none,
-  text,
-}: {
-  best: boolean;
-  /** Not one answer was right. */
-  none: boolean;
-  text: string;
-}) {
+/** What the coach says to a result. */
+export function useVerdict(best: boolean, none: boolean) {
   const cheer = useRef(cheers[Math.floor(Math.random() * 3)]).current;
-  return (
-    <div className="say">
-      <Guide mood={best ? "happy" : "calm"} />
-      <div>
-        <h3>{best ? "Your best yet!" : none ? "Not your round." : cheer}</h3>
-        {text && <p>{text}</p>}
-      </div>
-    </div>
-  );
+  return best ? "Your best yet!" : none ? "Not your round." : cheer;
 }
-/** A ring around the score of a round, with a line below it if there is one. */
-export function Dial({
-  score,
-  share = 1,
-  low,
-  children,
-}: {
-  score: number;
-  /** How much of the ring is left. */
-  share?: number;
-  low?: boolean;
-  children?: ReactNode;
-}) {
-  const r = 54,
-    around = 2 * Math.PI * r;
-  return (
-    <div className={"vision-dial" + (low ? " low" : "")}>
-      <svg viewBox="0 0 120 120" aria-hidden>
-        <circle cx="60" cy="60" r={r} />
-        {share > 0 && (
-          <circle
-            cx="60"
-            cy="60"
-            r={r}
-            className="rest"
-            strokeDasharray={around}
-            strokeDashoffset={around * (1 - share)}
-            transform="rotate(-90 60 60)"
-          />
-        )}
-      </svg>
-      <div>
-        <b data-score={score}>{score}</b>
-        {children && <span>{children}</span>}
-      </div>
-    </div>
-  );
-}
-/** The latest rounds as bars. */
-export function Rounds({ values }: { values: number[] }) {
-  const list = values.slice(-12),
+/** Rounds to show beside each other. One alone says nothing. */
+const latest = (values: number[] = []) =>
+  values.length > 1 ? values.slice(-12) : [];
+/** The latest rounds in the panel, this one at the end. */
+export function Rounds({ values }: { values?: number[] }) {
+  const list = latest(values),
     top = Math.max(1, ...list);
-  if (list.length < 2) return null;
   return (
-    <div className="vision-rounds" aria-hidden>
-      {list.map((v, i) => (
-        <div key={i}>
-          <small>{v}</small>
-          {/* The number above the bar takes 20px. */}
-          <i style={{ height: "calc((100% - 20px) * " + v / top + ")" }} />
-        </div>
-      ))}
-    </div>
+    !!list.length && (
+      <div
+        className="vision-rounds"
+        role="img"
+        aria-label={"Your last rounds: " + list.join(", ")}
+      >
+        {list.map((v, i) => (
+          <div key={i}>
+            <small>{v}</small>
+            <i style={{ height: (70 * v) / top + "%" }} />
+          </div>
+        ))}
+        {Array.from({ length: 12 - list.length }, (_, i) => (
+          <span key={i} />
+        ))}
+      </div>
+    )
   );
 }
-export function Ends({ again, leave }: Pick<RoundProps, "again" | "leave">) {
+/** The same in the place of the board, which is empty without them. */
+export function Past({ values, most }: { values?: number[]; most?: number }) {
+  const list = latest(values),
+    name = "Your last rounds";
+  if (!list.length) return <Squares />;
+  if (list.length <= 8)
+    return (
+      <Columns
+        {...{ name, most }}
+        list={list.map((value) => ({ name: "", value }))}
+      />
+    );
+  // There are not enough files for so many, so two of them share one.
+  const from = Math.floor((16 - list.length) / 2),
+    top = most ?? Math.max(1, ...list);
   return (
-    <>
-      <button className="primary" autoFocus onClick={again}>
-        Play again
-      </button>
-      <button className="outline" onClick={leave}>
-        Done
-      </button>
-    </>
+    <Squares>
+      <div className="columns" role="list" aria-label={name}>
+        {list.map((v, i) => (
+          <div
+            key={i}
+            role="listitem"
+            className={((from + i) >> 1) % 2 ? "on-light" : "on-dark"}
+            style={{ left: (from + i) * 6.25 + "%", width: "6.25%" }}
+          >
+            <div>
+              <span>
+                <i style={{ height: (100 * v) / top + "%" }} />
+              </span>
+              <small>{v}</small>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Squares>
   );
-}
-/**
- * Enter goes on, also when the last click left the focus on some button. A
- * button that was reached with the keyboard does its own work.
- */
-export function useEnter(go?: () => void) {
-  useEffect(() => {
-    if (!go) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || e.repeat) return;
-      if ((e.target as Element).matches?.("button:focus-visible")) return;
-      e.preventDefault();
-      go();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  });
 }

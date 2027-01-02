@@ -6,6 +6,7 @@ import type { Row } from "../src/review";
 import {
   curve,
   dates,
+  ladder,
   marks,
   steady,
   straight,
@@ -391,6 +392,27 @@ test("marks on the value axis are round and cover the values", () => {
       assert.ok(list[0] <= low && list.at(-1)! >= high);
       assert.ok(list.length >= 2 && list.length <= count + 2, String(list));
     }
+});
+test("the ranks of a board as a chart are eight round and equal steps", () => {
+  const cases: [number, number, [number, number], number][] = [
+    [62, 88, [0, 100], 16],
+    [97.4, 99.9, [0, 100], 16],
+    [0, 3, [0, 100], 16],
+    [1180, 1482, [0, 4000], 80],
+    [1482, 1482, [0, 4000], 80],
+    [5, 5, [0, 4000], 80],
+  ];
+  for (const [low, high, bounds, least] of cases) {
+    const list = ladder(low, high, bounds, least),
+      step = list[1] - list[0],
+      digit = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
+    assert.equal(list.length, 9);
+    assert.ok(list[0] <= low && list[8] >= high, String(list));
+    assert.ok(list[0] >= bounds[0] && list[8] <= bounds[1], String(list));
+    for (let i = 1; i < 9; i++)
+      assert.ok(Math.abs(list[i] - list[i - 1] - step) < 1e-6);
+    assert.ok([1, 1.25, 2, 2.5, 5].includes(digit), String(step));
+  }
 });
 test("marks on the date axis sit on days, Mondays and months", () => {
   const run = (from: Date, to: Date, count: number) =>

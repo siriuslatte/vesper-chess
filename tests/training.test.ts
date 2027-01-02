@@ -14,6 +14,7 @@ import {
   gaps,
   grade,
   isDue,
+  courseFor,
   covers,
   drillOf,
   named,
@@ -248,6 +249,18 @@ test("openings are named by the most specific line played", () => {
   );
   const share = popularity(json("replies.json"), position(INITIAL_FEN), "e4")!;
   assert.ok(share.share > 0.3 && share.share < 0.8);
+});
+test("a line that goes on from a name belongs to the course of that name", () => {
+  const line = drillOf(
+    {
+      name: "Scandinavian Defense · 2.exd5",
+      eco: "B01",
+      sans: ["e4", "d5", "exd5"],
+    },
+    "black",
+  );
+  assert.equal(line.family, "Scandinavian Defense");
+  assert.equal(courseFor(line)?.id, "scandinavian");
 });
 test("the coach reads captures, loose pieces and the purpose of moves", () => {
   const at = (s: string) => parseSquare(s)!;

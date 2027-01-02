@@ -23,7 +23,7 @@ import {
   obvious,
   review,
 } from "../src/review";
-import { defaults, display, type Ask, type Info } from "../src/shared";
+import { along, defaults, display, type Ask, type Info } from "../src/shared";
 import { measure } from "../src/accuracy";
 import { parseInfo } from "../src/engine";
 export const annotated =
@@ -260,6 +260,24 @@ test("a game drawn by repetition is reviewed to its last move", async () => {
   );
   assert.equal(rows.length, 8);
   assert.ok(rows.every((r) => r.refined && r.label));
+});
+test("a mate comes closer with every move on the board", () => {
+  const line = { depth: 9, nodes: 1, tb: 0, pv: [] as string[] },
+    left = (mate: number, n?: number) => along({ ...line, mate }, n).mate;
+  // The first move is the mover's own, so the mover's mate counts it.
+  assert.deepEqual(
+    [0, 1, 2, 3, 4].map((n) => left(3, n)),
+    [3, 2, 2, 1, 1],
+  );
+  assert.deepEqual(
+    [0, 1, 2, 3, 4].map((n) => left(-3, n)),
+    [-3, -3, -2, -2, -1],
+  );
+  assert.equal(left(6), 5);
+  assert.equal(left(-2), -2);
+  // The mate itself is told by the board.
+  assert.equal(left(1), 1);
+  assert.equal(along({ ...line, cp: 40 }).cp, 40);
 });
 test("what a move costs counts the best answer", () => {
   const cost = (fen: string, line: string) =>

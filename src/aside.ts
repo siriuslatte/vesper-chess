@@ -19,6 +19,25 @@ export const PATIENCE = 1000;
 /** Points a move has to give away before he says anything. */
 const BLUNDER = 0.2;
 
+/** The warning before a move that ends a won game in a draw, or nothing. */
+export function thrown(
+  reason: string,
+  best: Line,
+  rating: number,
+  foe: string,
+): string | undefined {
+  if (odds(best, rating) < 0.5 + BLUNDER) return;
+  return {
+    Stalemate:
+      "Careful, that’s stalemate: " +
+      foe +
+      " has no legal move left, and it’s a draw.",
+    "Threefold repetition":
+      "That’s the same position for the third time, and the game is a draw.",
+    "Fifty-move draw":
+      "That’s fifty moves without a capture or a pawn move, and it’s a draw.",
+  }[reason];
+}
 /**
  * The warning before `move`, or nothing. `best` is the engine's line in the
  * position, `reply` the one after the move, from the other side.
